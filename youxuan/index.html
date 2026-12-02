@@ -421,7 +421,7 @@
             <input type="text" id="rangeSpec" placeholder="全部" style="font-family:inherit" /></div>
         </div>
         <p class="formerr hidden" id="formError" role="alert"></p>
-        <p class="paramsnote">测速走 HTTPS 443 在本机浏览器里跑，端口只用于导出格式；浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」并可筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。</p>
+        <p class="paramsnote">测速走 HTTPS 443 在本机浏览器里跑，端口只用于导出格式；浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」；命中三网普通骨干 ASN（电信 AS4134 / AS23764 / AS4812、联通 AS4837 / AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453 / AS56040）的标灰色线路标签。运营商按钮按整组 ASN 筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。</p>
       </section>
 
       <div class="stats">
@@ -588,7 +588,7 @@
         <button type="button" class="chip" data-carrier="AS58807" aria-pressed="false">移动</button>
         <span style="font-size:12.5px;color:var(--dim)" id="premiumCount">电信 / 联通 / 移动命中：—</span>
       </div>
-      <p class="premium-note"><b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMI）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」。浏览器做不了 traceroute，查不到流量实际经过哪些 AS，这里的标签只说明这个 IP 归属哪个 ASN；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。想真实测去程路由有没有经过这三个 AS，请在电脑上跑 Go 工具 ip-Batch-Track（基于 NTrace-core 的批量线路追踪筛选工具）实测。</p>
+      <p class="premium-note"><b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。浏览器做不了 traceroute，查不到流量实际经过哪些 AS，这里的标签只说明这个 IP 归属哪个 ASN；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。想真实测去程路由有没有经过这三个 AS，请在电脑上跑 Go 工具 ip-Batch-Track（基于 NTrace-core 的批量线路追踪筛选工具）实测。</p>
       <div class="filterchips" id="resultFilters"></div>
       <div id="rankingEmpty" class="empty-panel">
         <p>还没有测速结果。先去总览跑一次优选。</p>
@@ -643,9 +643,9 @@
           <span style="font-size:12px;color:var(--dim)">仅导出指定运营商</span>
           <div class="expchips" role="group" aria-label="仅导出指定运营商">
             <label class="expchip"><input type="radio" name="expCarrier" value="ALL" checked /> 全部</label>
-            <label class="expchip"><input type="radio" name="expCarrier" value="AS4809" /> 仅电信 AS4809</label>
-            <label class="expchip"><input type="radio" name="expCarrier" value="AS9929" /> 仅联通 AS9929</label>
-            <label class="expchip"><input type="radio" name="expCarrier" value="AS58807" /> 仅移动 AS58807</label>
+            <label class="expchip"><input type="radio" name="expCarrier" value="AS4809" /> 仅电信（AS4809/4134/23764/4812）</label>
+            <label class="expchip"><input type="radio" name="expCarrier" value="AS9929" /> 仅联通（AS9929/4837/10099/17621/17816）</label>
+            <label class="expchip"><input type="radio" name="expCarrier" value="AS58807" /> 仅移动（AS58807/9808/58453/56040）</label>
           </div>
           <p class="sub2">按地区识别拿到的 ASN 判断；没查到 ASN 的 IP 无法证明命中，会被过滤掉。命中数少甚至为 0 是正常的：Cloudflare 官方段的 ASN 基本是 AS13335（Cloudflare 本身）。</p>
         </div>
@@ -717,7 +717,7 @@
       </section>
       <section class="panel principle">
         <h2>线路标签与「优质线路」筛选</h2>
-        <p>地区排名和反代榜单里的运营商 / 线路标签，来自地区识别接口（ipwho.is / ipapi.co）返回的 ASN 与运营商字段，或反代榜单自带的 ASN / 运营商字段：AS58807 标中国移动 CMI、AS9929 标中国联通 CUII、AS4809 标中国电信 CN2，命中这三个才算「优质线路」。这只是按 IP 归属 ASN 打的标签，不是路由追踪：浏览器没有权限做 traceroute，看不到流量实际经过哪些 AS，也分不出 AS4809 到底是 CN2 GT 还是 GIA。想真实验证去程路由是否经过这三个 AS，需要在电脑上运行基于 NTrace-core 的 Go 工具 ip-Batch-Track 做批量追踪；网页版做不到，也不会编造追踪结果。</p>
+        <p>地区排名和反代榜单里的运营商 / 线路标签，来自地区识别接口（ipwho.is / ipapi.co）返回的 ASN 与运营商字段，或反代榜单自带的 ASN / 运营商字段：AS58807 标中国移动 CMIN2、AS9929 标中国联通 CUII、AS4809 标中国电信 CN2，命中这三个才算「优质线路」；三网筛选另含普通骨干 ASN：电信 AS4134 / AS23764 / AS4812，联通 AS4837 / AS10099 / AS17621 / AS17816，移动 AS9808 / AS58453 / AS56040。这只是按 IP 归属 ASN 打的标签，不是路由追踪：浏览器没有权限做 traceroute，看不到流量实际经过哪些 AS，也分不出 AS4809 到底是 CN2 GT 还是 GIA。想真实验证去程路由是否经过这些 AS，需要在电脑上运行基于 NTrace-core 的 Go 工具 ip-Batch-Track 做批量追踪；网页版做不到，也不会编造追踪结果。</p>
       </section>
     </div>
 
@@ -2099,10 +2099,37 @@ function parseAsn(raw){
   return null;
 }
 var PREMIUM_BY_ASN = {
-  "AS58807":{carrier:"中国移动", line:"CMI", short:"移动"},
+  "AS58807":{carrier:"中国移动", line:"CMIN2", short:"移动"},
   "AS9929":{carrier:"中国联通", line:"CUII", short:"联通"},
   "AS4809":{carrier:"中国电信", line:"CN2", short:"电信"}
 };
+/* 三网 ASN 全集：每家 = 精品 AS + 普通骨干 AS（2026-12-02 经 APNIC RDAP 核对归属）。
+   电信：AS4809 CN2（精品）、AS4134 163、AS23764 CTG、AS4812 Chinanet；
+   联通：AS9929 CUII（精品）、AS4837 169、AS10099 CU Global、AS17621、AS17816；
+   移动：AS58807 CMIN2（精品）、AS9808 CMNET、AS58453 CMI、AS56040 CMNET。
+   筛选键沿用精品 AS（AS4809 / AS9929 / AS58807），已存设置不用迁移。 */
+var CARRIER_ASNS = {
+  "AS4809":["AS4809","AS4134","AS23764","AS4812"],
+  "AS9929":["AS9929","AS4837","AS10099","AS17621","AS17816"],
+  "AS58807":["AS58807","AS9808","AS58453","AS56040"]
+};
+var CARRIER_INFO = {
+  "AS4809":{carrier:"中国电信", line:"CN2", short:"电信", premium:true},
+  "AS4134":{carrier:"中国电信", line:"163", short:"电信", premium:false},
+  "AS23764":{carrier:"中国电信", line:"CTG", short:"电信", premium:false},
+  "AS4812":{carrier:"中国电信", line:"Chinanet", short:"电信", premium:false},
+  "AS9929":{carrier:"中国联通", line:"CUII", short:"联通", premium:true},
+  "AS4837":{carrier:"中国联通", line:"169", short:"联通", premium:false},
+  "AS10099":{carrier:"中国联通", line:"CU Global", short:"联通", premium:false},
+  "AS17621":{carrier:"中国联通", line:"169", short:"联通", premium:false},
+  "AS17816":{carrier:"中国联通", line:"169", short:"联通", premium:false},
+  "AS58807":{carrier:"中国移动", line:"CMIN2", short:"移动", premium:true},
+  "AS9808":{carrier:"中国移动", line:"CMNET", short:"移动", premium:false},
+  "AS58453":{carrier:"中国移动", line:"CMI", short:"移动", premium:false},
+  "AS56040":{carrier:"中国移动", line:"CMNET", short:"移动", premium:false}
+};
+function carrierInfoOf(asnNorm){ return (asnNorm && CARRIER_INFO[asnNorm]) || null; }
+function isCarrierAsn(asnNorm){ return !!carrierInfoOf(asnNorm); }
 function premiumInfoOf(asnNorm){
   if(!asnNorm || !PREMIUM_BY_ASN[asnNorm]) return null;
   var d=PREMIUM_BY_ASN[asnNorm];
@@ -2119,8 +2146,8 @@ function resultOrg(r){
 function premiumOfResult(r){ return premiumInfoOf(resultAsn(r)); }
 function premiumOfPx(n){ return premiumInfoOf(parseAsn(n? n.asn : null)); }
 /* ================= 运营商筛选（四态：全部 / 电信 / 联通 / 移动） =================
-   三个按钮各筛一个 ASN：电信 AS4809（CN2）、联通 AS9929（CUII）、移动 AS58807（CMI）；
-   「全部」不过滤。判断依据与「优质线路」标签相同：IP 归属 ASN，不是路由追踪结果。 */
+   三个按钮各筛一组 ASN：电信 AS4809（CN2）+ AS4134/AS23764/AS4812、联通 AS9929（CUII）+ AS4837/AS10099/AS17621/AS17816、移动 AS58807（CMIN2）+ AS9808/AS58453/AS56040；
+   「全部」不过滤。判断依据与线路标签相同：IP 归属 ASN，不是路由追踪结果。 */
 var CARRIER_FILTERS = [
   {v:"ALL", label:"全部"},
   {v:"AS4809", label:"电信"},
@@ -2132,7 +2159,7 @@ function carrierLabel(v){
   for(var i=0;i<CARRIER_FILTERS.length;i++) if(CARRIER_FILTERS[i].v===v) return CARRIER_FILTERS[i].label;
   return "全部";
 }
-function carrierMatch(asnNorm, filter){ return filter==="ALL" || asnNorm===filter; }
+function carrierMatch(asnNorm, filter){ if(filter==="ALL") return true; if(!asnNorm) return false; var set=CARRIER_ASNS[filter]; return !!set && set.indexOf(asnNorm)>=0; }
 function syncExpCarrierRadios(){
   document.querySelectorAll('input[name="expCarrier"]').forEach(function(r){ r.checked=(r.value===expCarrierFilter); });
 }
@@ -2141,6 +2168,8 @@ function lineTagsHtml(r){
   if(!a) return "";
   var info=premiumInfoOf(a);
   if(info) return '<span class="rtag premium" title="优质线路：该 IP 归属 ASN 命中三网优质 AS（移动 AS58807 / 联通 AS9929 / 电信 AS4809）。依据是地区识别或反代榜单的 ASN/运营商字段，不是路由追踪结果">'+esc(info.short+" · "+a+" · "+info.line+" · 优质线路")+"</span>";
+  var ci=carrierInfoOf(a);
+  if(ci) return '<span class="rtag asn" title="该 IP 归属三网普通骨干 ASN（'+esc(ci.carrier+" "+ci.line)+'），不是路由追踪结果">'+esc(ci.short+" · "+a+" · "+ci.line)+"</span>";
   var org=resultOrg(r);
   return '<span class="rtag asn" title="该 IP 归属的 ASN / 运营商（来源：地区识别接口或反代榜单字段，不是路由追踪结果）'+(org? ("："+esc(org)) : "")+'">'+esc(a)+"</span>";
 }
@@ -2447,7 +2476,9 @@ function pxRow(n, idx){
   var coloTag=n.colo? '<span class="rtag mono">CF '+esc(n.colo)+"</span>" : "";
   var tlsTag=!n.tls_ok? '<span class="rtag" style="color:var(--bad)">TLS 不可用</span>' : "";
   var prem=premiumOfPx(n);
-  var premTag=prem? '<span class="rtag premium" title="优质线路：该节点榜单自带的 ASN 命中三网优质 AS（移动 AS58807 / 联通 AS9929 / 电信 AS4809）；这是按 ASN 归属打的标签，不是路由追踪结果">'+esc(prem.short+" · "+prem.asn+" · "+prem.line+" · 优质")+"</span>" : "";
+  var pa=parseAsn(n? n.asn : null);
+  var ci=!prem && pa? carrierInfoOf(pa) : null;
+  var premTag=prem? '<span class="rtag premium" title="优质线路：该节点榜单自带的 ASN 命中三网优质 AS（移动 AS58807 / 联通 AS9929 / 电信 AS4809）；这是按 ASN 归属打的标签，不是路由追踪结果">'+esc(prem.short+" · "+prem.asn+" · "+prem.line+" · 优质")+"</span>" : (ci? '<span class="rtag asn" title="该节点榜单自带的 ASN 是三网普通骨干 ASN（'+esc(ci.carrier+" "+ci.line)+'），不是路由追踪结果">'+esc(ci.short+" · "+pa+" · "+ci.line)+"</span>" : "");
   var subRaw=(n.asn||"")+((n.asn && n.org)? " · " : "")+(n.org||"");
   var sub=(subRaw? subRaw+" · " : "")+"最后检测 "+fmtAgo(n.last_check);
   return "<li>"
@@ -2502,8 +2533,9 @@ function renderProxy(){
   var pxCg=$("pxCarrierGroup");
   if(pxCg && pxBoard){
     var pxPremN=pxBoard.nodes.filter(function(n){ return !!premiumOfPx(n); }).length;
-    var pxSelN=pxCarrierFilter==="ALL"? pxPremN : pxBoard.nodes.filter(function(n){ return parseAsn(n? n.asn : null)===pxCarrierFilter; }).length;
-    pxCg.title="榜单中命中三网优质 AS（移动 AS58807 / 联通 AS9929 / 电信 AS4809）的节点："+pxPremN+" 个（按榜单自带 ASN 判断）"+(pxCarrierFilter!=="ALL"? "；当前已选「"+carrierLabel(pxCarrierFilter)+"」，命中 "+pxSelN+" 个" : "");
+    var pxCarrierN=pxBoard.nodes.filter(function(n){ return isCarrierAsn(parseAsn(n? n.asn : null)); }).length;
+    var pxSelN=pxCarrierFilter==="ALL"? pxCarrierN : pxBoard.nodes.filter(function(n){ return carrierMatch(parseAsn(n? n.asn : null), pxCarrierFilter); }).length;
+    pxCg.title="榜单中命中三网 ASN 的节点："+pxCarrierN+" 个（电信 AS4809/4134/23764/4812 · 联通 AS9929/4837/10099/17621/17816 · 移动 AS58807/9808/58453/56040；按榜单自带 ASN 判断；其中精品 AS 命中 "+pxPremN+" 个）"+(pxCarrierFilter!=="ALL"? "；当前已选「"+carrierLabel(pxCarrierFilter)+"」，命中 "+pxSelN+" 个" : "");
   }
   var fetchBtn=$("pxFetch");
   fetchBtn.disabled=pxLoading;
@@ -2855,12 +2887,15 @@ function renderRanking(){
     b.setAttribute("aria-pressed", on? "true":"false");
   });
   var asnTotal=results.filter(function(r){ return r.ok && resultAsn(r); }).length;
-  function premCountOf(asn){ return results.filter(function(r){ return r.ok && resultAsn(r)===asn; }).length; }
+  function carrierCountOf(filter){ return results.filter(function(r){ return r.ok && carrierMatch(resultAsn(r), filter); }).length; }
   var pcEl=$("premiumCount");
-  if(pcEl) pcEl.textContent = results.length? ("电信 AS4809："+premCountOf("AS4809")+" 个 · 联通 AS9929："+premCountOf("AS9929")+" 个 · 移动 AS58807："+premCountOf("AS58807")+" 个（已识别出 ASN 的 "+asnTotal+" 个）"+(carrierFilter!=="ALL"? " · 已选「"+carrierLabel(carrierFilter)+"」" : "")) : "电信 / 联通 / 移动命中：—";
+  if(pcEl){
+    pcEl.textContent = results.length? ("电信："+carrierCountOf("AS4809")+" 个 · 联通："+carrierCountOf("AS9929")+" 个 · 移动："+carrierCountOf("AS58807")+" 个（已识别出 ASN 的 "+asnTotal+" 个）"+(carrierFilter!=="ALL"? " · 已选「"+carrierLabel(carrierFilter)+"」" : "")) : "电信 / 联通 / 移动命中：—";
+    pcEl.title="三网 ASN 全集——电信 AS4809/4134/23764/4812，联通 AS9929/4837/10099/17621/17816，移动 AS58807/9808/58453/56040（按 IP 归属 ASN 计，不是路由追踪结果）";
+  }
   var keep=+$("keepPer").value, cap=+$("latCap").value;
   $("rankingSub").textContent="当前显示的是本轮优选结果。分组按来源标注（浏览器读不到真实落地节点）；未标注的 IP 在优选完成后会自动查归属地，查到的在行内以国旗加「识别」标记显示（来源为第三方 IP 归属库，国家级较可信、城市仅供参考，不代表实际机房，也不改变分组和名次），查不到的保持未知地区。行内 ↓ 是下载速度：该 IP 在反代榜单里有服务器端实测值的显示实测值，否则显示本次线路速度并标「线路速度」，都没有就显 —（浏览器测不了逐 IP 真实下载，不编造）。名次按所选方式在每个地区内排序，每地区保留前 "+keep+" 名"+(cap>0?("，延迟上限 "+cap+"ms"):"")+"。";
-  $("rankingSub").textContent += " 行内绿色标签是按 ASN 命中的优质线路（移动 AS58807 / 联通 AS9929 / 电信 AS4809），灰色标签是已识别但未命中的 ASN；标签来自地区识别拿到的 ASN / 运营商字段，不是路由追踪结果。";
+  $("rankingSub").textContent += " 行内绿色标签是按 ASN 命中的优质线路（移动 AS58807 / 联通 AS9929 / 电信 AS4809），灰色标签是已识别的三网普通骨干 ASN（电信 AS4134/AS23764/AS4812、联通 AS4837/AS10099/AS17621/AS17816、移动 AS9808/AS58453/AS56040）或其他 ASN；标签来自地区识别拿到的 ASN / 运营商字段，不是路由追踪结果。";
   $("rankingSub").textContent += " 行内「丢包 x%」是本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次），只是本机本网络下的相对比较，不是标准 ICMP 丢包率；没有探测记录的显 —。";
   var groups=computeGroups(results, selectedRegions, keep, cap, sortMode);
   $("rankingEmpty").classList.toggle("hidden", groups.length>0);
@@ -2868,12 +2903,12 @@ function renderRanking(){
   if(carrierFilter!=="ALL"){
     groups=groups.map(function(g){
       return {key:g.key, name:g.name, included:g.included, avgLatency:g.avgLatency,
-        alive:g.alive.filter(function(r){ return resultAsn(r)===carrierFilter; }),
-        kept:g.kept.filter(function(r){ return resultAsn(r)===carrierFilter; })};
+        alive:g.alive.filter(function(r){ return carrierMatch(resultAsn(r), carrierFilter); }),
+        kept:g.kept.filter(function(r){ return carrierMatch(resultAsn(r), carrierFilter); })};
     }).filter(function(g){ return g.alive.length>0; });
     if(!groups.length){
       $("resultFilters").innerHTML="";
-      $("rankingGroups").innerHTML='<div class="empty-panel"><p>当前结果里没有命中'+carrierLabel(carrierFilter)+'（'+carrierFilter+'）的 IP。已识别出 ASN 的 IP 里，Cloudflare 官方段基本是 AS13335，不命中是正常的；没命中不代表线路不好，只是 ASN 不在这一个里。点「全部」可看全部结果。</p></div>';
+      $("rankingGroups").innerHTML='<div class="empty-panel"><p>当前结果里没有命中'+carrierLabel(carrierFilter)+'（'+CARRIER_ASNS[carrierFilter].join(" / ")+'）的 IP。已识别出 ASN 的 IP 里，Cloudflare 官方段基本是 AS13335，不命中是正常的；没命中不代表线路不好，只是 ASN 不在这一组里。点「全部」可看全部结果。</p></div>';
       return;
     }
   }
@@ -2936,7 +2971,7 @@ function exportKept(){
   var kept=[];
   groups.forEach(function(g){
     var arr=g.kept;
-    if(expCarrierFilter!=="ALL") arr=arr.filter(function(r){ return resultAsn(r)===expCarrierFilter; });
+    if(expCarrierFilter!=="ALL") arr=arr.filter(function(r){ return carrierMatch(resultAsn(r), expCarrierFilter); });
     arr=topByDownload(arr, topDl);
     kept=kept.concat(arr);
   });
@@ -2963,7 +2998,7 @@ function anyExpField(){ return ["city","speed","lat","colo","src","line","loss"]
 function composedRemark(r){
   var segs=["优选"];
   if(expFieldOn("city")) segs.push(countryCity(r));
-  if(expFieldOn("line")){ var lp=premiumOfResult(r); if(lp) segs.push(lp.short+" "+lp.asn+" "+lp.line); else { var la=resultAsn(r); if(la) segs.push(la); } }
+  if(expFieldOn("line")){ var li=carrierInfoOf(resultAsn(r)); if(li) segs.push(li.short+" "+li.asn+" "+li.line); else { var la=resultAsn(r); if(la) segs.push(la); } }
   if(expFieldOn("speed")){ var v=pxSpeedOf(r.ip); if(typeof v==="number" && isFinite(v)) segs.push("下载 "+mbpsToMBs(v)+"MB/s"); }
   if(expFieldOn("lat")) segs.push(r.avg==null? "—" : (r.avg+"ms"));
   if(expFieldOn("loss")){ var lp=lossPct(r); if(lp!=null) segs.push("丢包 "+lp+"%"); }
@@ -3045,10 +3080,10 @@ function exportText(){
     var lines=["ip,port,region,region_name,city,latency_ms,loss_pct,download_mbps,colo,source,asn,carrier,line,premium"];
     list.forEach(function(r){
       var v=pxSpeedOf(r.ip);
-      var cp=premiumOfResult(r);
+      var cp=carrierInfoOf(resultAsn(r));
       var lp=lossPct(r);
       lines.push([r.ip, port, effCc(r)||"", regionName(effCc(r)), (r.geo? r.geo.city : ""), (r.avg==null? "" : r.avg), (lp==null? "" : lp),
-        (typeof v==="number" && isFinite(v)? v : ""), pxColoOf(r.ip)||"", sourceLabelOf(r.ip), resultAsn(r)||"", cp? cp.carrier : "", cp? cp.line : "", cp? "yes" : "no"].map(csvCell).join(","));
+        (typeof v==="number" && isFinite(v)? v : ""), pxColoOf(r.ip)||"", sourceLabelOf(r.ip), resultAsn(r)||"", cp? cp.carrier : "", cp? cp.line : "", cp? (cp.premium? "yes" : "no") : "no"].map(csvCell).join(","));
     });
     return {text:lines.join("\n"), count:list.length, list:list};
   }
