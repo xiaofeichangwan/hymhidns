@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版 v25</title>
+<title>在线优选静态版 v26</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -371,7 +371,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v25</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v26</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -908,6 +908,10 @@ function detectRegion(tag){
 
 /* ================= 来源数据（与带保存版一致） ================= */
 var CM_URL = "https://raw.githubusercontent.com/cmliu/cmliu/main/CF-CIDR.txt";
+/* IPDB 优选库（ymyuuu/IPDB，MIT）：只读 GitHub Raw 清单，不用它那个 API（API 条款写明仅面向非大陆用户） */
+var IPDB_BESTPROXY_COUNTRY_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy%26country.txt";
+var IPDB_PROXY_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt";
+var IPDB_BESTCF_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt";
 var CF_IPS_URL = "https://www.cloudflare.com/ips-v4";
 var COMMUNITY_SOURCES = [
   {key:"lancelot", label:"best-cf-ips (LancelotRar)", url:"https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt"},
@@ -922,7 +926,8 @@ var PANEL_TABS = [
   {kind:"local", label:"本地文件"}, {kind:"url", label:"网络链接"},
   {kind:"fofa", label:"FOFA 接入"}, {kind:"cloudflare", label:"Cloudflare 抓取"},
   {kind:"cm", label:"CM IP 库"}, {kind:"github", label:"GitHub Raw"},
-  {kind:"censys", label:"Censys 平台"}, {kind:"community", label:"社区聚合"}
+  {kind:"censys", label:"Censys 平台"}, {kind:"community", label:"社区聚合"},
+  {kind:"ipdblib", label:"IPDB 优选库"}
 ];
 /* 数据源矩阵卡片的展示信息：图标、配色、标题与副标题（只管外观，来源与拉取逻辑不变） */
 var SRC_META = {
@@ -941,16 +946,18 @@ var SRC_META = {
   censys:{title:"Censys 平台", sub:"ASN 13335 主机查询", color:"#4fd1c5", bg:"rgba(79,209,197,.15)",
     icon:svgIcon('<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>', 22)},
   community:{title:"社区聚合", sub:"七个社区公开源聚合", color:"#ff8fb3", bg:"rgba(255,143,179,.15)",
-    icon:svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M21 20c0-2.8-1.9-4.8-4.5-5.3"/>', 22)}
+    icon:svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M21 20c0-2.8-1.9-4.8-4.5-5.3"/>', 22)},
+  ipdblib:{title:"IPDB 优选库", sub:"反代 + 官方优选 IP", color:"#a3e635", bg:"rgba(163,230,53,.15)",
+    icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)}
 };
 /* 卡片右侧开关：本页会话内的启用状态，关掉的来源在配置区不可拉取 / 合并，池中已有候选不受影响 */
-var srcEnabled = {local:true, url:true, fofa:true, cloudflare:true, cm:true, github:true, censys:true, community:true};
+var srcEnabled = {local:true, url:true, fofa:true, cloudflare:true, cm:true, github:true, censys:true, community:true, ipdblib:true};
 var STAT_ROWS = [
   {key:"local", label:"本地文件"}, {key:"paste", label:"粘贴列表"},
   {key:"url", label:"网络链接"}, {key:"fofa", label:"FOFA 接入", unconfigured:true},
   {key:"cloudflare", label:"Cloudflare 抓取"}, {key:"cm", label:"CM IP 库"},
   {key:"github", label:"GitHub Raw"}, {key:"censys", label:"Censys 平台", unconfigured:true},
-  {key:"proxy", label:"反代 IP 榜单"}
+  {key:"proxy", label:"反代 IP 榜单"}, {key:"ipdblib", label:"IPDB 优选库"}
 ].concat(COMMUNITY_SOURCES.map(function(s){ return {key:s.key, label:s.label}; }));
 
 /* ================= 状态 ================= */
@@ -1900,6 +1907,16 @@ function renderSrcPanel(){
       COMMUNITY_SOURCES.forEach(function(s){ chain=chain.then(function(){ return fetchRemote(s.key, s.label, s.url, s.fallbacks); }); });
     });
   }
+  else if(srcPanel==="ipdblib"){
+    h='<p class="desc">IPDB（ymyuuu）优选库：反代优选（带 #地区标注）、反代列表、官方优选三个清单，全部走 GitHub Raw 直读，不用 API。三个清单逐个拉取，任一失败不影响其余；拉取后合并进候选池，地区标注随 IP 一起带入。</p>'
+      +'<div style="margin-top:8px;font-size:13px;color:var(--dim);line-height:1.8">'
+      +'<div>反代优选 · BestProxy/bestproxy&amp;country.txt</div>'
+      +'<div>反代列表 · proxy.txt</div>'
+      +'<div>官方优选 · bestcf.txt</div></div>'
+      +'<button type="button" class="btn grad" id="btnIpdbFetch" style="margin-top:12px" '+(busy?"disabled":"")+">"+(busyKey==="ipdblib"?"拉取中…":"拉取并合并")+"</button>";
+    body.innerHTML=h;
+    $("btnIpdbFetch").addEventListener("click", function(){ fetchIpdb(); });
+  }
   else { /* fofa / censys */
     var name = srcPanel==="fofa"? "FOFA" : "Censys";
     h='<p class="desc">'+name+' 需要平台账号的 API Key 才能查询。本页不保存任何密钥，这两个来源暂未启用；先用网络链接、Cloudflare 抓取、CM IP 库和社区聚合，候选量已经够用。</p>'
@@ -1960,6 +1977,50 @@ function fetchRemote(key, label, url, fallbacks){
     log(label+" 拉取失败："+(e && e.message? e.message : e), "err");
     srcNotice=label+" 拉取失败，检查链接或网络后重试";
     renderSources();
+  });
+}
+/* IPDB 优选库：三个 GitHub Raw 清单逐个拉取（直连失败自动换 jsDelivr 镜像），
+   任一失败只记日志、不中断其余；全部失败才报 error，部分成功记 partial */
+var IPDB_FILES = [
+  {label:"反代优选", url:IPDB_BESTPROXY_COUNTRY_URL},
+  {label:"反代列表", url:IPDB_PROXY_URL},
+  {label:"官方优选", url:IPDB_BESTCF_URL}
+];
+function fetchIpdb(){
+  if(busyKey) return Promise.resolve();
+  busyKey="ipdblib"; srcNotice=null; renderSources();
+  var allEntries=[], totalInvalid=0, failLabels=[];
+  var chain=Promise.resolve();
+  IPDB_FILES.forEach(function(f){
+    chain=chain.then(function(){
+      var urls=[f.url]; var mir=ghMirror(f.url); if(mir) urls.push(mir);
+      return fetchChain(urls, 15000).then(function(text){
+        var parsed=parsePoolText(text);
+        allEntries=allEntries.concat(parsed.entries);
+        totalInvalid+=parsed.invalid;
+        log("IPDB "+f.label+"：获得 "+parsed.entries.length+" 个", "ok");
+      }).catch(function(e){
+        failLabels.push(f.label);
+        log("IPDB "+f.label+" 拉取失败："+(e && e.message? e.message : e), "err");
+      });
+    });
+  });
+  chain.then(function(){
+    busyKey=null;
+    var st=srcStats["ipdblib"];
+    if(allEntries.length===0){
+      st.fetched=0; st.added=0; st.dup=0; st.invalid=totalInvalid; st.status="error"; st.updated=new Date();
+      log("IPDB 优选库拉取失败", "err");
+      srcNotice="IPDB 优选库拉取失败，检查网络后重试";
+      renderSources();
+      return;
+    }
+    var res=addToPool(allEntries, "ipdblib");
+    var status = failLabels.length? "partial" : (totalInvalid>0? "partial" : "ok");
+    st.pool_count+=res.added; st.fetched=allEntries.length; st.added=res.added; st.dup=res.dup; st.invalid=totalInvalid; st.status=status; st.updated=new Date();
+    log("IPDB 优选库：获得 "+allEntries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+totalInvalid+(failLabels.length?"；失败："+failLabels.join("、"):""), status==="ok"?"ok":"warn");
+    srcNotice="IPDB 优选库已合并：新增 "+res.added+" 个，重复 "+res.dup+" 个"+(failLabels.length?"，"+failLabels.join("、")+" 拉取失败":"")+"，候选池现有 "+pool.size+" 个";
+    renderSources(); renderRegions();
   });
 }
 /* 官方 ips-v4 本身没开跨域，浏览器直拉必被拦：依次 直连 → allorigins 中转 → XIU2 仓库里的同一份官方段镜像 */
