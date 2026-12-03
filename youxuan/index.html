@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版</title>
+<title>在线优选静态版 v25</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -371,7 +371,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选</h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v25</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -1554,11 +1554,25 @@ function renderRegions(){
 }
 
 /* ================= 评分与分组（与带保存版一致） ================= */
+/* v25：样本不足 2 个时抖动未知，返回 null 不编造；评分里该项按 0 计，稳定排序里排最后 */
 function jitterOf(r){
-  if(!r.samples || r.samples.length<2) return 20;
-  return Math.max.apply(null,r.samples)-Math.min.apply(null,r.samples);
+  if(!r.samples) return null;
+  var vals=r.samples.filter(function(s){ return typeof s==="number" && isFinite(s); });
+  if(vals.length<2) return null;
+  return Math.max.apply(null,vals)-Math.min.apply(null,vals);
 }
-function scoreOf(r){ return (r.avg==null? Number.MAX_SAFE_INTEGER : r.avg) + jitterOf(r)*0.5; }
+function jitterSortVal(r){ var j=jitterOf(r); return j==null? 1e9 : j; }
+/* v25 综合评分（单位统一为 ms；lossPct 是 0-100 的百分数，已核实）：
+   延迟（精测后为 3 次中位数）+ 抖动*0.5 + 丢包*8ms/% - 下载加分；
+   下载加分只认反代榜单实测速度，无数据为 0，封顶 80ms（50Mbps 即封顶） */
+function scoreOf(r){
+  if(r.avg==null) return Number.MAX_SAFE_INTEGER;
+  var jit=jitterOf(r);
+  var loss=lossPct(r);
+  var dl=pxSpeedOf(r.ip);
+  var dlMs=(typeof dl==="number" && isFinite(dl) && dl>0)? Math.min(80, dl*2) : 0;
+  return r.avg + (jit==null?0:jit*0.5) + (loss==null?0:loss*8) - dlMs;
+}
 /* 丢包率：失败探测次数 / 总探测次数（首轮 1 次 + 精测 2 次，共 3 次）。
    没有探测记录（老历史、未测过）返回 null，不编造。注意这是浏览器 fetch 失败次数的
    相对比较：浏览器分不清一次失败是 IP 不通、网络抖动、超时还是证书问题，所以不
@@ -1619,7 +1633,7 @@ function sortAlive(list, mode){
   var arr=list.slice();
   arr.sort(function(a,b){
     if(mode==="latency") return ((a.avg||0)-(b.avg||0)) || (scoreOf(a)-scoreOf(b));
-    if(mode==="stable") return (jitterOf(a)-jitterOf(b)) || ((a.avg||0)-(b.avg||0));
+    if(mode==="stable") return (jitterSortVal(a)-jitterSortVal(b)) || ((a.avg||0)-(b.avg||0));
     if(mode==="loss"){
       /* 低丢包：丢包率从低到高；没有探测记录的排最后，不编造；同丢包率按延迟再按综合质量 */
       var la=lossOf(a), lb=lossOf(b);
@@ -1638,7 +1652,7 @@ function sortAlive(list, mode){
       if(vb!==va) return vb-va;
       return (scoreOf(a)-scoreOf(b)) || ((a.avg||0)-(b.avg||0));
     }
-    return (scoreOf(a)-scoreOf(b)) || ((a.avg||0)-(b.avg||0));
+    return (scoreOf(a)-scoreOf(b)) || ((a.avg||0)-(b.avg||0)) || (a.ip<b.ip?-1:(a.ip>b.ip?1:0));
   });
   return arr;
 }
@@ -1654,7 +1668,8 @@ function computeGroups(res, sel, keep, capMs, mode){
     var avg = list.length? Math.round(list.reduce(function(s,r){return s+r.avg;},0)/list.length) : null;
     var cap=lossCapVal(), minDl=minDlKeepVal();
     var lossDropped=0, dlDropped=0;
-    sorted.forEach(function(r){
+    /* v25 bug 修：只对已启用（地区已选且黑白名单通过）的组计数，未启用组不计入日志 */
+    if(included) sorted.forEach(function(r){
       if(!passesLossCap(r, cap)) lossDropped++;
       if(!passesDlKeep(r, minDl)) dlDropped++;
     });
@@ -2054,7 +2069,32 @@ function capFinalists(list, cap, baseQuota){
   for(var i=0;i<list.length && picked.size<cap;i++){
     if(!picked.has(list[i].ip)) picked.set(list[i].ip, list[i]);
   }
-  return Array.from(picked.values()).sort(function(a,b){return a.avg-b.avg;}).slice(0, cap);
+  return Array.from(picked.values()).sort(function(a,b){return (a.avg-b.avg) || (a.ip<b.ip?-1:(a.ip>b.ip?1:0));}).slice(0, cap);
+}
+/* v25：历史连续差的 IP 本轮跳过。死 = 最近一轮 att>=3 且 fail==att（100% 丢包）；
+   有两轮历史时要求连续两轮都死，只有一轮历史时一轮 100% 丢包即跳过；
+   runs 只在正常跑完时才写入，中途停止的轮次不会给好 IP 记死 */
+function deadInSnapshot(snap, ip){
+  if(!snap) return false;
+  for(var i=0;i<snap.length;i++){ var x=snap[i]; if(x && x.ip===ip){ var att=(typeof x.att==="number"?x.att:0); var fail=(typeof x.fail==="number"?x.fail:0); return att>=3 && fail>=att; } }
+  return false;
+}
+function skipBadHistory(entries){
+  if(!runs || !runs.length) return {kept:entries.slice(), skipped:[]};
+  var latest=runs[0], prev=runs.length>1? runs[1] : null;
+  var kept=[], skipped=[];
+  entries.forEach(function(e){
+    var deadLatest=deadInSnapshot(latest.snapshot, e.ip);
+    var deadPrev=prev? deadInSnapshot(prev.snapshot, e.ip) : false;
+    var skip = prev? (deadLatest && deadPrev) : deadLatest;
+    if(skip) skipped.push(e); else kept.push(e);
+  });
+  if(!kept.length) return {kept:entries.slice(), skipped:[]};
+  return {kept:kept, skipped:skipped};
+}
+/* v25：精测 Top-20 稳定性比较（按综合分排序后的前 20 个 IP 顺序） */
+function top20Key(list){
+  return sortAlive(list.filter(function(r){return r.ok && r.avg!=null;}), "quality").slice(0,20).map(function(r){return r.ip;}).join(",");
 }
 function runTest(){
   if(runningNow()){ if(abortCtrl) abortCtrl.abort(); return; }
@@ -2065,6 +2105,8 @@ function runTest(){
   if(spec.error){ showFormError(spec.error); return; }
   var targets = spec.indices===null? entries : spec.indices.map(function(i){ return entries[i]; }).filter(function(v){ return v!==undefined; });
   if(!targets.length){ showFormError("待测数量选出来的 IP 是空的，检查一下范围"); return; }
+  var skipInfo=skipBadHistory(targets);
+  if(skipInfo.skipped.length){ targets=skipInfo.kept; log("跳过 "+skipInfo.skipped.length+" 个历史连续差的 IP（最近一轮 100% 丢包或连续两轮都死，30 天内不再重复测）", "info"); }
   var fc=Math.min(200, Math.max(1, Math.round(+$("filterConc").value)||20));
   var rc=Math.min(100, Math.max(1, Math.round(+$("refineConc").value)||5));
   var top=Math.min(1000, Math.max(0, Math.round(+$("refineTop").value)||0));
@@ -2097,24 +2139,29 @@ function runTest(){
     }
     var aliveAfter=Array.from(byIp.values()).filter(function(r){return r.ok;});
     log("筛选完成：存活 "+aliveAfter.length+"/"+targets.length, aliveAfter.length>0?"ok":"warn");
+    /* v25：精测候选先按延迟上限预过滤，单次采样噪声大故放宽到 cap*1.2（cap<=0 不过滤）；最终保留仍按严格 cap 算 */
+    var refineAlive = (cap>0)? aliveAfter.filter(function(r){ return r.avg<=cap*1.2; }) : aliveAfter;
     /* 精测名单：每地区按「下载测速数量」取延迟最快的前 dlN 名（0 = 全部）+ 全局前 top 名，
        去重后封顶 1024 个且每地区保 10 个基础配额 */
     var refineSet=new Map();
     var byGroup={};
-    aliveAfter.forEach(function(r){ var k=groupKey(r.region); (byGroup[k]=byGroup[k]||[]).push(r); });
+    refineAlive.forEach(function(r){ var k=groupKey(r.region); (byGroup[k]=byGroup[k]||[]).push(r); });
     Object.keys(byGroup).forEach(function(k){
       var sorted=byGroup[k].slice().sort(function(a,b){return a.avg-b.avg;});
       sorted.slice(0, dlN===0? sorted.length : dlN).forEach(function(r){ refineSet.set(r.ip, r); });
     });
-    aliveAfter.slice().sort(function(a,b){return a.avg-b.avg;}).slice(0,top).forEach(function(r){ refineSet.set(r.ip, r); });
+    refineAlive.slice().sort(function(a,b){return a.avg-b.avg;}).slice(0,top).forEach(function(r){ refineSet.set(r.ip, r); });
     var refineAll=Array.from(refineSet.values()).sort(function(a,b){return a.avg-b.avg;});
     var finalists=capFinalists(refineAll, 1024, 10);
     if(finalists.length<refineAll.length) log("精测候选共 "+refineAll.length+" 个，超过上限，已按每地区保 10 个基础配额截取到 1024 个", "warn");
     if(!finalists.length) return {byIp:byIp, keep:keep, cap:cap};
     phase="refining"; totalCount=finalists.length; doneCount=0; renderProgress();
     log("精测 "+finalists.length+" 个（"+(dlN===0? "每地区全部" : ("每地区前 "+dlN+" 名"))+" + 全局前 "+top+" 名），每 IP 再测 2 次取中位数");
-    var refined=0;
+    var refined=0, earlyExit=false, prevTopKey=null, stableTopCount=0;
+    var earlyThreshold=Math.min(Math.max(20, Math.floor(finalists.length/2)), finalists.length);
     return runPool(finalists, rc, ctrl.signal, function(r){
+      /* v25：Top-20 已稳定则剩余精测不再探测，直接结束（不是用户停止） */
+      if(earlyExit) return Promise.resolve();
       var samples=r.samples.slice();
       var extraFails=0;
       var chain=Promise.resolve();
@@ -2131,6 +2178,12 @@ function runTest(){
         byIp.set(r.ip, {ip:r.ip, region:r.region, ok:med!=null, avg:med, samples:samples,
           att:(typeof r.att==="number"? r.att : 1)+2, fail:(typeof r.fail==="number"? r.fail : 0)+extraFails});
         refined++; doneCount=refined; renderProgress();
+        if(refined%10===0){
+          var key=top20Key(Array.from(byIp.values()));
+          if(prevTopKey && key===prevTopKey) stableTopCount++; else stableTopCount=0;
+          prevTopKey=key;
+          if(stableTopCount>=1 && refined>=earlyThreshold) earlyExit=true;
+        }
         if(refined%10===0 || refined===finalists.length) publishResults(byIp);
       });
     }).then(function(){
@@ -2140,6 +2193,7 @@ function runTest(){
         log("精测阶段已停止，下面是目前的结果", "warn");
         return null;
       }
+      if(earlyExit) log("精测提前结束：Top-20 已连续两次稳定，跳过 "+(finalists.length-refined)+" 个未测 IP", "info");
       var refinedAlive=finalists.filter(function(r){ var u=byIp.get(r.ip); return u && u.ok; }).length;
       var refinedDead=finalists.length-refinedAlive;
       log("精测完成：复测 "+finalists.length+" 个，仍存活 "+refinedAlive+" 个"+(refinedDead>0? ("（超时 "+refinedDead+" 个）") : ""), refinedAlive>0? "ok":"warn");
@@ -2161,12 +2215,12 @@ function runTest(){
     var lcV=lossCapVal();
     if(lcV>0){
       var lossN=groups.reduce(function(s,g){return s+(g.lossDropped||0);},0);
-      log("丢包上限 "+lcV+"%：筛掉 "+lossN+" 个丢包超标的 IP", "info");
+      log("丢包上限 "+lcV+"%：筛掉 "+lossN+" 个丢包超标的 IP（仅已启用地区）", "info");
     }
     var mdV=minDlKeepVal();
     if(mdV!=null){
       var dlN2=groups.reduce(function(s,g){return s+(g.dlDropped||0);},0);
-      log("保留最低下载 "+mdV+" Mbps：筛掉 "+dlN2+" 个下载不达标的 IP（没有速度数据的保留）", "info");
+      log("保留最低下载 "+mdV+" Mbps：筛掉 "+dlN2+" 个下载不达标的 IP（仅已启用地区，没有速度数据的保留）", "info");
     }
     phase="done";
     runMeta={total:targets.length, at:new Date().toISOString()};
@@ -2942,7 +2996,7 @@ function renderProgRegions(){
 }
 
 /* ================= 渲染：排名 ================= */
-var SORT_HINTS = {quality:"延迟 + 抖动惩罚", latency:"只看中位延迟", speed:"按反代榜单的逐 IP 实测下载速度从高到低（浏览器测不了逐 IP 下载，只有榜单里有实测值的 IP 参与速度排序，没有数据的排后面按综合质量）", loss:"按本轮探测丢包率从低到高（失败次数 / 总探测次数；浏览器分不清失败是 IP 不通、网络抖动还是超时，只是相对比较，不是标准 ICMP 丢包率，没有探测记录的排后面）"};
+var SORT_HINTS = {quality:"综合评分：延迟 + 抖动×0.5 + 丢包×8ms/% − 下载加分（榜单实测，封顶 80ms）", latency:"只看中位延迟", speed:"按反代榜单的逐 IP 实测下载速度从高到低（浏览器测不了逐 IP 下载，只有榜单里有实测值的 IP 参与速度排序，没有数据的排后面按综合质量）", loss:"按本轮探测丢包率从低到高（失败次数 / 总探测次数；浏览器分不清失败是 IP 不通、网络抖动还是超时，只是相对比较，不是标准 ICMP 丢包率，没有探测记录的排后面）"};
 var SORT_NAMES = {quality:"综合评分", latency:"低延迟", speed:"高下载", loss:"低丢包"};
 function latClass(ms){ return ms<=200?"":(ms<=500?" mid":" bad"); }
 function isSaved(ip){ return assets.some(function(a){return a.ip===ip;}); }
