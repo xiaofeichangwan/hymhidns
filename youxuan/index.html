@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版 v26</title>
+<title>在线优选静态版 v27</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -268,6 +268,7 @@
   .losstag.ok{color:var(--good)}
   .losstag.bad{color:var(--bad)}
   .losstag.na{color:var(--dim);font-weight:500}
+  .stacktag{display:inline-flex;align-items:center;border-radius:6px;background:var(--surface-2);padding:2px 6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;font-weight:600;color:var(--dim);flex:none;white-space:nowrap}
   .rlist .samples{font-size:12px;color:var(--dim);margin-top:1px;word-break:break-all}
   .rlist .lat{flex:none;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;font-weight:600;color:var(--good)}
   .rlist .lat.mid{color:var(--warn)} .rlist .lat.bad{color:var(--bad)}
@@ -371,7 +372,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v26</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v27</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -421,11 +422,19 @@
             <select id="lossCapSel"><option value="0">不限</option><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="25">25%</option><option value="50">50%</option><option value="100">100%</option></select></div>
           <div class="field"><label for="minDlKeep">保留最低下载（Mbps，空 = 不限）</label>
             <input type="text" id="minDlKeep" inputmode="decimal" placeholder="不限" /></div>
+          <div class="field"><label for="portFilterSel">测速端口过滤</label>
+            <select id="portFilterSel"><option value="0">不限</option><option value="443" selected>仅 443</option><option value="8443">仅 8443</option><option value="2053">仅 2053</option><option value="2083">仅 2083</option><option value="2087">仅 2087</option><option value="2096">仅 2096</option><option value="80">仅 80</option><option value="8880">仅 8880</option></select></div>
+          <div class="field"><label for="wJit">抖动权重（默认 0.5）</label>
+            <input type="number" id="wJit" value="0.5" min="0" max="5" step="0.1" /></div>
+          <div class="field"><label for="wLoss">丢包权重 ms/%（默认 8）</label>
+            <input type="number" id="wLoss" value="8" min="0" max="50" step="1" /></div>
+          <div class="field"><label for="wDlCap">下载加分封顶 ms（默认 80）</label>
+            <input type="number" id="wDlCap" value="80" min="0" max="200" step="10" /></div>
           <div class="field"><label for="rangeSpec">待测数量（如 1-50,60）</label>
             <input type="text" id="rangeSpec" placeholder="全部" style="font-family:inherit" /></div>
         </div>
         <p class="formerr hidden" id="formError" role="alert"></p>
-        <p class="paramsnote">测速走 HTTPS 443 在本机浏览器里跑，端口只用于导出格式；浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」；命中三网普通骨干 ASN（电信 AS4134 / AS23764 / AS4812、联通 AS4837 / AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453 / AS56040）的标灰色线路标签。运营商按钮按整组 ASN 筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。</p>
+        <p class="paramsnote">测速走 HTTPS 在本机浏览器里跑；「测速端口过滤」默认只测 443 端口的候选（没写端口的按 443 算），端口同时用于导出格式。综合评分的三个权重（抖动、丢包、下载加分封顶）在设置页也能改，改回默认 0.5 / 8 / 80 即恢复 v25 的固定算法。浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」；命中三网普通骨干 ASN（电信 AS4134 / AS23764 / AS4812、联通 AS4837 / AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453 / AS56040）的标灰色线路标签。运营商按钮按整组 ASN 筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。</p>
       </section>
 
       <div class="stats">
@@ -743,7 +752,7 @@
       </section>
       <section class="panel principle">
         <h2>测速原理</h2>
-        <p>点「开始优选」后，测速在你这台手机/电脑的浏览器里跑：对每个候选 IP 发起一次 HTTPS 请求并计时，所以测出来的是你本地网络的真实相对延迟。计时是发起 HTTPS 请求到收到响应或连接失败为止的耗时，只能作相对快慢比较，不是标准 ping。第一轮按筛选并发快速过一遍；精测名单按「下载测速数量」每地区取延迟最快的前几名（默认 30，设为全部则全取）再补全局最快的若干个，候选封顶 1024 个且每地区保 10 个基础配额，每 IP 共测 3 次取中位数。浏览器测不了逐 IP 下载，这里的数量指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。抖动用样本极差计算。综合质量分 = 中位延迟 + 抖动 × 0.5。丢包率按每 IP 的探测失败次数 / 总探测次数算（首轮 1 次，精测再加 2 次）；浏览器分不清一次失败是 IP 不通、网络抖动、超时还是证书问题，所以丢包率只是本机本网络下的相对比较，不是标准 ICMP 丢包率，没有探测记录的显示 —，不编造。浏览器受证书/SNI 限制读不到逐 IP 的落地节点（colo），地区来自各来源的 #标注；没有标注的 IP 会在优选完成后，自动向第三方 IP 归属库查询归属地（主查 ipwho.is、备用 ipapi.co），查到的在结果行内以国旗加「识别」标记显示，查不到的保持未知地区，识别失败不影响排名和保留名单。这类归属地数据不是 Cloudflare 官方机房数据：国家/地区一级可信度较高，城市只是大致位置，而且 Cloudflare 是任播网络，归属地不等于你实际接入的机房位置，只能作参考。也做不了逐 IP 下载测速，总览的「线路测速」是整条线路经 Cloudflare 官方测速端点的实测下载和上传速度。测速时别开代理/VPN，否则测的是代理线路。这个静态版没有后台，设置、历史和资产保存在本机浏览器的 localStorage 里，刷新或关闭后重新打开会自动恢复（历史只保留最近 30 天）；换设备、换浏览器或清掉浏览器数据就会丢失。</p>
+        <p>点「开始优选」后，测速在你这台手机/电脑的浏览器里跑：对每个候选 IP 发起一次 HTTPS 请求并计时，所以测出来的是你本地网络的真实相对延迟。计时是发起 HTTPS 请求到收到响应或连接失败为止的耗时，只能作相对快慢比较，不是标准 ping。第一轮按筛选并发快速过一遍；精测名单按「下载测速数量」每地区取延迟最快的前几名（默认 30，设为全部则全取）再补全局最快的若干个，候选封顶 1024 个且每地区保 10 个基础配额，每 IP 共测 3 次取中位数。浏览器测不了逐 IP 下载，这里的数量指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。抖动用样本极差计算。综合质量分 = 中位延迟 + 抖动 × 抖动权重 + 丢包 × 丢包权重 − 下载加分（权重在设置页可调，默认抖动 0.5、丢包 8ms/%、下载加分封顶 80ms，改回默认即恢复 v25 的固定算法）。落地协议栈：浏览器读不到 trace 响应体（no-cors），没法像桌面版那样实测落地是 IPv4 还是 IPv6；排名里的 IPv4/IPv6 标签只是候选 IP 自身的地址族，双栈不标、不编造。丢包率按每 IP 的探测失败次数 / 总探测次数算（首轮 1 次，精测再加 2 次）；浏览器分不清一次失败是 IP 不通、网络抖动、超时还是证书问题，所以丢包率只是本机本网络下的相对比较，不是标准 ICMP 丢包率，没有探测记录的显示 —，不编造。浏览器受证书/SNI 限制读不到逐 IP 的落地节点（colo），地区来自各来源的 #标注；没有标注的 IP 会在优选完成后，自动向第三方 IP 归属库查询归属地（主查 ipwho.is、备用 ipapi.co），查到的在结果行内以国旗加「识别」标记显示，查不到的保持未知地区，识别失败不影响排名和保留名单。这类归属地数据不是 Cloudflare 官方机房数据：国家/地区一级可信度较高，城市只是大致位置，而且 Cloudflare 是任播网络，归属地不等于你实际接入的机房位置，只能作参考。也做不了逐 IP 下载测速，总览的「线路测速」是整条线路经 Cloudflare 官方测速端点的实测下载和上传速度。测速时别开代理/VPN，否则测的是代理线路。这个静态版没有后台，设置、历史和资产保存在本机浏览器的 localStorage 里，刷新或关闭后重新打开会自动恢复（历史只保留最近 30 天）；换设备、换浏览器或清掉浏览器数据就会丢失。</p>
       </section>
       <section class="panel principle">
         <h2>线路标签与「优质线路」筛选</h2>
@@ -879,16 +888,44 @@ var TAG2REGION = {
   "印度":"IN","INDIA":"IN","IN":"IN",
   "巴西":"BR","BRAZIL":"BR","BR":"BR"
 };
+/* 中文名 → 地区码：REGION_NAMES 全量反查（250 个）；TAG2REGION 里已有的城市/机场码优先 */
+var NAME2REGION = {};
+Object.keys(REGION_NAMES).forEach(function(code){ NAME2REGION[REGION_NAMES[code]]=code; });
+/* 复合写法（比单名更具体，匹配时优先） */
+var REGION_COMPOUND = {"中国香港":"HK","中國香港":"HK","中国台湾":"TW","中國台灣":"TW","中国澳门":"MO","中國澳門":"MO"};
+/* 全部地区别名合并：TAG2REGION > 中文名 > 复合写法；键按长度从长到短排好，供子串匹配用 */
+var REGION_ALIASES = {};
+Object.keys(TAG2REGION).forEach(function(k){ REGION_ALIASES[k]=TAG2REGION[k]; });
+Object.keys(NAME2REGION).forEach(function(k){ if(!REGION_ALIASES[k]) REGION_ALIASES[k]=NAME2REGION[k]; });
+Object.keys(REGION_COMPOUND).forEach(function(k){ REGION_ALIASES[k]=REGION_COMPOUND[k]; });
+var REGION_ALIAS_KEYS = Object.keys(REGION_ALIASES).sort(function(a,b){ return b.length-a.length; });
+/* 中文别名（非纯 ASCII 的键：中文名 + 复合写法），按长度从长到短，供整行提示用 */
+var REGION_CN_KEYS = REGION_ALIAS_KEYS.filter(function(k){ return !/^[A-Za-z]+$/.test(k); });
+/* 国旗 emoji（两个区域指示符，如 🇭🇰）→ 地区码；没有返回 null */
+function flagEmojiToCode(s){
+  var cps=Array.from(String(s||""));
+  for(var i=0;i+1<cps.length;i++){
+    var a=cps[i].codePointAt(0), b=cps[i+1].codePointAt(0);
+    if(a>=0x1F1E6 && a<=0x1F1FF && b>=0x1F1E6 && b<=0x1F1FF){
+      var code=String.fromCharCode(65+a-0x1F1E6)+String.fromCharCode(65+b-0x1F1E6);
+      if(REGION_NAMES[code]) return code;
+    }
+  }
+  return null;
+}
 function detectRegion(tag){
   if(!tag) return null;
   var t=String(tag).trim();
   var up=t.toUpperCase();
   if(TAG2REGION[up]) return TAG2REGION[up];
+  if(NAME2REGION[t]) return NAME2REGION[t];
+  var fl=flagEmojiToCode(t);
+  if(fl) return fl;
   var m=/(?:^|[^A-Za-z])([A-Za-z]{2})\s*$/.exec(t);
   if(m && REGION_NAMES[m[1].toUpperCase()]) return m[1].toUpperCase();
-  var keys=Object.keys(TAG2REGION);
-  for(var i=0;i<keys.length;i++){
-    var keyUp=keys[i].toUpperCase();
+  /* 子串匹配：别名按长度从长到短，先命中长的（“美属萨摩亚”优先于“美国”，“中国香港”优先于“中国”） */
+  for(var i=0;i<REGION_ALIAS_KEYS.length;i++){
+    var key=REGION_ALIAS_KEYS[i], keyUp=key.toUpperCase();
     if(/^[A-Z]+$/.test(keyUp)){
       var start=0, found=false;
       while(start<=up.length){
@@ -900,8 +937,8 @@ function detectRegion(tag){
         if(beforeOk && afterOk){ found=true; break; }
         start=idx+1;
       }
-      if(found) return TAG2REGION[keys[i]];
-    } else if(up.indexOf(keyUp)>=0) return TAG2REGION[keys[i]];
+      if(found) return REGION_ALIASES[key];
+    } else if(up.indexOf(keyUp)>=0) return REGION_ALIASES[key];
   }
   return null;
 }
@@ -1024,6 +1061,7 @@ function collectState(){
       fc:+$("filterConc").value, rc:+$("refineConc").value, top:+$("refineTop").value, dlT:+$("dlTestSel").value,
       tmo:+$("timeoutSel").value, cap:+$("latCap").value,
       lossCap:+$("lossCapSel").value, minDlKeep:$("minDlKeep").value.trim(),
+      portFilter:+$("portFilterSel").value, wJit:+$("wJit").value, wLoss:+$("wLoss").value, wDlCap:+$("wDlCap").value,
       range:$("rangeSpec").value, sample:sampleCount
     },
     regionLists:{allow:regionAllow.slice(), block:regionBlock.slice()},
@@ -1047,6 +1085,7 @@ function collectState(){
             att:(typeof x.att==="number" && isFinite(x.att)? Math.max(0, Math.round(x.att)) : 0),
             fail:(typeof x.fail==="number" && isFinite(x.fail)? Math.max(0, Math.round(x.fail)) : 0),
             dl:(typeof x.dl==="number" && isFinite(x.dl)? x.dl : null),
+            stack:(x.stack==="ipv4_only"||x.stack==="ipv6_only"||x.stack==="dual_stack"? x.stack : null),
             geo:(x.geo && typeof x.geo.cc==="string"? {cc:x.geo.cc, city:x.geo.city||"", region:x.geo.region||"", org:x.geo.org||"", src:x.geo.src||"", asn:x.geo.asn||""} : null)};
         })};
     })
@@ -1085,6 +1124,10 @@ function loadState(){
   if(p.cap!=null) setSelectValue($("latCap"), +p.cap);
   if(p.lossCap!=null) setSelectValue($("lossCapSel"), +p.lossCap);
   if(typeof p.minDlKeep==="string") $("minDlKeep").value=p.minDlKeep;
+  if(p.portFilter!=null) setSelectValue($("portFilterSel"), +p.portFilter);
+  if(p.wJit!=null && !isNaN(+p.wJit)) $("wJit").value=+p.wJit;
+  if(p.wLoss!=null && !isNaN(+p.wLoss)) $("wLoss").value=+p.wLoss;
+  if(p.wDlCap!=null && !isNaN(+p.wDlCap)) $("wDlCap").value=+p.wDlCap;
   if(typeof p.range==="string") $("rangeSpec").value=p.range;
   if(p.sample!=null && !isNaN(+p.sample)) sampleCount=Math.min(2000, Math.max(1, Math.round(+p.sample)||100));
   var validCodes={}; REGIONS.forEach(function(r){ validCodes[r.code]=true; });
@@ -1145,6 +1188,7 @@ function loadState(){
             att:(typeof x.att==="number" && isFinite(x.att)? Math.max(0, Math.round(x.att)) : 0),
             fail:(typeof x.fail==="number" && isFinite(x.fail)? Math.max(0, Math.round(x.fail)) : 0),
             dl:(typeof x.dl==="number" && isFinite(x.dl)? x.dl : null),
+            stack:(x.stack==="ipv4_only"||x.stack==="ipv6_only"||x.stack==="dual_stack"? x.stack : null),
             geo:(x.geo && typeof x.geo==="object"? geoNormalize(x.geo.cc, x.geo.city, x.geo.region, x.geo.org, x.geo.src, x.geo.asn) : null)};
         })};
     });
@@ -1188,6 +1232,8 @@ function resetDefaults(){
   setSelectValue($("latCap"), 0);
   setSelectValue($("lossCapSel"), 15);
   $("minDlKeep").value="";
+  setSelectValue($("portFilterSel"), 443);
+  $("wJit").value=0.5; $("wLoss").value=8; $("wDlCap").value=80;
   regionAllow=[]; regionBlock=[];
   $("rangeSpec").value="";
   sampleCount=100;
@@ -1358,14 +1404,64 @@ function median(nums){
   if(s.length%2===1) return s[mid];
   return (s[mid-1]+s[mid])/2;
 }
-/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段；返回 entries / cidrs / invalid（与带保存版解析口径一致） */
+/* JSON 文本 → 候选元素数组（字符串或对象）；不是可识别的 JSON 结构返回 null，走行解析 */
+function jsonPoolItems(trimmed){
+  var j;
+  try{ j=JSON.parse(trimmed); }catch(e){ return null; }
+  if(Array.isArray(j)) return j;
+  if(j && typeof j==="object"){
+    if(typeof j.ip==="string") return [j];
+    if(Array.isArray(j.ips)) return j.ips;
+    if(Array.isArray(j.nodes)) return j.nodes;
+    if(Array.isArray(j.list)) return j.list;
+    if(Array.isArray(j.data)) return j.data;
+  }
+  return null;
+}
+/* 一行里的地区提示：emoji 国旗 / 中文名（最长优先）/ #地区码 / 独立的两字母码；
+   测速数字尾巴（如 50ms）不算，免得把 MS（蒙特塞拉特）当地区 */
+function lineRegionHint(line){
+  var fl=flagEmojiToCode(line);
+  if(fl) return fl;
+  for(var i=0;i<REGION_CN_KEYS.length;i++){ var k=REGION_CN_KEYS[i]; if(line.indexOf(k)>=0) return REGION_ALIASES[k]; }
+  var hm=/#([A-Za-z]{2})\b/.exec(line);
+  if(hm && REGION_NAMES[hm[1].toUpperCase()]) return hm[1].toUpperCase();
+  var toks=String(line).split(/[\s,;|]+/);
+  for(var j=0;j<toks.length;j++){
+    var t=toks[j].toUpperCase();
+    if(/^[A-Z]{2}$/.test(t) && REGION_NAMES[t]) return t;
+  }
+  return null;
+}
+/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名 / emoji 国旗 / JSON / 带杂字的行；
+   返回 entries（含 region 与 port，port 缺省为 null = 443）/ cidrs / invalid */
 function parsePoolText(text){
   var seen=new Set(), entries=[], cidrs=[], cidrSeen=new Set(), invalid=0;
-  var lines=String(text).split(/\r?\n/);
-  for(var li=0; li<lines.length; li++){
-    var line=lines[li].trim();
-    if(!line || line.charAt(0)==="#") continue;
-    var tokens=line.split(/[\s,;]+/);
+  function pushEntry(e){
+    if(!e || seen.has(e.ip)) return;
+    seen.add(e.ip);
+    entries.push({ip:e.ip, region:e.region||null, port:(e.port||null)});
+  }
+  function pushBad(core){
+    /* 只有像 IP 写法的残段（多个点或带 /）才计无效，测速数字之类的尾巴不算 */
+    if(core && (((core.match(/\./g)||[]).length>=2) || core.indexOf("/")>=0)) invalid++;
+  }
+  function parsePoolLine(line){
+    var l=String(line).trim();
+    if(!l || l.charAt(0)==="#") return;
+    /* JSONL：一行一个对象 {"ip":"...","country":"HK"} */
+    if(l.charAt(0)==="{"){
+      try{
+        var o=JSON.parse(l);
+        if(o && typeof o==="object" && typeof o.ip==="string" && isIPv4(o.ip)){
+          pushEntry({ip:o.ip, region:detectRegion(o.country||o.cc||o.region||o.code||"")||null,
+            port:(typeof o.port==="number" && o.port>=1 && o.port<=65535)? o.port : null});
+          return;
+        }
+      }catch(e){}
+    }
+    var hint=lineRegionHint(l);
+    var tokens=l.split(/[\s,;]+/);
     for(var ti=0; ti<tokens.length; ti++){
       var seg=tokens[ti]; if(!seg) continue;
       if(!/\d/.test(seg)) continue; /* 纯文字 / 分隔符（如 | 、运营商名）不是候选，也不计无效 */
@@ -1378,16 +1474,34 @@ function parsePoolText(text){
         continue;
       }
       var ipM=/(\d{1,3}(?:\.\d{1,3}){3})/.exec(core);
-      if(!ipM || !isIPv4(ipM[1])){
-        /* 只有像 IP 写法的残段（多个点或带 /）才计无效，测速数字之类的尾巴不算 */
-        if((core.match(/\./g)||[]).length>=2 || core.indexOf("/")>=0) invalid++;
-        continue;
-      }
-      if(seen.has(ipM[1])) continue;
-      seen.add(ipM[1]);
-      entries.push({ip:ipM[1], region:detectRegion(tag)});
+      if(!ipM || !isIPv4(ipM[1])){ pushBad(core); continue; }
+      var port=null;
+      var pm=/^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(core.trim());
+      if(pm){ var p=+pm[2]; if(p>=1 && p<=65535) port=p; }
+      var region=detectRegion(tag)||detectRegion(core)||hint||null;
+      pushEntry({ip:ipM[1], region:region, port:port});
     }
   }
+  var raw=String(text), trimmed=raw.trim();
+  /* JSON 整体：数组 / 单个对象 / {ips|nodes|list|data} 数组 */
+  if(trimmed.charAt(0)==="[" || trimmed.charAt(0)==="{"){
+    var items=jsonPoolItems(trimmed);
+    if(items){
+      items.forEach(function(it){
+        if(typeof it==="string"){ parsePoolLine(it); }
+        else if(it && typeof it==="object"){
+          var ip=it.ip||it.address||it.host||null;
+          if(ip && isIPv4(String(ip))){
+            var reg=detectRegion(it.country||it.cc||it.region||it.code||it.city||"")||null;
+            var pt=(typeof it.port==="number" && it.port>=1 && it.port<=65535)? it.port : null;
+            pushEntry({ip:String(ip), region:reg, port:pt});
+          } else if(ip){ pushBad(String(ip)); }
+        }
+      });
+      return {entries:entries, cidrs:cidrs, invalid:invalid};
+    }
+  }
+  raw.split(/\r?\n/).forEach(function(line){ parsePoolLine(line); });
   return {entries:entries, cidrs:cidrs, invalid:invalid};
 }
 function expandCidr(cidr, count){
@@ -1447,8 +1561,8 @@ function addToPool(entries, sourceKey){
   var added=0, dup=0;
   entries.forEach(function(e){
     var cur=pool.get(e.ip);
-    if(cur){ dup++; if(e.region && !cur.region) cur.region=e.region; }
-    else { pool.set(e.ip,{ip:e.ip, region:e.region||null}); srcOfIp.set(e.ip, sourceKey); added++; }
+    if(cur){ dup++; if(e.region && !cur.region) cur.region=e.region; if(e.port && !cur.port) cur.port=e.port; }
+    else { pool.set(e.ip,{ip:e.ip, region:e.region||null, port:(e.port||null)}); srcOfIp.set(e.ip, sourceKey); added++; }
   });
   return {added:added, dup:dup};
 }
@@ -1570,15 +1684,26 @@ function jitterOf(r){
 }
 function jitterSortVal(r){ var j=jitterOf(r); return j==null? 1e9 : j; }
 /* v25 综合评分（单位统一为 ms；lossPct 是 0-100 的百分数，已核实）：
-   延迟（精测后为 3 次中位数）+ 抖动*0.5 + 丢包*8ms/% - 下载加分；
-   下载加分只认反代榜单实测速度，无数据为 0，封顶 80ms（50Mbps 即封顶） */
+   延迟（精测后为 3 次中位数）+ 抖动×抖动权重 + 丢包×丢包权重 − 下载加分；
+   下载加分只认反代榜单实测速度，无数据为 0，封顶为下载加分封顶（默认 80ms，50Mbps 即封顶）。
+   三个权重在设置页可调，默认 0.5 / 8 / 80，与 v25 固定值完全一致 */
+var SCORE_W_DEFAULT={jit:0.5, loss:8, dlCap:80};
+function scoreWeights(){
+  var j=+$("wJit").value, l=+$("wLoss").value, c=+$("wDlCap").value;
+  return {
+    jit:(isNaN(j)? SCORE_W_DEFAULT.jit : Math.min(5, Math.max(0, j))),
+    loss:(isNaN(l)? SCORE_W_DEFAULT.loss : Math.min(50, Math.max(0, l))),
+    dlCap:(isNaN(c)? SCORE_W_DEFAULT.dlCap : Math.min(200, Math.max(0, c)))
+  };
+}
 function scoreOf(r){
   if(r.avg==null) return Number.MAX_SAFE_INTEGER;
   var jit=jitterOf(r);
   var loss=lossPct(r);
   var dl=pxSpeedOf(r.ip);
-  var dlMs=(typeof dl==="number" && isFinite(dl) && dl>0)? Math.min(80, dl*2) : 0;
-  return r.avg + (jit==null?0:jit*0.5) + (loss==null?0:loss*8) - dlMs;
+  var w=scoreWeights();
+  var dlMs=(typeof dl==="number" && isFinite(dl) && dl>0)? Math.min(w.dlCap, dl*2) : 0;
+  return r.avg + (jit==null?0:jit*w.jit) + (loss==null?0:loss*w.loss) - dlMs;
 }
 /* 丢包率：失败探测次数 / 总探测次数（首轮 1 次 + 精测 2 次，共 3 次）。
    没有探测记录（老历史、未测过）返回 null，不编造。注意这是浏览器 fetch 失败次数的
@@ -1613,6 +1738,14 @@ function minDlKeepVal(){
   if(isNaN(v) || !(v>0)) return null;
   return v;
 }
+/* 测速端口过滤：只测指定端口的候选，没写端口的按 443 算；0 = 不限 */
+function portFilterVal(){
+  var el=$("portFilterSel");
+  if(!el) return 443;
+  var v=+el.value;
+  if(isNaN(v)) return 443;
+  return v;
+}
 /* 地区黑白名单：只认 HK/TW/JP/SG/KR/FR/US/UNKNOWN，其余写法忽略 */
 function parseRegionList(text){
   var valid={HK:1, TW:1, JP:1, SG:1, KR:1, FR:1, US:1, UNKNOWN:1};
@@ -1635,6 +1768,22 @@ function lossHtml(r){
   if(p==null) return '<span class="losstag na" title="没有探测次数记录，不编造丢包率">丢包 —</span>';
   var cls=p===0? " ok" : (p>=50? " bad" : "");
   return '<span class="losstag'+cls+'" title="本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次），只是本机本网络下的相对比较，不是标准 ICMP 丢包率">丢包 '+p+'%</span>';
+}
+/* 落地协议栈标签：网页版读不到 trace 响应体（no-cors），无法实测落地栈；
+   这里只按候选 IP 自身的地址族打标签（IPv4 → ipv4_only，IPv6 → ipv6_only），
+   dual_stack 永远不在网页版出现（没有证据就不标），真正的落地栈测量在桌面版 */
+function stackFromIp(ip){
+  if(isIPv4(ip)) return "ipv4_only";
+  if(/^([0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}$/.test(String(ip||""))) return "ipv6_only";
+  return null;
+}
+function stackOf(r){ return (r && (r.stack==="ipv4_only"||r.stack==="ipv6_only"||r.stack==="dual_stack"))? r.stack : stackFromIp(r? r.ip : null); }
+function stackHtml(r){
+  var s=stackOf(r);
+  if(s==="ipv4_only") return '<span class="stacktag" title="候选 IP 自身是 IPv4 地址；网页版读不到 trace，没法实测落地栈">IPv4</span>';
+  if(s==="ipv6_only") return '<span class="stacktag" title="候选 IP 自身是 IPv6 地址；网页版读不到 trace，没法实测落地栈">IPv6</span>';
+  if(s==="dual_stack") return '<span class="stacktag" title="双栈落地（桌面版实测）">双栈</span>';
+  return "";
 }
 function sortAlive(list, mode){
   var arr=list.slice();
@@ -1930,17 +2079,34 @@ function fetchWithTimeout(url, ms){
   var ctrl=new AbortController(); var to=setTimeout(function(){ctrl.abort();}, ms||25000);
   return fetch(url,{signal:ctrl.signal, cache:"no-store"}).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); }).catch(function(e){ clearTimeout(to); throw e; });
 }
+function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+/* 拉取重试：同一地址失败后隔 800ms 再试两次（共 3 次），三次都失败才算这跳失败；
+   注意每跳最多 15 秒超时，死掉的源最坏会拖久一点，日志里会写明重试次数 */
+function fetchWithRetry(url, ms, retries, delayMs){
+  var attempt=0;
+  function tryOnce(){
+    attempt++;
+    return fetchWithTimeout(url, ms).catch(function(e){
+      if(attempt<=retries){
+        log("拉取重试："+url+"（第 "+attempt+" 次失败，"+(delayMs||800)+"ms 后重试）", "info");
+        return sleep(delayMs||800).then(tryOnce);
+      }
+      throw e;
+    });
+  }
+  return tryOnce();
+}
 /* raw.githubusercontent.com → jsDelivr 镜像：原站没开跨域的源、或原站在部分网络连不上时兜底 */
 function ghMirror(url){
   var m=/^https:\/\/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/(?:refs\/heads\/)?([^\/]+)\/(.+)$/.exec(url||"");
   return m? "https://cdn.jsdelivr.net/gh/"+m[1]+"/"+m[2]+"@"+m[3]+"/"+m[4] : null;
 }
-/* 依次尝试一组地址，任意一个成功即返回；每跳 15 秒超时 */
+/* 依次尝试一组地址，任意一个成功即返回；每跳 15 秒超时，每跳失败先重试两次 */
 function fetchChain(urls, ms){
   var list=[], seen={};
   urls.forEach(function(u){ if(u && !seen[u]){ seen[u]=true; list.push(u); } });
   var p=Promise.reject(new Error("没有可用的拉取地址"));
-  list.forEach(function(u){ p=p.catch(function(){ return fetchWithTimeout(u, ms||15000); }); });
+  list.forEach(function(u){ p=p.catch(function(){ return fetchWithRetry(u, ms||15000, 2, 800); }); });
   return p;
 }
 function mergeEntries(key, label, entries, invalid){
@@ -2166,6 +2332,13 @@ function runTest(){
   if(spec.error){ showFormError(spec.error); return; }
   var targets = spec.indices===null? entries : spec.indices.map(function(i){ return entries[i]; }).filter(function(v){ return v!==undefined; });
   if(!targets.length){ showFormError("待测数量选出来的 IP 是空的，检查一下范围"); return; }
+  var pf=portFilterVal();
+  if(pf>0){
+    var beforePort=targets.length;
+    targets=targets.filter(function(e){ return (e.port||443)===pf; });
+    if(targets.length<beforePort) log("端口过滤：筛掉 "+(beforePort-targets.length)+" 个非 "+pf+" 端口的候选", "info");
+    if(!targets.length){ showFormError("端口过滤后没有候选了：池子里没有 "+pf+" 端口的 IP，换个端口或选不限"); return; }
+  }
   var skipInfo=skipBadHistory(targets);
   if(skipInfo.skipped.length){ targets=skipInfo.kept; log("跳过 "+skipInfo.skipped.length+" 个历史连续差的 IP（最近一轮 100% 丢包或连续两轮都死，30 天内不再重复测）", "info"); }
   var fc=Math.min(200, Math.max(1, Math.round(+$("filterConc").value)||20));
@@ -2187,7 +2360,7 @@ function runTest(){
   runPool(targets, fc, ctrl.signal, function(entry){
     return probeOnce(entry.ip, tmo, ctrl.signal).then(function(ms){
       /* 首轮每 IP 探测 1 次：成功记 att=1/fail=0，失败记 att=1/fail=1，丢包率 = fail/att */
-      byIp.set(entry.ip, {ip:entry.ip, region:entry.region, ok:ms!=null, avg:ms, samples:ms!=null?[ms]:[], att:1, fail:ms!=null?0:1});
+      byIp.set(entry.ip, {ip:entry.ip, region:entry.region, stack:stackFromIp(entry.ip), ok:ms!=null, avg:ms, samples:ms!=null?[ms]:[], att:1, fail:ms!=null?0:1});
       finished++; doneCount=finished; renderProgress();
       if(finished%25===0 || finished===targets.length) publishResults(byIp);
     });
@@ -2236,7 +2409,7 @@ function runTest(){
       return chain.then(function(){
         var med=samples.length? Math.round(median(samples)) : null;
         /* 精测每 IP 再测 2 次：总探测次数 att=首轮 1 + 精测 2，失败次数累加，丢包率 = fail/att */
-        byIp.set(r.ip, {ip:r.ip, region:r.region, ok:med!=null, avg:med, samples:samples,
+        byIp.set(r.ip, {ip:r.ip, region:r.region, stack:(r.stack||stackFromIp(r.ip)), ok:med!=null, avg:med, samples:samples,
           att:(typeof r.att==="number"? r.att : 1)+2, fail:(typeof r.fail==="number"? r.fail : 0)+extraFails});
         refined++; doneCount=refined; renderProgress();
         if(refined%10===0){
@@ -2954,10 +3127,10 @@ function pxRunLocalTest(){
 function pxAddAllToPool(){
   var list=pxFiltered();
   if(!list.length) return;
-  var res=addToPool(list.map(function(n){ return {ip:n.ip, region:n.cc}; }), "proxy");
+  var res=addToPool(list.map(function(n){ return {ip:n.ip, region:n.cc, port:n.port}; }), "proxy");
   var st=srcStats.proxy;
   if(st){ st.pool_count+=res.added; st.fetched=list.length; st.added=res.added; st.dup=res.dup; st.invalid=0; st.status="ok"; st.updated=new Date(); }
-  pxNotice="已加入候选池：新增 "+res.added+" 个，重复 "+res.dup+" 个（池里只存 IP，端口在导出时统一设置）";
+  pxNotice="已加入候选池：新增 "+res.added+" 个，重复 "+res.dup+" 个（端口随 IP 一起带入，测速端口过滤按此端口算）";
   log("反代 IP 加入候选池：新增 "+res.added+"，重复 "+res.dup, "ok");
   renderSources(); renderRegions(); renderProxy();
 }
@@ -3058,6 +3231,14 @@ function renderProgRegions(){
 
 /* ================= 渲染：排名 ================= */
 var SORT_HINTS = {quality:"综合评分：延迟 + 抖动×0.5 + 丢包×8ms/% − 下载加分（榜单实测，封顶 80ms）", latency:"只看中位延迟", speed:"按反代榜单的逐 IP 实测下载速度从高到低（浏览器测不了逐 IP 下载，只有榜单里有实测值的 IP 参与速度排序，没有数据的排后面按综合质量）", loss:"按本轮探测丢包率从低到高（失败次数 / 总探测次数；浏览器分不清失败是 IP 不通、网络抖动还是超时，只是相对比较，不是标准 ICMP 丢包率，没有探测记录的排后面）"};
+/* 综合质量的排序说明按当前权重动态拼，改了权重这里跟着变 */
+function sortHintFor(mode){
+  if(mode==="quality"){
+    var w=scoreWeights();
+    return "综合评分：延迟 + 抖动×"+w.jit+" + 丢包×"+w.loss+"ms/% − 下载加分（榜单实测，封顶 "+w.dlCap+"ms）";
+  }
+  return SORT_HINTS[mode] || SORT_HINTS.quality;
+}
 var SORT_NAMES = {quality:"综合评分", latency:"低延迟", speed:"高下载", loss:"低丢包"};
 function latClass(ms){ return ms<=200?"":(ms<=500?" mid":" bad"); }
 function isSaved(ip){ return assets.some(function(a){return a.ip===ip;}); }
@@ -3112,7 +3293,7 @@ function resultRow(r, i, dlHtml){
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+tag+lineTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +"</span>"+latHtml
     +'<button type="button" class="iconbtn" data-copy="'+esc(r.ip)+'" aria-label="复制 '+esc(r.ip)+'">'+ICONS.copy+"</button>"
@@ -3132,7 +3313,7 @@ function bindRowButtons(scope){
   });
 }
 function renderRanking(){
-  $("sortHint").textContent="当前排序："+(SORT_NAMES[sortMode] || SORT_NAMES.quality)+"（"+(SORT_HINTS[sortMode] || SORT_HINTS.quality)+"）";
+  $("sortHint").textContent="当前排序："+(SORT_NAMES[sortMode] || SORT_NAMES.quality)+"（"+sortHintFor(sortMode)+"）";
   document.querySelectorAll("#sortSeg button").forEach(function(b){
     b.classList.toggle("on", b.getAttribute("data-mode")===sortMode);
     b.setAttribute("aria-selected", b.getAttribute("data-mode")===sortMode ? "true":"false");
@@ -3496,7 +3677,10 @@ var SET_FIELDS = [
   {id:"sample", label:"IP 库抽样数量", hint:"CIDR 型来源（官方段 / CM / XIU2）每次展开多少个候选 IP", get:function(){return sampleCount;}, set:function(v){ sampleCount=Math.min(2000, Math.max(1, v||100)); }},
   {id:"keep", label:"每地区保留", hint:"每个地区正式保留多少个 IP", get:function(){return +$("keepPer").value;}, set:function(v){ setSelectValue($("keepPer"), v); }},
   {id:"cap", label:"延迟上限（毫秒）", hint:"超过上限的不保留，0 = 不限", get:function(){return +$("latCap").value;}, set:function(v){ setSelectValue($("latCap"), v); }},
-  {id:"port", label:"导出端口", hint:"导出 IP:端口#备注 时用的默认端口", get:function(){return +$("portSel").value;}, set:function(v){ setSelectValue($("portSel"), v); $("expPort").value=$("portSel").value; }}
+  {id:"port", label:"导出端口", hint:"导出 IP:端口#备注 时用的默认端口", get:function(){return +$("portSel").value;}, set:function(v){ setSelectValue($("portSel"), v); $("expPort").value=$("portSel").value; }},
+  {id:"wJit", label:"抖动权重", hint:"综合评分里抖动每毫秒折多少毫秒，默认 0.5", get:function(){return +$("wJit").value;}, set:function(v){ $("wJit").value=v; }},
+  {id:"wLoss", label:"丢包权重（ms/%）", hint:"综合评分里每 1% 丢包折多少毫秒，默认 8", get:function(){return +$("wLoss").value;}, set:function(v){ $("wLoss").value=v; }},
+  {id:"wDlCap", label:"下载加分封顶（ms）", hint:"反代榜单实测下载速度折成的加分上限，默认 80", get:function(){return +$("wDlCap").value;}, set:function(v){ $("wDlCap").value=v; }}
 ];
 function setSelectValue(sel, v){
   if(!sel) return;
@@ -3591,8 +3775,9 @@ $("poolText").addEventListener("input", function(){
     if(parsed.cidrs.length) entries=entries.concat(expandCidrList(parsed.cidrs, sampleCount));
     pool.clear(); srcOfIp.clear();
     entries.forEach(function(e){
-      if(!pool.has(e.ip)){ pool.set(e.ip,{ip:e.ip, region:e.region||null}); srcOfIp.set(e.ip, "paste"); }
+      if(!pool.has(e.ip)){ pool.set(e.ip,{ip:e.ip, region:e.region||null, port:(e.port||null)}); srcOfIp.set(e.ip, "paste"); }
       else if(e.region && !pool.get(e.ip).region) pool.get(e.ip).region=e.region;
+      if(e.port && pool.get(e.ip) && !pool.get(e.ip).port) pool.get(e.ip).port=e.port;
     });
     /* 手动编辑后整个池都来自这份文本：其余来源的池中计数清零，粘贴列表记为当前总数 */
     Object.keys(srcStats).forEach(function(k){ srcStats[k].pool_count=0; });
@@ -3617,6 +3802,11 @@ $("lossCapSel").addEventListener("change", function(){ saveState(); renderRankin
 $("lossCapSel").addEventListener("input", saveState);
 $("minDlKeep").addEventListener("input", saveState);
 $("minDlKeep").addEventListener("change", function(){ saveState(); renderRanking(); renderExport(); });
+$("portFilterSel").addEventListener("change", saveState);
+["wJit","wLoss","wDlCap"].forEach(function(id){
+  $(id).addEventListener("input", saveState);
+  $(id).addEventListener("change", function(){ saveState(); renderRanking(); renderExport(); });
+});
 $("regionAllow").addEventListener("input", function(){ regionAllow=parseRegionList(this.value); saveState(); renderRanking(); renderExport(); });
 $("regionBlock").addEventListener("input", function(){ regionBlock=parseRegionList(this.value); saveState(); renderRanking(); renderExport(); });
 ["tgToken","tgChat"].forEach(function(id){ $(id).addEventListener("input", saveState); $(id).addEventListener("change", saveState); });
