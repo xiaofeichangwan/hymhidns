@@ -236,7 +236,9 @@ test("B8 downloadOnce: 服务器不支持 Range 时回退完整 GET，字节数�
     const r = await probe.downloadOnce("127.0.0.1", { port: server.address().port, bytes: 102400, shards: 4, timeoutMs: 10000 });
     assert.equal(r.ok, true);
     assert.equal(r.bytes, 102400);
-    assert.ok(r.mbps > 0 && r.secs > 0);
+    // secs 由 probe.js 四舍五入到 2 位小数：本机回环 100 KB 常常 <5 ms，
+    // 会合法地舍成 0.00（速度仍按未舍入的时长算，mbps 正常）。只要求测到了时长、速度为正。
+    assert.ok(r.mbps > 0 && r.secs >= 0, JSON.stringify({ mbps: r.mbps, secs: r.secs }));
   } finally {
     await new Promise((res) => server.close(res));
   }
@@ -249,7 +251,9 @@ test("B8 downloadOnce: 206 短分片不按全量算 Mbps，回退后字节数仍
     const r = await probe.downloadOnce("127.0.0.1", { port: server.address().port, bytes: 102400, shards: 4, timeoutMs: 10000 });
     assert.equal(r.ok, true);
     assert.equal(r.bytes, 102400); // 短分片被识别并回退，不是 51200
-    assert.ok(r.mbps > 0 && r.secs > 0);
+    // secs 由 probe.js 四舍五入到 2 位小数：本机回环 100 KB 常常 <5 ms，
+    // 会合法地舍成 0.00（速度仍按未舍入的时长算，mbps 正常）。只要求测到了时长、速度为正。
+    assert.ok(r.mbps > 0 && r.secs >= 0, JSON.stringify({ mbps: r.mbps, secs: r.secs }));
   } finally {
     await new Promise((res) => server.close(res));
   }
