@@ -15,20 +15,11 @@ if [ -f "$repo_root/ci/workflow-ci-and-build.yml" ] && [ -f "$repo_root/.github/
   fi
 fi
 
-# 两个历史测试文件（test/v131-overview.test.js、test/v135-n1-n9.test.js）写死了
-# 作者本机的绝对路径 /home/hatch/workspace/hymhidns-deploy/youxuan/index.html。
-# 这里把该路径指向当前的 checkout，测试源文件不用改。
-# 以后把 WEB_PATH 改成可用环境变量覆盖时，这一段可以删掉。
-if [ ! -e /home/hatch/workspace/hymhidns-deploy ]; then
-  if ! { mkdir -p /home/hatch/workspace && ln -sfn "$repo_root" /home/hatch/workspace/hymhidns-deploy; } 2>/dev/null; then
-    if command -v sudo >/dev/null 2>&1; then
-      sudo mkdir -p /home/hatch/workspace
-      sudo ln -sfn "$repo_root" /home/hatch/workspace/hymhidns-deploy
-    else
-      echo "警告：没能建立 /home/hatch/workspace/hymhidns-deploy 软链，v131/v135 两项测试会因路径缺失失败" >&2
-    fi
-  fi
-fi
+# 历史测试文件（test/v131-overview.test.js、test/v135-n1-n9.test.js）原本写死作者本机的
+# 绝对路径 /home/hatch/workspace/hymhidns-deploy/youxuan/index.html，靠这里建软链才跑得通。
+# 2026-12-05 起测试自己用 WEB_PATH 环境变量覆盖、默认取本仓 youxuan/index.html，
+# 不再需要软链（那段 hack 已删，CI 与任意机器都直接跑）。
+# 要验别的部署产物时：WEB_PATH=/path/to/index.html bash ci/test.sh
 
 cd "$repo_root/youxuan-desktop"
 npm ci --no-audit --no-fund
