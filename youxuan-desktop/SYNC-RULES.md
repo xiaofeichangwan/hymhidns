@@ -1,0 +1,225 @@
+# 同步规则（SYNC-RULES）
+
+> 立规矩的人：Lei，2026-12-03（2026-12-03 晚扩展：覆盖所有借鉴项目，不只 CFST-GUI 与 MIKASA）。
+> **规则：我们借鉴功能想法的任何项目（CFST-GUI、MIKASA，以及以后新借鉴的任何项目）发布新版本时，把适用的新功能同步进我们的合并应用（桌面版 / Android 版优先，网页版能用的也同步），一个都不要漏。**
+> 新借鉴一个项目时，先把它登记到下面“借鉴项目登记”一节，再按同样规则跟进。
+
+## 上游项目
+
+| 项目 | 仓库 | 许可证 | 用途 |
+|---|---|---|---|
+| CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 桌面测速工具（Wails + Vue + Go），我们桌面版的功能来源 |
+| MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 桌面优选工具，网页版的功能来源 |
+| IPDB | https://github.com/ymyuuu/IPDB | MIT | Cloudflare IP 库（优选反代 IP / 优选官方 IP 原始列表），我们的数据源 |
+| cfnb | https://github.com/xinyitang3/cfnb | MIT | 全自动 Cloudflare 优选工具（Python），功能想法来源 |
+
+## 版权红线（不可违反）
+
+- **只借鉴功能想法，绝不复制代码。** CFST-GUI 是 GPL-3.0，MIKASA 是 CC BY-NC-ND 4.0（禁止演绎/再分发），
+  两个都不允许把它们代码抄进我们的项目。所有代码都必须是我们自己写的原创代码。
+- IPDB 与 cfnb 均为 MIT 协议，同样只借鉴想法、不搬代码；IPDB 只用它的公开原始数据文件（bestproxy.txt / bestcf.txt），不用它的 API 服务。
+- 看它们的 README / releases / 界面截图来理解功能怎么做，功能描述可以写，代码一行都不能搬。
+- 我们项目里不要出现它们仓库的源码文件。
+
+## 借鉴项目登记
+
+新借鉴一个项目时，先登记在这里（项目名、仓库、许可证、借了哪些功能想法），再按同样规则跟进。
+只借鉴想法，绝不复制代码。
+
+| # | 项目 | 仓库 | 许可证 | 借鉴的功能想法 | 首次登记 |
+|---|---|---|---|---|---|
+| 1 | CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 四段式测速、丢包上限、地区允许/屏蔽、下载阈值、定时跑、DNS 推送、Telegram 通知等（见下“上次同步基线”） | 2026-12-03 |
+| 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计 | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
+| 3 | IPDB | https://github.com/ymyuuu/IPDB | MIT | 数据源：bestproxy.txt（优选反代 IP）与 bestcf.txt（优选官方 IP）作为 IP 来源页新数据源；只拉公开原始文件，不用其 API | 2026-12-03 |
+| 4 | cfnb | https://github.com/xinyitang3/cfnb | MIT | 万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签 + DNS 推送过滤、端口前置过滤、源拉取重试 | 2026-12-03 |
+
+## 怎么做同步
+
+1. 做相关工作（改优选、加功能、修 bug）之前，先打开登记表里每个项目的 releases 页，看有没有新版本：
+   - https://github.com/axuitomo/CFST-GUI/releases
+   - https://github.com/guyue1337/MIKASA-OPTIMIZER/releases
+   - https://github.com/ymyuuu/IPDB/releases（IPDB 无 releases、无 tags，改为看提交记录 / 原始数据文件是否更新）
+   - https://github.com/xinyitang3/cfnb/releases（cfnb 同样无 releases，改为看提交记录）
+   - 以后新登记的项目同理。
+2. 对新版本的每个新功能逐条过一遍，判断：
+   - 桌面版能不能用 → 能用就加进桌面版；
+   - 网页版能不能用（浏览器做得到）→ 能用也同步进网页版（走正常的网页版部署流程）；
+   - 两边都做不到 → 记下来为什么做不到，不要默默跳过。
+3. 改完后更新下面“上次同步基线”一节：新版本号、同步日期、同步了哪些、哪些没同步及原因。
+
+## 上次同步基线
+
+### CFST-GUI：v2.2.6（2026-12-03 查到，构建提交 39c76869ae230dfa57b06c5fa93b529f8daf79fb）
+
+v1 桌面版融合的功能（以 v2.2.6 当时 README 的功能清单为准，想法借鉴、代码原创）：
+
+1. 四段式测速：IP 池 → TCP 延迟 → 追踪探测（/cdn-cgi/trace，解析 colo/loc）→ 文件下载速度；极速模式跑前三段，完整模式加下载段。
+2. 丢包率上限过滤（默认 15%，最高 100%）、地区码允许/屏蔽名单、下载速度阈值过滤。
+3. 结果可排序、可分页、可按 IPv4/IPv6 与国家/地区筛选；本地历史保留 30 天（按 IP 去重，最新为准）；Top-N 复制 IP。
+4. 任务控制：终止运行中/暂停中的任务；暂停支持。
+5. 输入源：远程 URL、本地文件、手动输入；逐行清洗，跳过空行与 `#` 注释；解析 IP/CIDR 与域名（域名用系统 DNS 解析）；候选抽样（遍历 + MICS 风格抽样）；候选池上限。
+6. 探测设置：并发、超时、有效状态码、地区允许/屏蔽、测速时长、速度依据；0 = 不限制；冲突值要提示。
+7. 导出：CSV 导出（result.csv）；文件下载用 HTTP Range 分片 GET，不支持 Range 时回退完整流式 GET；默认下载地址 https://speed.cloudflare.com/__down。
+8. DNS：只读读取 Cloudflare DNS 记录（官方 API，按 Zone / 记录名 / 子域名，筛 A/AAAA）；推送最快 IP 到 DNS（Cloudflare API Token + Zone ID + 按运营商分流规则；IPv4 → A，IPv6 → AAAA）；DNSPod 与阿里云 DNS 推送为可选。
+9. 定时自动跑 + 跑完自动推送（定时器，可配间隔）。
+10. 跑完 Telegram Bot 通知（bot token + chat id，默认关闭）。
+11. 配置导入/导出（JSON 文件）；设置只存本地。
+
+v1 明确不做的（以后同步时再评估）：WebDAV 备份。
+
+### CFST-GUI：v2.2.6 → v1.1.0 补齐（2026-12-04）
+
+- **在线自更新已实现（v1.1.0）**：原来 v1 明确不做的一项，现按 Lei 2026-12-03
+  的要求补上。做法是自己的更新清单（manifest JSON），不是 GitHub Releases：
+  清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json（可配），
+  每平台一条 { version, downloadUrl, sha256, releaseNotes, minVersion }。
+  桌面版：updater.js（纯函数：版本比较、清单校验、下载 + SHA256 校验）+
+  main.js 的 native:checkUpdate / native:downloadUpdate IPC + 渲染器桌面版页
+  的「应用更新」区（检查更新按钮 + 每天最多一次自动检查，只查不下载；
+  下载完先验 SHA256，对不上就删掉、绝不安装；portable exe 的新版下载到
+  当前 exe 旁边，由用户自己关闭旧版、双击新版启动）。
+  Android 版：UpdateUtil.java（纯 JDK 版本比较 + SHA256，可用普通 javac 单测）
+  + YouxuanProbe.checkUpdate / downloadUpdate（清单与下载走默认证书校验，
+  不走 trust-all 测速通道；校验通过才调系统安装器，REQUEST_INSTALL_PACKAGES，
+  用户在系统界面确认安装，绝不静默安装）。
+  清单文件在项目根目录 updates.json，**还要部署到上面那个地址才会生效**。
+  验证：test/updater.test.js（10 用例）+ test/UpdateUtilTest.java（版本比较
+  与 SHA256）+ Electron YX_SMOKE=1 自测（回环清单服务器：查到新版、下载验
+  证通过、错哈希拒绝且不留文件）。
+- WebDAV 备份仍未做。
+
+### MIKASA：v1.1.0（2026-12-02，网页版 v21 已同步）
+
+- 网页版 v21 已同步的功能：下载测速数量（每地区 20/30/50/100/全部）、按下载速度分地区 Top-N 导出、精测池上限 1024（每地区保 10 个基础配额）、排序规则显示、四段统计日志、地区覆盖数与图表数字放大。
+- 桌面版通过共用渲染器继承以上功能；MIKASA 的丢包排序（综合评分/延迟/速度/丢包四种排序）已在网页版 v22 补齐。
+- 网页版不适用的（不同步）：Android 应用、GitHub 上传追加/覆盖、浅色主题修复、HiDPI 缩放。
+
+### IPDB：基线 commit 66ecd12f（2026-12-03 查到，161,896 commits，无 releases/tags）
+
+- 登记时状态：网页版 v26 融合进行中（bestproxy.txt / bestcf.txt 作为 IP 来源页新数据源，只拉公开原始文件，不用其 API 服务）；桌面版与 Android 版待下一轮同步跟进。
+- 以后同步时看：原始数据文件内容是否变化（新列表、新地区文件）、BestProxy/BestCF 等目录结构是否变化。
+
+### cfnb：基线 commit e4674e1b（2026-12-03 查到，440 commits，无 releases/tags）
+
+- 登记时状态：2026-12-03 评估完，融合排在网页版 v26 后面做（v27）；**已于 2026-12-04 00:00 融完上线（网页版 v27，提交 6415b53e）**：万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签（网页版只标候选 IP 自身地址族，真正的落地栈实测属于桌面版）、端口前置过滤、源拉取重试；微信通知（WxPusher）不做，Lei 用 Telegram。桌面版与安卓版待下一轮同步跟进。
+- 以后同步时看：config.json 新增参数、README 功能清单变化。
+
+### 网页版 v25 → 桌面版 v1.2.0（2026-12-04，见 v25-sync-worklog.md）
+
+- 同步了 v25 全部 8 项：日志计数只对已启用地区计（lossDropped/dlDropped）；综合评分 scoreOf（延迟中位数 + 抖动×0.5 + 丢包×8ms/% − 下载加分封顶 80ms）与 jitter 样本不足返回 null；精测名单预过滤（cap×1.2）、跳过历史差 IP、精测提前收尾、全序比较器；v25 标记（桌面版标“桌面版 v1.2.0 · 基于网页版 v25”）。
+- 桌面版适配（以桌面真测速逻辑为准）：scoreOf 的下载速度优先取原生实测 r.dl，其次榜单 pxSpeedOf，刻意不用 dlValueOf 的线路速度兜底（否则没测过下载的 IP 白拿加分）；passesDlKeep 沿用网页版规则（无数据放行），桌面版更严的 minDl（无数据不保留）由 __yxKeepFilter 第二道过滤执行，筛掉数单独记 keepDropped、日志另起一行。
+- v24 缺项补齐：地区白名单（DS.allowRegions + 桌面版页输入 + __yxKeepFilter + 渲染器 regionAllowed 桥接 __yxDesktopKeep）；历史 30 天剪裁进渲染器（pruneRuns，桌面版之前只按条数截）；其余 v24 项（丢包上限、最低下载、一键复制前 N、历史 30 天、Telegram 含自定义 API 地址）桌面版早已有，不重复加。
+- 没同步的：网页版设置页的地区黑白名单 / Telegram 输入框（桌面版等价物在“桌面版”页的 DS 设置里）；网页版 tgNotify（桌面版走主进程 notify.js + __yxDesktopAfterRun）；历史快照膨胀的 IndexedDB 改造（网页版 v25 遗留，未做）。
+- 自动更新（v1.1.0）原样保留，未动 updater.js / main.js IPC / preload / 桌面版“应用更新”面板；星辰审了关键 diff（R1 正文为空重发，R2 五点结论），采纳了下载段停止不写历史的修法；其余结论见工作记录。
+- adapt-renderer.py 仍以 v23 为基线，v25 是手术式同步的——下次再从网页版全量适配时，先以 v25 同步后的渲染器为准重新对锚点，不要直接重跑旧脚本。
+
+### 网页版 v26 + v27 + v28 → 桌面版 v1.3.0（2026-12-04，见 hidden_files/2026-12-04-xingchen-review-log.md 末尾「桌面版 1.3.0 落地」）
+
+- v26 IPDB：三个 raw 列表 + fetchIpdb（逐文件、部分失败记 partial）+ ipdblib 卡片；旧社区 API 源（ipdb.api.030101.xyz）已换掉；srcOfIp 键是 `ipdblib`，不是旧 `ipdb`。
+- v27：解析器整体替换（parsePoolText + jsonPoolItems / lineRegionHint / flagEmojiToCode / REGION_ALIASES / REGION_CN_KEYS / NAME2REGION，仍只 IPv4）；可调评分权重 SCORE_W_DEFAULT={jit:0.5, loss:8, dlCap:80} + 桌面版页接线（桥接优先于 DOM 输入）；stack 标签（dual_stack 留空）；端口前置过滤 portFilterVal（默认 443，预过滤而已）；fetchWithRetry（2 次、800ms）；DNS 推送 stack 过滤（= B3）。
+- v28 renderer 移植（13 处改动中属于共享代码的）：CIDR 带 tag、mergeEntries "empty" + 卡片「无新增」、CSV dlValueOf + download_src 列、composedRemark "(线路)" 后缀、fetchChain 60s 总时限、writeState 失败 toast + collectState 空值保护、pxLocal 裁剪、批量存资产 note 留空、scoreParts + 排名行分项、buildNodeLinks 返回 {links}/{error}。tgNotify 错误体日志不移植——桌面版走主进程 notify.js（detail 里已有描述）。
+- 桌面版评审 B1–B10 全修：namesMatch 改标签前缀比对（修复 ct.yx.example.com 误配 yx.example.com 的教训——后缀比对不能用）；B2 minDl 只认 r.dl → pxSpeedOf；B3 按地址族选 A/AAAA；B4 fetch 超时 20s；B5 预览失败按 lastPlan 恢复按钮；B6 比 ttl + duplicates 预警；B7 阿里云分页；B8 下载回退重计时 + 206 短分片校验字节数；B9 下载段先过保留过滤、done 计失败；B10 检查失败不写 lastUpdateCheckAt。
+- 没做的（等 Lei 拍板）：原生逐端口探测（网页版和桌面版都只是预过滤，探测仍走 443）；安卓 APK 未重建（android 仍 1.1.0，见下条）。
+- 桌面版适配（以桌面真测速逻辑为准）：scoreParts 的下载速度优先取原生实测 r.dl，其次榜单 pxSpeedOf，刻意不用 lineInfo.down；权重与端口过滤的优先级是 DS 桥接 > DOM 输入 > webWeights/webPortFilter > 默认值。
+- 自动更新原样保留，未动 updater.js / main.js IPC / preload / 桌面版“应用更新”面板。
+
+### 网页版 v28 总览面板 → 桌面版 v1.3.1（2026-12-04，见 hidden_files/2026-12-04-v131-overview-log.md）
+
+- 只补总览「优选参数」面板缺的 6 个输入（lossCapSel / minDlKeep / portFilterSel / wJit / wLoss / wDlCap），
+  整段 HTML 与网页版 v28 逐字一致，默认值 15% / 空 / 仅 443 / 0.5 / 8 / 80；探测、过滤、评分逻辑一字未动。
+- 接线：总览 ↔ DS ↔ 设置页 ↔ 桌面版页三处互为镜像。新增渲染器 `syncOverviewParams()`（挂为
+  `window.__yxSyncOverviewParams`）与 desktop.js 的 `__yxDesktopSetLossCap` / `__yxDesktopSetMinDl`
+  桥接；`collectState` 补记 lossCap/minDlKeep，`loadState` / `resetDefaults` 回填 6 个 DOM 输入，
+  `setScoreWeights` / `setPortFilter` 的纯浏览器回退分支也回填总览 DOM；`syncSettingsInputs` 与
+  `syncDesktopInputs` 末尾都调回填。`main.js` 烟雾测试加一段面板验证（存在、默认值、改值镜像、测完恢复默认）。
+- 已知边界：portFilterSel 只有网页版的 9 个选项，DS 里若是桌面版页才有的值（如 8080），总览下拉显示
+  最近的选项，但 portFilterVal 仍以 DS 为准，实际过滤不变。
+- 版本号 1.3.0 → 1.3.1（package.json、package-lock 顶层、徽标、测试断言；lockfile 顶层版本此前一直
+  滞留在 1.0.0，这次一并纠到 1.3.1）。安卓版仍 1.1.0（未重建）。
+
+### 网页版 v29 → 桌面版 v1.3.2（2026-12-04，见 hidden_files/2026-12-04-v132-quality-log.md）
+
+- 优质 IP 库接进优选：内置 481 IP 快照（QUALITY_POOL_TEXT，源文件 hidden_files/quality-pool-embedded.txt，
+  2026-12-04 静态快照）+ 新卡片 quality（IP 来源页）；5 个分运营商实时源（DustinWin/BestCF、
+  微测网 wetest.vip、CloudFlareYes POST API、VPS789 API、cf.090227.xyz 三网端点），顺序拉取、任一
+  失败记 partial 不中断其余。解析、去重、地区识别都走现有逻辑，没另起一套。
+- 真 CF 段过滤：isTrueCfIp 接受官方 ips-v4 前缀或 AS209242 Spectrum 段
+  （CF_SPECTRUM_CIDRS=["188.164.248.0/24"]）；ensureCfPrefixes 拉不到官方段时不过滤并在状态注明。
+  cf.090227 的 #CF 标签先归一化（否则解析器误读成中非）；运营商标签（CTCC/CUCC/CMCC）进池先归
+  未知地区——来源方自测分组，不是实测结论。
+- 网页版与桌面版实现细节差异（行为一致）：网页版用单个 fetchQualitySource(key) 分发器；
+  桌面版用同名分发器 + 具名归一化函数（normalizeCf090227 / parseWettestHtml / cfyesEntries /
+  vps789Entries）。两边 QUALITY_POOL_TEXT 逐字一致（8609 字符）；两边都接齐 5 个实时源（网页版
+  wetest 走 allorigins 回退；桌面版 file:// 下 vps789 与 hostmonit 的 null Origin 放行未验证，
+  失败只记 partial）。
+- 网页版 v29：提交 9ce450cc，1,187,239 字节，SHA256 0563ddab…，线上已验证（标题“在线优选静态版
+  v29”）。桌面版 1.3.2：exe 94,489,460 字节，SHA256 8668128aba…，R2 链接 + 清单推送提交
+  52b6ae8b，线上清单已验证 windows 1.3.2。测试 114/114（新增 test/v29-quality.test.js 16 个）。
+  安卓版仍 1.1.0（未重建）。
+- 没做的（红线）：不重建 APK，不做导出前复测，不加其他功能。
+
+### 网页版 v30 → 桌面版 v1.3.3（2026-12-04，见 hidden_files/2026-12-04-v133-phase2-log.md）
+
+- v30 三项机械移植（以部署文件为准，桌面版原生适配保留）：
+  ① 超时语义：渲染器 probeOnce 的浏览器 fetch 回退分支失败一律返回 null，不再把失败耗时当延迟样本（原生分支 __yxNativeProbeOnce 失败本来就返回 null，未动）；
+  ② 边缘池：edgePool 状态（collectState 存、上限 200、loadState 读回只留合法 IPv4 且删超 30 天的）；每轮开始强制把池内 IP 加进待测名单并绕过历史跳过；首轮失败但上轮是好 IP 或已在池中的进精测当边缘候选（上限 100）；池内 IP 精测测 4 次（本轮共 5 次样本）；精测后边缘判定：3 次失败 1 次的入池、重测 5 次失败 ≤1 次的晋升（标 edgePromoted，保留时不受丢包上限限制）、失败 ≥2 次的淘汰；三种情况各记一行日志（为 0 不记）。lossCap 豁免只给 edgePromoted：渲染器 passesLossCap 与 desktop.js __yxKeepFilter 两道过滤都豁免（只豁免丢包上限，最低下载照常筛）；
+  ③ 两级标签：isVerifiedCf（官方段前缀 或 colo 或 pxColoOf）/ qualLevel / qualTagsHtml + .qualtag 样式；结果行在丢包标签后显示「推荐」（绿）/「可用」（浅绿）/「未验证真 CF」（灰虚线）/「WS 未通过」（红）/「边缘·待重测」（琥珀）；推荐按同组可用 IP 延迟中位数在 renderRanking 里按组判定；rankingSub 末尾追加 v30 标签说明（桌面版措辞：WS 握手是桌面版专属、下载段之后对保留名单前 30 个做）。
+- qualLevel 的桌面版口径（v30 网页版是弱校验，桌面版优先认 r.wsOk）：wsOk===false → wsfail（排在未验证之前）；wsOk===true + 通过真 CF 校验 + 0 失败 → 可用（强资格，不再要求 att>=3）；wsOk===true 但未验证 → 未验证真 CF；wsOk===true 但有失败（边缘晋升 5 次里 1 次失败）→ 不标可用；wsOk===null（隧道问题 502/521）不扣分、走弱规则；wsOk 缺失走网页弱规则 att>=3 且 fail==0。
+- WS 握手探测接进 runTest（阶段一已做的 __yxWsProbeStage 不动）：下载段之后、最终定稿之前，对保留名单 Top 30 做 WS 握手探测（stage 内切片，无原生桥接时跳过）；中止语义与下载段一致（WS 段里停止不写 runs、不发通知、不自动推送）；结果只写回 r.wsOk/r.wsCode/r.wsMs/r.wsSni 供标签用，不改保留名单与排名。
+- 桌面版适配说明：晋升的 IP 按网页版 v30 原样仍留在边缘池里（下轮会再强制重测一次）；「可用」标签的 title 与 rankingSub 说明按桌面版改写（网页版原文里的“网页版为弱校验”不适用于桌面版）。
+- 版本号 1.3.2 → 1.3.3（package.json、package-lock 顶层、徽标、测试断言；updates.json windows 1.3.3）。测试 166/166（新增 test/v30-phase2.test.js 25 个）。安卓版仍 1.1.0（未重建）。
+
+### 桌面版 1.3.4（2026-12-04，代理识别指示，见 hidden_files/2026-12-04-v134-proxy-indicator-log.md；设计见 hidden_files/2026-12-04-proxy-indicator-design.md）
+
+- 新功能（不是网页版同步，是桌面版原创）：左下角代理识别指示 + 开始优选前提醒。检测在主进程 proxycheck.js（新文件，纯函数 + deps 注入，与 probe.js 同款模式）：信号 A 用 session.resolveProxy（PAC 风格分号分隔；TUN 下返回 DIRECT，靠信号 B 抓）；信号 B 用主进程 net.fetch 拉 trace 的出口 IP 比对直连基线，/meta 只做可选 ASN 补充、失败静默回退 trace-only；信号 C（os.networkInterfaces 找疑似 TUN 网卡）只放详情页提示，不参与判定。判定六态：本地在线 / 代理在线 / 出口未识别 / 未确认直连 IP / 正在检测… / 代理状态未知，偏向“代理在线”一侧；首次运行基线为空绝不默认本地在线，首次实测 IP 绝不自动进基线。
+- 基线存在 DS.proxyBaseline（{ips, knownProxyIps}，精确 IP、上限各 20 条、淘汰最旧；label 默认按 ASN 建议联通/电信/移动，只做展示、不自动放行），经 native:setSettings 合并写回；确认入口三处：桌面版页“代理识别”区（带 label 输入框、“这是我的直连 IP”/“这是代理出口”按钮、基线列表带删除）、左下角指示器点击、跑前确认弹窗（B 版点前者记入基线再开跑）。
+- 跑前提醒用主进程 dialog.showMessageBox（A/B/C 三版文案，无永久“不再提醒”）；定时自动跑绝不弹窗，非本地在线直接跳过并记日志。刷新时机：启动全量检测（forceReloadProxyConfig）、60 秒轻量轮询（不调 forceReloadProxyConfig）、窗口焦点全量检测、每次开始优选前全量检测并 await。
+- 改动：新增 proxycheck.js、test/proxycheck.test.js（24 个）；main.js 加 native:getProxyStatus / native:confirmProxyRun 两组 IPC（updater.js 相关 IPC 不动）；preload.js 加两个桥接；renderer/index.html 加 .proxybadge 与六个状态 class、#yxProxyBadge + #yxProxySub、btnRun 接线改经 window.__yxGateRunTest 门禁（无桥接时直通 runTest，运行中点按=停止不走门禁）；desktop.js 加 DS 默认值、“代理识别”区、门禁/轮询/焦点监听/指示器渲染/定时器跳过；根目录 index.html 与 renderer/index.html、desktop.js 与 renderer/desktop.js 两对副本保持逐字节一致。
+- 版本号 1.3.3 → 1.3.4（package.json、package-lock 顶层、徽标、测试断言；安卓版仍 1.1.0，未重建）。测试 190/190（新增 24 个）；Electron smoke YX_SMOKE=1 通过（桥接形状 getProxyStatus/confirmProxyRun 均为 function、#yxProxyBadge 存在，总览/探测/更新检查均正常）。网页版 v31 不做（设计 §七评估结论已够用）。**已发版 2026-12-04 13:10**：构建时发现 package.json 的 build.files 未含 proxycheck.js（main.js 已 require 它），补上后才打包，否则打包后的 exe 启动即崩；exe 94,499,954 字节，SHA256 3a90a735…，已上传 R2（公开链接下载后 SHA256 一致），打包后 asar 已验证含 proxycheck.js 与新代码；清单已推送（提交 670f8bcb），线上清单已验证 windows 1.3.4。更新器实测待 Lei 从 1.3.3 应用内升 1.3.4 时验证（1.3.3 的更新器已是修复版，这次正是验证它的时候）。
+- 已知边界（设计 §八，诚实写）：浏览器插件代理不可见；用户误把代理出口 IP 确认成直连时靠弹窗 ASN/归属地辅助识别、基线列表可删；公司 VPN 出口确认后进直连名单；双栈另一地址族首次出现要再确认一次；代理开但节点已死仍判代理在线（不做端口连通性探测）。实机验证清单见实现日志末尾，待 Lei 在 Windows 上逐项打勾（v2rayN 系统代理 / Clash TUN 的 resolveProxy 真实返回值、net.fetch 调 /meta 能否拿到 ASN、家里联通/公司电信两条基线、PPPoE 重拨、三版弹窗、定时跳过）。
+
+### 桌面版 1.3.5 / 网页版 v31（2026-12-04，BUG 复盘 N1–N9 + 代理徽章卡死修复，见 hidden_files/2026-12-04-v135-n1-n9-log.md）
+
+- N1：WS 429/503/504 直接改判 ok:null（429 → rate-limited，503/504 → tunnel-error，与 502/521 同族），不加“连续出现”条件；wsCode 只展示、不参与“可用”判定；排名行显示 wsCode 标签（`.wstag`）；rankingSub 追加说明。星辰曾建议不要直接改判，已驳回（推理自相矛盾，任务默认直接改判）。
+- N2：待测数量标签改文案（“待测序号范围”，placeholder“空 = 全部；填 100 只测第 100 个”），报错报池子实际总数；语义不动（填 100 不等于前 100 个）。
+- N3：edgePromoted 写进持久化（collectState/loadState 的 edgePool 映射，旧记录缺字段读回 false）。
+- N4：历史快照补 wsOk/wsCode/colo（collectState/loadState 的 runs 映射）；体积 +8,600 字节/轮（200 条，约 43 B/条），最坏 100 轮 ≈ +860 KB，配额失败时已降级到 3 轮。
+- N5：源健康面板。先修“失败也重写 updated”：失败不刷新 updated，但记 lastError/lastErrorAt；lastOkAt 只在成功/部分成功时写；quality 的 5 个实时源逐源记健康（markSrcSub）。新鲜度阈值按我方实测拉取节奏：IPDB 6h、DustinWin 72h、wetest 12h、CloudFlareYes 7d（量拉取新鲜度，不是上游数据年龄）、VPS789/cf090227 与聚合/手动源不判断；stale 只告警、不摘除。星辰的 30 分钟一刀切表不用；cfyes 7d→3–4d 的建议未采纳（无证据表明 tier 刷新更快）。
+- N6（网页版专属）：网页版“保留最低下载”去掉线路速度兜底（dlValueOf 只认 pxSpeedOf，与桌面 __yxKeepFilter 同口径）；评分不受影响。桌面 dlValueOf 仍有 lineInfo 兜底（桌面保留已由 __yxKeepFilter 第二道把关），留待以后统一。
+- N7：IPv6 行计入无效并提示“无效 N 个（含 IPv6 行 M 个，暂不支持 IPv6 解析）”，不再静默丢；完整 IPv6 解析 + 探测是另一项，不做。
+- N8：“恢复默认设置”分三按钮：恢复浏览器默认（先经桥接把总览默认值写回 DS，修 B6 根因——syncSettingsInputs 不再用陈旧 DS 覆盖刚重置的默认值）/ 恢复桌面默认 / 全部恢复默认；后两者要显式 confirm 写明会清掉 Token/DNS/Telegram/定时/WS 探测/代理基线；`__yxDesktopResetAll` 恢复整个 DS（含 token 与 proxyBaseline），默认永不调用。
+- N9：历史 run diff + 时间范围切换（共用轮次选择器），只读、不持久化 diff 结果；“本次结果”= at 最大的轮；快照存 snapTotal 作截断根治；“消失”与“新增”在对方快照被截断时都标低置信度。
+- 追加修复（1.3.4 线上实测，Lei 在 Windows 上遇到）：代理徽章卡死在“正在检测…”。根因是 refreshProxyStatus 的 proxyChecking 守卫在 IPC 永不结算时永不复位，且 checkStatus 里 forceReloadProxyConfig / resolveProxy / traceRes.text() 三处无超时 await。修法两层：proxycheck.js 整段 10s 硬超时（Promise.race，超时返回 state:"error"）+ 逐调用 5s 超时；desktop.js 加 10s 看门狗，超时复位守卫、徽章画成“代理状态未知”、可点重试。测试新增 8 个。
+- 版本号 1.3.4 → 1.3.5（package.json、package-lock 顶层、徽标、测试断言；**updates.json 未动，仍为 1.3.4**，等发版时改；网页版 v31 只改了本地文件，未部署）。测试 232/232（新增 test/v135-n1-n9.test.js 34 个；proxycheck 32 个；ws-probe 24 个）。Electron smoke YX_SMOKE=1 通过。build.files 核对通过（1.3.5 无新增源文件）。安卓版仍 1.1.0（未重建）。
+- 需 Lei 在 Windows 上实测的项见实现日志末尾（WS 429/503/504 真实标签、源健康面板、IPv6 提示、三按钮重置、历史 diff、徽章挂住后 10 秒自愈、1.3.4→1.3.5 应用内更新）。
+
+## 下次同步时要看的已知新功能（v2.2.6 之前版本里已有、v1 未做的）
+
+这些是查 releases 时看到的、还没评估过的，同步时逐条决定做不做，不要漏掉：
+
+- 三级金丝雀运维（v2.2.5）：1 级轻量边缘巡检（403/1034 连续失败防抖剔除）、2 级线上 IP 完整测速淘汰（含最低下载速度条件）、3 级全量补货；推送与巡检统一按阶段测试过滤与 Top N 执行。
+- Telegram 自定义 API 地址（v2.2.0）：支持自建反代或 Bot API 网关。
+- 上传通知漏斗与阶段淘汰原因汇总（v2.2.0）：通知正文带“扫描 → 候选 → 通过 → 达标”漏斗与总耗时；任务看板展示每阶段输入/通过/淘汰条数与淘汰原因。
+- 邮件通知（v2.2.0 提到的上传通知渠道之一）。
+- 结果历史时间范围切换（v2.2.0）：本次结果 / 近 1 天 / 近 7 天 / 近 15 天 / 近 30 天 / 全部。
+- 地区码快捷预置芯片、隐藏 DNS 页面开关（v2.2.5）。
+- 输入源名称规则与去重（v2.1.9）：同一链接只保留一个输入源、空草稿不报错、软删除 + 撤销缓冲。
+- 下载分片并发默认值调整（v2.2.1：单 IP GET 分片并发默认 1）、追踪超时默认 1200ms、最低下载速度字段单位 MB/s。
+- 出站端点校验（v2.2.1）：阻断云元数据与链路本地地址。
+
+## 同步检查清单（每次同步时照着打勾）
+
+- [ ] 查了登记表里每个项目的 releases 最新版本（CFST-GUI、MIKASA、IPDB、cfnb，以及以后新登记的；IPDB 与 cfnb 无 releases，改为看提交记录）
+- [ ] 新功能逐条列出，标了桌面版做 / 网页版做 / 不做及原因
+- [ ] 桌面版改了并通过 `node --check` 与逻辑测试
+- [ ] 网页版改了（如适用）并重新部署、验证了线上哈希
+- [ ] 更新了本文件的“上次同步基线”
+
+## 更新包托管（2026-12-04 00:06 实测结论）
+
+- 云电脑（Simular Box）只能打包，不能替 Lei 传 GitHub Release：GitHub 连接器规则（snapshot-push.md）明文禁止另起 `gh auth login` / device 授权 / PAT / 聊天里给 token；MCP 连接器本身只推文本、传不了二进制。
+- 盒子也不能当 24 小时下载站：休眠就下不了；醒着 100 积分/小时，余额 4652 撑不到两天；没有 https，更新器只认 https。
+- 能让 Lei 以后不用传的路是 Cloudflare R2：桶建好 + 公开访问 + 配好密钥后，构建完直接传 R2、改清单即可。实测：OLD 与 NEW 两个 CF token 调 `/r2/buckets` 都返回 403（无 R2 权限），所以 R2 需要 Lei 进一次 CF 面板建桶、开公开访问、建 R2 API token。
+- 2026-12-04 00:06 查 GitHub API：hymhidns 仓库 releases 仍为空，1.2.0 尚未 Publish。
+- 2026-12-04 00:17 Lei 发了 Release youxuan-desktop-1.2.0（exe 附件名被截成 _1.2.0.exe，APK 正常）；清单已改指 Release 附件地址并推到仓库 youxuan-desktop/updates.json（提交 3c380404），三处地址实测全通：清单 HTTP 200，exe/APK 下载后 SHA256 与清单一致。桌面版 1.1.0 点检查更新可升 1.2.0；APK 1.1.0 已是最新，不会提示。
+- 2026-12-04 00:58 R2 接管完成：桶 youxuan-desktop（OLD 账号，r2.dev https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev）已上传 exe 1.2.0（94,478,395 字节，sha256 bb62c274…）与 APK 1.1.0（5,163,876 字节，sha256 de3afc46…），公开链接下载后 SHA256 与清单一致；清单已改指 R2 地址并推送（提交 a0443d6e），线上清单 HTTP 200 验证通过。以后发新版：构建 → r2.py put → 改清单版本号/SHA/URL → 推清单，全程不用 Lei 传文件。注意：API token 必须是账号级 Workers R2 Storage Edit（桶限定 + Bucket Item Write 会 403，实测三次才定位到）；S3 那对密钥（Object Read & Write）没用上，留在面板即可。helper 在 ~/workspace/custom-connectors/custom.cloudflare-r2/bin/r2.py（wrangler 4.170.0），连接器 custom.cloudflare-r2。

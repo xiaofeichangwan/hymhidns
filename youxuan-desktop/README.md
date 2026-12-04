@@ -1,0 +1,92 @@
+# 在线优选桌面版 / Android 版
+
+Cloudflare IP 优选的桌面版（Electron / Windows）与 Android 版（Capacitor），
+与网页版（https://hym.hidns.vip/youxuan/）共用同一套界面。
+
+网页版卡在浏览器里，只能用 fetch 计时，测不到真实 TCP 延迟、逐 IP 下载速度
+和真实丢包率。桌面版与 Android 版用本机原生代码探测，这些都能测。
+
+功能想法借鉴 CFST-GUI（GPL-3.0）与 MIKASA（CC BY-NC-ND 4.0），
+**代码全部原创，一行都没有复制**。同步规则见 [SYNC-RULES.md](SYNC-RULES.md)。
+
+## 目录结构
+
+```
+youxuan-desktop/
+  main.js / preload.js / probe.js / dns.js / notify.js   Electron 主进程（Windows）
+  renderer/                                               渲染器（与 Android 共用）
+    index.html        优选页面（网页版 v28 同步：原生探测分支 + 桌面版功能，见 hidden_files/2026-12-04-xingchen-review-log.md 末尾「桌面版 1.3.0 落地」）
+    desktop.js        桥接与桌面版功能（下载段、保留过滤、定时、DNS、Telegram）
+    youxuan-native-android.js   Android 桥接（Electron 下不生效）
+    assets/           地球背景图 + 国旗
+  android-app/        Android 版（Capacitor 7，见 android-app/BUILD-ANDROID.md）
+  test/               主进程模块测试（node:test，本机回环服务器）
+  adapt-renderer.py   把网页版源码适配成桌面版渲染器的脚本（可重复跑）
+  SYNC-RULES.md       上游同步规则（CFST-GUI / MIKASA / 以后新借鉴的项目）
+  README.md           本文件
+  BUILD-WINDOWS.md    Windows 打包与运行指南
+```
+
+## 桌面版 v1 功能（相对网页版新增的）
+
+- **真实 TCP 延迟**：每 IP 直接 TCP 建连计时；另有 TLS 握手耗时、/cdn-cgi/trace 追踪（colo/loc）
+- **真实丢包率**：TCP 尝试失败次数 / 总尝试次数（不再是浏览器 fetch 的相对比较）
+- **逐 IP 下载速度**：四段式测速的第四段，Range 分片 GET，不支持 Range 时回退完整流式 GET
+- **四段式测速**：IP 池 → TCP 延迟 → 追踪探测 → 文件下载；关掉下载段就是极速模式（前三段）
+- **保留过滤**：丢包率上限（默认 15%）、最低下载速度阈值、地区屏蔽名单
+- **任务控制**：暂停/继续（正在跑的探针跑完后停下），终止沿用原来的停止按钮
+- **结果**：可排序、可按运营商筛选（13 个三网 ASN）、Top-N 复制、CSV 导出（多 tcp_ms / tls_ms 两列）
+- **历史**：保留 30 天、最多 100 次（网页版是最近 8 次）
+- **定时任务**：到点自动跑一次优选（应用开着才跑）
+- **DNS 推送**：Cloudflare / DNSPod / 阿里云；先读取、再预览变更、最后手动推送；定时自动推送只在手动推过一次后才生效
+- **Telegram 通知**：跑完发摘要，可配自定义 API 地址
+- **配置导入/导出**：JSON 文件（网页版设置 + 桌面版设置）
+
+v1.1.0 新增：在线自更新——应用内检查更新（桌面版「桌面版」页的应用更新区；
+每天最多自动查一次，只查不下载；发现新版由用户确认再下载；下载完校验
+SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 exe 旁边，由用户
+自己关闭旧版、双击新版启动；Android 版校验通过后调系统安装器，用户在系统
+界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
+见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
+
+v1.3.3 新增（网页版 v30 同步 + WS 握手探测接线，2026-12-04）：超时语义修正（探测失败只计丢包、不进延迟样本）；边缘池（3 次里失败 1 次的下轮强制重测，精测多测 2 次；重测 5 次失败 ≤1 次晋升、不受丢包上限限制，失败 ≥2 次淘汰）；两级标签（推荐/可用/未验证真 CF/WS 未通过/边缘·待重测，推荐按同组可用 IP 延迟中位数判定）；WS 握手探测接进优选流程（下载段之后、定稿之前，对保留名单前 30 个做，SNI=隧道域名、空 VLESS 头，502/521 记隧道问题不扣分）。安卓版仍 1.1.0（未重建）。
+
+v1.3.2 新增（优质 IP 库，2026-12-04）：来源页新增「优质 IP 库」卡片：内置 481 个真 Cloudflare IP（2026-12-04 静态快照，一键合并）；5 个分运营商实时源（DustinWin/BestCF、微测网、CloudFlareYes、VPS789、cf.090227.xyz，顺序拉取、任一失败记 partial 不中断其余）；实时源进池前统一过真 CF 段过滤（官方 ips-v4 或 AS209242 Spectrum 段，含 188.164.248.0/24），拿不到官方段时不过滤、状态注明；cf.090227 的 #CF 标签先归一化（否则解析器误读成中非）；运营商标签（CTCC/CUCC/CMCC）是来源方自测分组，进池先归未知地区。解析器、探测、评分逻辑未动。安卓版仍 1.1.0（未重建）。
+
+v1.3.1 新增（总览面板补齐，2026-12-04）：总览「优选参数」面板补上网页版 v28 已有的 6 个输入——丢包率上限（默认 15%）、保留最低下载（空 = 不限）、测速端口过滤（默认仅 443）、抖动权重（默认 0.5）、丢包权重（默认 8）、下载加分封顶（默认 80），标签、默认值、选项与网页版一致；三处（总览面板 / 设置页 / 桌面版页）经桌面设置 DS 互为镜像，改一处另两处跟着变，默认值下过滤与评分行为与 1.3.0 一致。探测、过滤、评分逻辑未动。安卓版仍 1.1.0（未重建）。
+
+v1.3.0 新增（网页版 v26 + v27 + v28 同步，2026-12-04）：IPDB 换成三个 raw 列表（bestproxy%26country / proxy / bestcf，逐文件拉取、部分失败记 partial，旧 ipdb.api.030101.xyz 社区源已下线）；万能解析器（JSON / JSONL / IP:端口#地区 / CIDR 带地区 tag / 中文名 / emoji 国旗，仍只 IPv4）；评分权重可调（抖动×0.5 / 丢包×8 / 下载封顶 80ms，桌面版页可改）；落地协议栈标签（IPv4 / IPv6 / 双栈，bare IP 不算双栈证据）；端口前置过滤（默认 443，0=不限）；源拉取重试（2 次、800ms 间隔）与总时限 60s；评分分项（scoreParts + 排名行分项文案）；节点链接生成失败给具体原因（5 种）；CSV 加 download_src 列、下载列走 dlValueOf；备注只有线路速度时标“(线路)”；空拉取记 empty 卡片“无新增”；写状态失败 toast、collectState 空值保护、榜单刷新裁剪 pxLocal、批量存资产 note 留空。另修桌面版评审 B1–B10：DNS 推送裸前缀归一化比对（update 路径恢复，重复建记录不再发生）、minDl 只认逐 IP 速度、DNS 推送按地址族选 A/AAAA（v4+v6 各推一个）、fetch 加 15–30s 超时、预览失败后推送按钮按 lastPlan 恢复、buildPlan 比 ttl 并预警重复记录、阿里云分页拉全量、下载回退重计时 + 206 短分片校验、下载段先过保留过滤且失败计 done、更新检查失败不写 lastUpdateCheckAt。自动更新原样保留（见下）。原生逐端口探测未做——等 Lei 拍板。
+
+v1.2.0 新增（网页版 v25 同步，2026-12-04）：综合评分（延迟中位数 + 抖动×0.5 + 丢包×8ms/% − 下载加分封顶 80ms，下载速度优先取原生实测 r.dl）；抖动样本不足返回 null 不编造；精测名单先按延迟上限×1.2 预过滤；跳过历史连续差 IP；精测 Top-20 稳定两次提前收尾；全序比较器（平局按 IP 决胜）；日志计数只对已启用地区计；历史只留最近 30 天（pruneRuns）；地区白名单补齐（桌面版以前只有黑名单）；下载段里点停止不再把本轮写入历史。自动更新原样保留（见下）。
+
+## 网页版功能（原样保留）
+
+三网运营商筛选（13 个 ASN）、四种排序（综合质量/低延迟/高下载/低丢包）、
+丢包测量、按地区 Top-N 导出、1024 精测池、localStorage 保存、250 国旗、深色界面。
+
+## 快速开始
+
+- Windows：见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)
+- Android：见 [android-app/BUILD-ANDROID.md](android-app/BUILD-ANDROID.md)
+- 开发运行：`npm install` 后 `npm start`（需要能跑 Electron 的电脑）
+- 测试：`npm test`（92 个测试，本机回环服务器 + mock，不依赖外网；含 v25 同步定向测试 22 个、v26/v27/v28 同步定向测试 31 个 + updates.json 草稿校验 1 个）
+
+## 安全与隐私
+
+- 密钥（Cloudflare Token、DNSPod Token、阿里云 Key/Secret、Telegram Bot Token）
+  只存在本机：Windows 是 userData 下的 `desktop-settings.json`，
+  Android 是应用私有 SharedPreferences。不会上传，不会写进聊天记录。
+- 探测用的 TLS 连接对裸 IP 用了 `rejectUnauthorized:false`（证书是按域名签的，
+  裸 IP 握手必须关掉校验才能完成），只用来拉 `/cdn-cgi/trace` 与公开测速文件，
+  不传输任何敏感数据。不要把这个做法用到登录、支付等场景。
+- DNS 推送永远先预览再手动确认；自动推送只在手动推过一次后才生效，分流模式不自动推。
+
+## 已知限制（实话）
+
+- 沙箱里测不到真实探测数字：沙箱出口 TCP 会被代理拦截、TLS 会被中间人，
+  所以 `npm test` 只测逻辑与本机回环，不测公网 IP。真实延迟/下载/丢包
+  必须在 Lei 自己的网络上跑才有意义。
+- 沙箱没有显示器，Electron 界面在这里跑不起来；Windows 打包需要
+  在 Windows 或能跑 electron-builder 的机器上做（见 BUILD-WINDOWS.md）。
+- Android 没有 APK：沙箱没有 JDK / Android SDK，只能在装了 Android Studio
+  的电脑上编译（见 android-app/BUILD-ANDROID.md）。

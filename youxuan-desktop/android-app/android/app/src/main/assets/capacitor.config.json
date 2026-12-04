@@ -1,0 +1,12 @@
+{
+	"appId": "com.youxuan.optimizer",
+	"appName": "在线优选",
+	"webDir": "www",
+	"backgroundColor": "#0b1220",
+	"android": {
+		"allowMixedContent": false
+	},
+	"server": {
+		"androidScheme": "https"
+	}
+}
