@@ -66,3 +66,14 @@ out_dir="$repo_root/out"
 mkdir -p "$out_dir"
 cp app/build/outputs/apk/debug/app-debug.apk "$out_dir/youxuan-android-${version}-debug.apk"
 ls -l "$out_dir"
+# 发版要用的 SHA256：打在日志里（updates.json 的 android.sha256 必须与 Release 上的
+# 这个文件逐字节一致；每次重新构建都可能变，以这次打印的值为准）。
+if command -v sha256sum >/dev/null 2>&1; then
+  sum="$(sha256sum "$out_dir/youxuan-android-${version}-debug.apk" | awk '{print $1}')"
+elif command -v shasum >/dev/null 2>&1; then
+  sum="$(shasum -a 256 "$out_dir/youxuan-android-${version}-debug.apk" | awk '{print $1}')"
+else
+  sum="(没有 sha256sum/shasum，请手动计算)"
+fi
+echo "SHA256 $sum  youxuan-android-${version}-debug.apk"
+echo "UPDATES-JSON android.sha256 = $sum"

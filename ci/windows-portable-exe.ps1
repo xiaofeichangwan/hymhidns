@@ -25,3 +25,11 @@ if (-not $exe) { throw '打包结束但 dist\ 里没有 exe' }
 $target = Join-Path $out "youxuan-desktop-$version-portable.exe"
 Copy-Item $exe.FullName $target -Force
 Get-ChildItem $out | Format-Table Name, Length
+
+# 发版要用的 SHA256：直接打在日志里（应用内更新清单 updates.json 的 windows.sha256
+# 必须和 Release 上这个文件逐字节一致；每次 electron-builder 重新打包都可能变，
+# 所以以这次构建打印出来的值为准，不要沿用旧值）。
+$hash = (Get-FileHash $target -Algorithm SHA256).Hash.ToLower()
+$len = (Get-Item $target).Length
+Write-Host "SHA256 $hash  $($version)-portable.exe ($len bytes)"
+Write-Host "UPDATES-JSON windows.sha256 = $hash"
