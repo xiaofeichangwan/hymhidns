@@ -193,6 +193,26 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - 版本号 1.3.4 → 1.3.5（package.json、package-lock 顶层、徽标、测试断言；**updates.json 未动，仍为 1.3.4**，等发版时改；网页版 v31 只改了本地文件，未部署）。测试 232/232（新增 test/v135-n1-n9.test.js 34 个；proxycheck 32 个；ws-probe 24 个）。Electron smoke YX_SMOKE=1 通过。build.files 核对通过（1.3.5 无新增源文件）。安卓版仍 1.1.0（未重建）。
 - 需 Lei 在 Windows 上实测的项见实现日志末尾（WS 429/503/504 真实标签、源健康面板、IPv6 提示、三按钮重置、历史 diff、徽章挂住后 10 秒自愈、1.3.4→1.3.5 应用内更新）。
 
+### 伙伴 v31 合并（2026-12-04，见 hidden_files/2026-12-04-v135-partner-merge-log.md）
+
+- 来源：伙伴（Guava）v31 文件（v30 增量，不含 N1–N9）；借鉴想法、关键逻辑按我方风格重写，不整段粘贴。9 项全部合入，N1–N9 不动，版本号不动（网页 v31 / 桌面 1.3.5），`proxycheck.js`/`updater.js`/`desktop.js`/`probe.js` 未动。
+- ① 三网筛选认来源分线：`parsePoolText` 对 `#CTCC/#CUCC/#CMCC` 及中文运营商名打 `carrier` 字段（`addToPool`/`renderPoolText`/`expandCidrList`/JSON·JSONL 全链路）；新增 `CARRIER_TAG_INFO`/`CARRIER_TAG_TO_FILTER`/`carrierTagOf`/`carrierTagKey`/`carrierMatchResult`（ASN 或分线命中任一即可）；`lineTagsHtml` 追加紫色「来源分线 · 电信/联通/移动」标签；排名/导出/计数/持久化全改用 `carrierMatchResult`。
+- ② 一键三网分线直出：总览顶部 `threeWayPanel` 三栏（HostMonit / VPS789 / 微测网），单网复制、单网导入并本地复测，单源失败不影响其余两栏、失败原因写状态行，面板注明是来源方分线结果、不是本地实测；hero `btnThreeWay` 与面板 `btnTwFetch` 调同一份 `threeWayFetch`，不做两套逻辑。
+- ③ raw 源 jsDelivr 镜像 fallback：新增 `ghMirror`（raw → `cdn.jsdelivr.net/gh/<owner>/<repo>@<branch>/<path>`，含 `refs/heads/` 形态，非 raw 返回 null）；`fetchChain` 重写：镜像先试，单跳 10 秒、重试 1 次（600ms）、整链 45 秒（伙伴参数为准，原桌面 15s/2 次/60s）。
+- ④ 归属地缓存：`ipwho.is`/`ipapi.co` 结果按 IP 缓存 localStorage 7 天、上限 3000 条（`GEO_LS="youxuan-geo-v1"`，按 `at` 取最新；命中缓存不再发请求，跑完保存）。
+- ⑤ 空池自动拉源：`runTest` 空池时调 `autoLoadDefaultSources()` 后返回不开测；拉源期间禁用开始按钮，先三网实时源、仍空再拉社区 Top 源（上限 500），拉完重验池非空才开测，仍空则报错不开测。
+- ⑥ 参数折叠：15 个输入 ID/默认值不动，首屏折叠外只留 `keepPer`，其余 14 项进 `<details class="advbox" id="advParams">`。
+- ⑦ 反代双筛选：`pxPremOnly`（AS4809/9929/58807）与 `pxApacOnly`（HK/JP/SG，打开时排序切来源 TCP 升序），状态持久化、按钮状态与 `renderProxy` 同步。
+- ⑧ FOFA：7 条查询模板一键填入 + 网页查询（`fofa.info/result?qbase64=…`，`b64EncodeUtf8`）+ API 查询合并（`fofaMergeResults` → `mergeEntries("fofa", …)`，按 IP 去重；新增数按合并前后池大小差算）；Key 只存本机 localStorage；API 跨域失败提示走网页查询。
+- ⑨ 出口归属指示（伙伴的实现，Lei 已批准合入）：`paintOnline`/`probeOnline` 重写为 trace → speed trace → ipwho.is（每跳 4 秒，30 秒刷新），三态本地直连 (CN) / 代理网络（出口国家码）/ 网络离线；标题写明降级模式（只看出口国家码，看不到系统代理开关与 PAC/规则分流，完整判定见 1.3.4 代理识别）。只改 `.onlinebadge`，代理徽章 `#yxProxyBadge` 是独立元素，互不改写。
+- 首屏精细化（Lei 追加）：hero 一键三网入口 + 首屏只留开始优选/地区选择/每地区保留。取舍：以 Lei 的最新措辞为准而非伙伴布局（伙伴留 keepPer + latCap + lossCapSel 在折叠外，Lei 只留三项，折叠外仅 `keepPer`）；与 N1–N9 冲突的以 N1–N9 为准（N2「待测序号范围」文案、N5 源健康面板、N8 三按钮原样保留）。“首页”指优选应用总览页，站点根 `index.html` 与 CNAME 未碰。
+- 不采纳：伙伴 N6 式改动（桌面 `dlValueOf` 保留 `lineInfo` 兜底）；伙伴版本号写法；伙伴 FOFA 新增数 stale 算法。
+- 红线：ip-Batch-Track 全仓文本 0 处（桌面代码 4 处 + Android 两份旧版副本各 4 处 + review 产物注释头 2 处，均已清；测试文件断言用拼接写法，不含字面量）。例外：已发版 APK 1.1.0 内嵌旧版 web 副本仍有 4 处（不重建改不了）、`dist/` 旧版 exe/asar、线上 v30 部署文件——均未碰。
+- 合并中修掉的两个回归：① 两处 `.onlinebadge` 静态 HTML 还原成 1.3.4 原样（首轮 `paintOnline()` 即更新），否则 1.3.4 DOM 测试失败；② v26/v27/N7/v29 旧测试沙箱补 `carrierTagOf` 依赖（v26/v29 抽真实现，N7 用桩），否则全量 17 失败。
+- 测试 259/259（基线 232 + 新增 `test/v31-partner.test.js` 27 个；`package.json` test 脚本已补）。Electron smoke YX_SMOKE=1 通过（root 下须加 `--no-sandbox`）。build.files 8 项齐全。两对副本 md5 一致（index.html `ef09f5a4852a2d3429c597cb47056000`）。
+- 星辰复核（TeleAI，`--no-thinking`）：它报的 9 处风险逐条对代码核对——5 处错（抢 `.onlinebadge`、FOFA base64、FOFA 去重、geo 缓存 key、微测网 URL 形态），3 处按设计不改（整链预算、自动拉源竞态已有防护、carrier 导出不固化），1 处非回归（折叠不改语义），1 处已知小项（双筛选叠加排序以亚太为准）。详见合并日志“星辰复核”一节。
+- 未做：未构建 exe、未上传 R2、未改 updates.json（仍 1.3.4）、未部署网页版、未重建 APK。需 Lei 实测项见合并日志末尾。
+
 ## 下次同步时要看的已知新功能（v2.2.6 之前版本里已有、v1 未做的）
 
 这些是查 releases 时看到的、还没评估过的，同步时逐条决定做不做，不要漏掉：

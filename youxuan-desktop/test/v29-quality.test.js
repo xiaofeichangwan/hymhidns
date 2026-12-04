@@ -122,6 +122,8 @@ function loadRenderer() {
   const pieces = [
     extractVar(rendererScript, "REGION_NAMES"),
     extractVar(rendererScript, "TAG2REGION"),
+    extractVar(rendererScript, "CARRIER_TAG_INFO"),
+    extractFunction(rendererScript, "carrierTagOf"),
     extractBlock(rendererScript, "/* 中文名 → 地区码", "function detectRegion(tag){"),
     extractFunction(rendererScript, "detectRegion"),
     extractFunction(rendererScript, "isIPv4"),

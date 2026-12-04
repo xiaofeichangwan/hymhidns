@@ -589,7 +589,7 @@
         <button type="button" class="chip" data-carrier="AS58807" aria-pressed="false">移动</button>
         <span style="font-size:12.5px;color:var(--dim)" id="premiumCount">电信 / 联通 / 移动命中：—</span>
       </div>
-      <p class="premium-note"><b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。浏览器做不了 traceroute，查不到流量实际经过哪些 AS，这里的标签只说明这个 IP 归属哪个 ASN；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。想真实测去程路由有没有经过这三个 AS，请在电脑上跑 Go 工具 ip-Batch-Track（基于 NTrace-core 的批量线路追踪筛选工具）实测。</p>
+      <p class="premium-note"><b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。浏览器做不了 traceroute，查不到流量实际经过哪些 AS，这里的标签只说明这个 IP 归属哪个 ASN；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。</p>
       <div class="filterchips" id="resultFilters"></div>
       <div id="rankingEmpty" class="empty-panel">
         <p>还没有测速结果。先去总览跑一次优选。</p>
@@ -718,7 +718,7 @@
       </section>
       <section class="panel principle">
         <h2>线路标签与「优质线路」筛选</h2>
-        <p>地区排名和反代榜单里的运营商 / 线路标签，来自地区识别接口（ipwho.is / ipapi.co）返回的 ASN 与运营商字段，或反代榜单自带的 ASN / 运营商字段：AS58807 标中国移动 CMIN2、AS9929 标中国联通 CUII、AS4809 标中国电信 CN2，命中这三个才算「优质线路」；三网筛选另含普通骨干 ASN：电信 AS4134 / AS23764 / AS4812，联通 AS4837 / AS10099 / AS17621 / AS17816，移动 AS9808 / AS58453 / AS56040。这只是按 IP 归属 ASN 打的标签，不是路由追踪：浏览器没有权限做 traceroute，看不到流量实际经过哪些 AS，也分不出 AS4809 到底是 CN2 GT 还是 GIA。想真实验证去程路由是否经过这些 AS，需要在电脑上运行基于 NTrace-core 的 Go 工具 ip-Batch-Track 做批量追踪；网页版做不到，也不会编造追踪结果。</p>
+        <p>地区排名和反代榜单里的运营商 / 线路标签，来自地区识别接口（ipwho.is / ipapi.co）返回的 ASN 与运营商字段，或反代榜单自带的 ASN / 运营商字段：AS58807 标中国移动 CMIN2、AS9929 标中国联通 CUII、AS4809 标中国电信 CN2，命中这三个才算「优质线路」；三网筛选另含普通骨干 ASN：电信 AS4134 / AS23764 / AS4812，联通 AS4837 / AS10099 / AS17621 / AS17816，移动 AS9808 / AS58453 / AS56040。这只是按 IP 归属 ASN 打的标签，不是路由追踪：浏览器没有权限做 traceroute，看不到流量实际经过哪些 AS，也分不出 AS4809 到底是 CN2 GT 还是 GIA。网页版做不到路由追踪，也不会编造追踪结果；以本地实测延迟与丢包为准。</p>
       </section>
     </div>
 
@@ -2134,8 +2134,7 @@ function geoFetchJson(url, timeoutMs){
     return res.json();
   }).catch(function(e){ clearTimeout(timer); throw e; });
 }
-/* ================= 优质线路（按 ASN 打标签，借鉴 ip-Batch-Track 的三网筛选思路） =================
-   ip-Batch-Track 是在电脑上用 NTrace-core 做真实路由追踪、看去程是否经过目标 AS；
+/* ================= 优质线路（按 ASN 打标签） =================
    浏览器做不了 traceroute，这里只能退一步：用地区识别接口返回的 ASN / 运营商字段
    （或反代榜单自带的 ASN / 运营商字段）给 IP 打归属标签，ASN 命中下面三个才算
    「优质线路」。标签只说明 IP 归属哪个 ASN，不代表流量实际经过该 AS，更不是追踪结果。 */

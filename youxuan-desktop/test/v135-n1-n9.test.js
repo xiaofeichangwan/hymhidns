@@ -452,6 +452,7 @@ function loadPoolText() {
     console,
     detectRegion: () => null,
     lineRegionHint: () => null,
+    carrierTagOf: () => null,
   };
   vm.createContext(sandbox);
   for (const n of ["isIPv4", "jsonPoolItems"]) {
