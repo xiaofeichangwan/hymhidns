@@ -405,6 +405,20 @@
   .qualtag.wsfail{background:rgba(251,77,109,.12);color:var(--bad);border-color:var(--bad)}
   /* N1（1.3.5/v31）：WS 返回码标签——只展示、不参与“可用”判定 */
   .wstag{display:inline-flex;align-items:center;border-radius:6px;background:var(--surface-2);padding:2px 6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--dim);flex:none;white-space:nowrap}
+  /* 去程路由（桌面版原生 traceroute）：结果条 + 逐跳链条 + 三网精品标签 */
+  .routebar{margin-top:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-1);padding:12px}
+  .routebar .rbhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .routebar .rbhead b{font-size:14px}
+  .routehint{font-size:12px;color:var(--dim);line-height:1.6}
+  .routecard{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+  .routecard .rcip{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;font-weight:600}
+  .hopline{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;color:var(--dim)}
+  .hopline .hop{margin-right:10px;white-space:nowrap}
+  .hopline .hop em{font-style:normal;color:var(--text)}
+  .routetag{display:inline-flex;align-items:center;border-radius:6px;padding:2px 6px;font-size:11px;font-weight:600;flex:none;white-space:nowrap;border:1px solid transparent}
+  .routetag.prem{background:rgba(47,212,138,.16);color:var(--good);border-color:var(--good)}
+  .routetag.back{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
+  .routetag.other{background:var(--surface-2);color:var(--dim);border:1px dashed var(--dim);font-weight:500}
 </style>
 </head>
 <body>
@@ -692,8 +706,20 @@
         <button type="button" class="chip" data-carrier="AS58807" aria-pressed="false">移动</button>
         <span style="font-size:12.5px;color:var(--dim)" id="premiumCount">电信 / 联通 / 移动命中：—</span>
       </div>
-      <p class="premium-note"><b>v31 起三网筛选认两种依据：IP 归属 ASN，和来源自带的 #CTCC / #CUCC / #CMCC 分线标注。</b>后者在行内标「来源分线 · 电信/联通/移动」（紫色标签），是来源方自己分组的结果，不是你这条线路的实测；命中任一个就算进该网筛选。<b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。浏览器做不了 traceroute，查不到流量实际经过哪些 AS，这里的标签只说明这个 IP 归属哪个 ASN；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。</p>
+      <p class="premium-note"><b>v31 起三网筛选认两种依据：IP 归属 ASN，和来源自带的 #CTCC / #CUCC / #CMCC 分线标注。</b>后者在行内标「来源分线 · 电信/联通/移动」（紫色标签），是来源方自己分组的结果，不是你这条线路的实测；命中任一个就算进该网筛选。<b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。行内标签只说明这个 IP 归属哪个 ASN，不是实测路由；要看流量实际经过哪些 AS，用本页下面的「去程路由」面板（桌面版本机原生 traceroute，网页版做不了）；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。</p>
       <div class="filterchips" id="resultFilters"></div>
+      <div class="routebar" id="yxRouteBar" style="display:none">
+        <div class="rbhead"><b>去程路由</b>
+          <span class="routehint">只测「本机 → 目标 IP」这一段（traceroute 的去程），测不到回程；装了 nexttrace 就用它，没有就用系统 tracert/traceroute，三网精品段按 ASN / 已知网段推断，不是官方线路证明。</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <button type="button" class="btn grad" id="yxRouteTopBtn">验 Top 10 去程路由</button>
+          <label class="routehint" for="yxRouteTopN">取前</label>
+          <input type="number" id="yxRouteTopN" min="1" max="30" value="10" style="width:72px" aria-label="验路由取前 N 个" />
+          <span class="routehint" id="yxRouteStatus"></span>
+        </div>
+        <div id="yxRouteOut"></div>
+      </div>
       <div id="rankingEmpty" class="empty-panel">
         <p>还没有测速结果。先去总览跑一次优选。</p>
         <button type="button" class="btn grad" data-goto="overview" style="margin-top:16px">去总览</button>
@@ -869,6 +895,7 @@ var ICONS = {
   play: svgIcon('<path d="M7 4.5v15l13-7.5z"/>', 20),
   copy: svgIcon('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 18),
   trash: svgIcon('<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>', 18),
+  route: svgIcon('<circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 4 4v4"/>', 18),
   chev: svgIcon('<path d="M9 6l6 6-6 6"/>', 20),
   refresh: svgIcon('<path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/>', 18),
   globe: svgIcon(GLOBE_PATHS),
@@ -4830,6 +4857,7 @@ function resultRow(r, i, dlHtml, showParts, usableMed){
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
+    +((typeof window!=="undefined" && window.__yxRouteReady && r.ip)? '<button type="button" class="iconbtn" data-route="'+esc(r.ip)+'" aria-label="验 '+esc(r.ip)+' 的去程路由" title="验去程路由（本机 → 该 IP）">'+ICONS.route+"</button>" : "")
     +'<button type="button" class="iconbtn" data-copy="'+esc(r.ip)+'" aria-label="复制 '+esc(r.ip)+'">'+ICONS.copy+"</button>"
     +'<button type="button" class="iconbtn'+(saved?" saved":"")+'" data-save="'+esc(r.ip)+'" data-region="'+esc(r.region||(r.geo?r.geo.cc:"")||"")+'" data-lat="'+(r.avg==null?"":r.avg)+'" aria-label="收藏 '+esc(r.ip)+'" aria-pressed="'+saved+'">'+ICONS.heart(saved)+"</button></li>";
 }
@@ -4837,6 +4865,13 @@ function bindRowButtons(scope){
   scope.querySelectorAll("[data-copy]").forEach(function(b){
     b.addEventListener("click", function(){
       copyText(b.getAttribute("data-copy")).then(function(ok){ toast(ok? ("已复制 "+b.getAttribute("data-copy")) : "复制失败，长按 IP 手动复制"); });
+    });
+  });
+  /* 去程路由：桌面版原生 traceroute（网页/安卓没有桥接时按钮根本不渲染） */
+  scope.querySelectorAll("[data-route]").forEach(function(b){
+    b.addEventListener("click", function(){
+      if(typeof window.__yxTraceRoute!=="function"){ toast("当前端不支持原生路由追踪"); return; }
+      window.__yxTraceRoute(b.getAttribute("data-route"));
     });
   });
   scope.querySelectorAll("[data-save]").forEach(function(b){

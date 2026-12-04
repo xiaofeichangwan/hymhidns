@@ -57,6 +57,7 @@
     telegramEnabled: false,
     telegramBotToken: "", telegramChatId: "", telegramApiBaseUrl: "",
     updateManifestUrl: "https://hym.hidns.vip/youxuan-desktop/updates.json",
+    updateMirror: "",       /* 下载镜像/加速前缀（可空）：留空走 GitHub Releases；含 {url} 占位符则替换，否则当前缀拼接 */
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
     lastUpdateCheckAt: 0,
     proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
@@ -726,7 +727,8 @@
 
       + '<section class="panel"><h2>应用更新</h2>'
       + '<p class="desc">检查新版本：默认每天最多自动查一次，只查不下载；发现新版后由你确认再下载。下载完会先校验 SHA256，对不上就丢弃、绝不安装。桌面版是 portable 单文件：新版会下载到 portable exe 所在的文件夹（不是运行时的临时解压目录），关闭旧版后双击新文件启动（不是自动替换）。Android 版下载校验通过后会打开系统安装器，由你在系统界面确认安装，绝不静默安装。</p>'
-      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">更新清单地址</span><span class="b" style="display:block">默认 https://hym.hidns.vip/youxuan-desktop/updates.json；清单要先部署到这个地址才会生效</span></span><input type="text" id="yxUpdateManifestUrl" style="width:320px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">更新清单地址</span><span class="b" style="display:block">默认 https://hym.hidns.vip/youxuan-desktop/updates.json（GitHub Pages）。换了自定义域名或套了自己的 CF 反代，把新地址填这里就行，不用换软件</span></span><input type="text" id="yxUpdateManifestUrl" style="width:320px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载镜像 / 加速前缀（可空）</span><span class="b" style="display:block">留空 = 清单里的 GitHub Releases 直链。填 https://加速站.example.com 当前缀拼接，或填 https://加速站.example.com/{url} 做占位替换。SHA256 校验照旧，镜像给了错文件照样丢弃</span></span><input type="text" id="yxUpdateMirror" placeholder="留空 = 直连" style="width:320px" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">每天自动检查一次</span><span class="b" style="display:block">只查不下载；关掉就只在你点「检查更新」时查</span></span><input type="checkbox" id="yxAutoUpdateCheck" /></div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
       + '<button type="button" class="btn" id="yxUpdateCheckBtn">检查更新</button>'
@@ -857,6 +859,7 @@
     set("yxTgChatId", DS.telegramChatId);
     set("yxTgApiBase", DS.telegramApiBaseUrl);
     set("yxUpdateManifestUrl", DS.updateManifestUrl);
+    set("yxUpdateMirror", DS.updateMirror || "");
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
     var split = el("yxSplitRows");
     if (split) split.classList.toggle("hidden", !DS.dnsSplit);
@@ -916,6 +919,7 @@
     DS.telegramChatId = val("yxTgChatId").trim();
     DS.telegramApiBaseUrl = val("yxTgApiBase").trim();
     DS.updateManifestUrl = val("yxUpdateManifestUrl").trim() || "https://hym.hidns.vip/youxuan-desktop/updates.json";
+    DS.updateMirror = val("yxUpdateMirror").trim();
     DS.autoUpdateCheck = checked("yxAutoUpdateCheck");
     saveDS();
   }
@@ -980,7 +984,8 @@
     NATIVE.downloadUpdate({
       downloadUrl: pendingUpdate.downloadUrl,
       sha256: pendingUpdate.sha256,
-      fileName: updateFileNameFor(pendingUpdate)
+      fileName: updateFileNameFor(pendingUpdate),
+      mirrorPrefix: DS.updateMirror || ""
     }).then(function (res) {
       if (res && res.ok) {
         if (PLATFORM === "android") {
@@ -998,6 +1003,173 @@
       setUpdateStatus("下载失败：网络错误。文件已丢弃，没有安装任何东西。");
       if (btn) btn.disabled = false;
     });
+  }
+
+  /* ================= 去程路由（原生 traceroute / nexttrace，桌面版专属） =================
+     只有存在 NATIVE.routeTrace（Electron preload）时才启用；网页版 / 安卓没有这个桥接，
+     结果行里的路由按钮不渲染、这里整段也不跑（安全兜底，不报错）。
+     口径：一律叫「去程路由」——测的是本机 → 目标 IP 这一段，回程测不到。 */
+
+  var routeOrder = []; /* 展示顺序（IP） */
+  var routeResults = {}; /* ip -> trace 结果 */
+  var routeRunning = false;
+  var ROUTE_TOP_DEFAULT = 10;
+
+  window.__yxRouteReady = typeof NATIVE.routeTrace === "function";
+
+  function routeStatus(text) {
+    var e = el("yxRouteStatus");
+    if (e) e.textContent = text || "";
+  }
+
+  function routeCarrierName(c) {
+    return c === "ct" ? "电信" : (c === "cu" ? "联通" : (c === "cm" ? "移动" : ""));
+  }
+
+  function routeSourceName(src) {
+    if (src === "segment") return "已知网段";
+    if (src === "asn") return "ASN";
+    if (src === "org") return "运营商名称";
+    if (src === "lookup") return "在线查询";
+    return "ASN";
+  }
+
+  function routeTagHtml(h) {
+    if (!h || !h.ip) return "";
+    var label = h.label || (h.asn ? ("AS" + h.asn) : "");
+    if (!label) return "";
+    var cls = h.tier === "premium" ? "prem" : (h.tier === "backbone" ? "back" : "other");
+    var name = routeCarrierName(h.carrier);
+    var tip = (name ? name + " " : "") + label + "（依据：" + routeSourceName(h.source) + (h.asn ? "，AS" + h.asn : "") + "）";
+    return '<span class="routetag ' + cls + '" title="' + esc(tip) + '">' + esc((name ? name + " " : "") + label) + "</span>";
+  }
+
+  function routeCardHtml(ip) {
+    var r = routeResults[ip];
+    if (!r) return "";
+    var head = '<div><span class="rcip">' + esc(ip) + "</span>";
+    if (r.loading) {
+      head += ' <span class="routehint">正在追踪…（最多 45 秒）</span>';
+    } else if (!r.ok) {
+      head += ' <span class="routehint" style="color:var(--bad)">追踪失败：' + esc(routeErrorText(r.error)) + "</span>";
+    } else {
+      head += ' <span class="routehint">' + esc(r.method || "") + " · " + ((r.hops || []).length) + " 跳 · "
+        + (Math.round((r.elapsedMs || 0) / 100) / 10) + " 秒 · 去程（本机 → 该 IP）</span>";
+    }
+    head += "</div>";
+    if (r.loading || !r.ok) return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + "</div>";
+    var hops = (r.hops || []).map(function (h) {
+      if (!h.ip) {
+        return '<span class="hop">' + h.idx + ' <em>*</em></span>';
+      }
+      return '<span class="hop">' + h.idx + ' <em>' + esc(h.ip) + "</em> " + (h.ms == null ? "" : esc(h.ms + "ms")) + " " + routeTagHtml(h) + "</span>";
+    }).join("");
+    var note = '<div class="routehint" style="margin-top:6px">' + esc(r.summary || "") + "</div>";
+    if (r.degraded) note += '<div class="routehint" style="color:var(--warn)">' + esc(r.degraded) + "</div>";
+    if (r.lookupSkipped > 0) note += '<div class="routehint">有 ' + r.lookupSkipped + " 跳超出在线查询预算，ASN 未判定（不影响路径本身）</div>";
+    return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + '<div class="hopline">' + (hops || '<span class="hop">没有收到任何应答（目标可能禁 ICMP/traceroute）</span>') + "</div>" + note + "</div>";
+  }
+
+  function routeErrorText(code) {
+    var m = {
+      "bad-target": "目标不合法",
+      "no-route-tool": "本机找不到 nexttrace / tracert / traceroute（Windows 自带 tracert，macOS 自带 traceroute；Linux 需要先装 traceroute 或 nexttrace）",
+      "trace-failed": "追踪命令报错（可能没有权限发 ICMP）",
+      "empty-output": "命令没输出任何跳（目标可能禁 ICMP/traceroute）",
+      "route-error": "主进程异常"
+    };
+    var key = String(code || "").split(":")[0];
+    return m[key] ? (m[key] + (String(code).indexOf(":") > 0 ? "（" + String(code).split(":").slice(1).join(":") + "）" : "")) : String(code || "未知");
+  }
+
+  function renderRouteOut() {
+    var out = el("yxRouteOut");
+    if (!out) return;
+    if (!routeOrder.length) { out.innerHTML = ""; return; }
+    out.innerHTML = routeOrder.map(routeCardHtml).join("");
+  }
+
+  function upsertRoute(ip, value) {
+    if (!routeResults[ip]) routeOrder.push(ip);
+    routeResults[ip] = value;
+    renderRouteOut();
+  }
+
+  function routeRequest(ip) {
+    upsertRoute(ip, { loading: true });
+    return NATIVE.routeTrace(ip, { maxHops: 18, lookupBudgetMs: 6000 }).then(function (res) {
+      upsertRoute(ip, res || { ok: false, error: "route-error" });
+      return res;
+    }).catch(function () {
+      var r = { ok: false, error: "route-error" };
+      upsertRoute(ip, r);
+      return r;
+    });
+  }
+
+  /* 单行「验路由」：只验这一个 IP，结果落在同一个面板里 */
+  window.__yxTraceRoute = function (ip) {
+    if (!window.__yxRouteReady) { toast("当前端不支持原生路由追踪"); return Promise.resolve(null); }
+    if (!ip) return Promise.resolve(null);
+    var bar = el("yxRouteBar");
+    if (bar) bar.style.display = "";
+    if (bar) { try { bar.scrollIntoView({ block: "nearest" }); } catch (e) { /* ignore */ } }
+    routeStatus("正在验 " + ip + " 的去程路由…");
+    return routeRequest(ip).then(function (res) {
+      routeStatus(ip + " · " + (res && res.ok ? (res.summary || "已验完") : ("失败：" + routeErrorText(res && res.error))));
+      var card = el("yxRouteC_" + ip);
+      if (card) { try { card.scrollIntoView({ block: "center" }); } catch (e) { /* ignore */ } }
+      return res;
+    });
+  };
+
+  /* 一键验 Top N：按当前保留名单（延迟升序）逐个验，串行跑，别把线打满 */
+  function traceTop() {
+    if (!window.__yxRouteReady) { toast("当前端不支持原生路由追踪"); return Promise.resolve(); }
+    if (routeRunning) { toast("正在验路由，等这一轮跑完"); return Promise.resolve(); }
+    var n = Math.min(30, Math.max(1, +val("yxRouteTopN") || ROUTE_TOP_DEFAULT));
+    var list = keptResults().slice(0, n);
+    if (!list.length) { toast("还没有可验的结果，先跑一次优选"); return Promise.resolve(); }
+    routeRunning = true;
+    var btn = el("yxRouteTopBtn");
+    if (btn) btn.disabled = true;
+    var i = 0;
+    function next() {
+      if (i >= list.length) {
+        routeRunning = false;
+        if (btn) btn.disabled = false;
+        routeStatus("已验完 " + list.length + " 个 IP 的去程路由");
+        return Promise.resolve();
+      }
+      var ip = list[i++].ip;
+      routeStatus("正在验 " + i + "/" + list.length + "：" + ip);
+      return routeRequest(ip).then(function () { return next(); });
+    }
+    return next();
+  }
+
+  function initRouteSection() {
+    var bar = el("yxRouteBar");
+    if (!window.__yxRouteReady) {
+      /* 网页版 / 安卓：没有原生桥接，整块不显示，结果行也没有路由按钮 */
+      if (bar) bar.style.display = "none";
+      return;
+    }
+    if (bar) bar.style.display = "";
+    var topBtn = el("yxRouteTopBtn");
+    if (topBtn) topBtn.addEventListener("click", traceTop);
+    var nEl = el("yxRouteTopN");
+    if (nEl) {
+      nEl.value = String(ROUTE_TOP_DEFAULT);
+      nEl.addEventListener("change", function () {
+        var v = Math.min(30, Math.max(1, +nEl.value || ROUTE_TOP_DEFAULT));
+        nEl.value = String(v);
+      });
+    }
+    routeStatus("装了 nexttrace 会用它（带每跳 ASN），没有就用系统 tracert/traceroute。");
+    /* 结果行里的「验路由」按钮按 window.__yxRouteReady 渲染；本文件比主脚本晚执行，
+       所以这里补渲染一次排名，保证首屏就有按钮 */
+    try { renderRanking(); } catch (e) { /* ignore */ }
   }
 
   var lastPlan = null;
@@ -1074,7 +1246,7 @@
      "yxDnsRecordName", "yxDnsSplit", "yxDnsCtName", "yxDnsCmName", "yxDnsCuName", "yxDnsProxied",
      "yxDnspodToken", "yxDnspodDomain", "yxAliyunKey", "yxAliyunSecret", "yxAliyunDomain",
      "yxTgEnabled", "yxTgToken", "yxTgChatId", "yxTgApiBase",
-     "yxUpdateManifestUrl", "yxAutoUpdateCheck"].forEach(function (id) {
+     "yxUpdateManifestUrl", "yxUpdateMirror", "yxAutoUpdateCheck"].forEach(function (id) {
       on(id, "change", function () { readDesktopInputs(); syncDesktopInputs(); renderRanking(); renderExport(); });
       on(id, "input", function () { readDesktopInputs(); });
     });
@@ -1268,6 +1440,9 @@
     runs = runs.filter(function (r) { return r.at && new Date(r.at).getTime() >= cutoff; });
     if (runs.length !== before) saveState();
   } catch (e) { /* ignore */ }
+
+  /* 去程路由面板（只有原生桥接存在时才启用） */
+  try { initRouteSection(); } catch (e) { /* ignore */ }
 
   /* 读回已保存的桌面版设置，再同步一次界面 */
   try {

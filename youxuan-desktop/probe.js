@@ -32,6 +32,7 @@ const net = require("net");
 const tls = require("tls");
 const dns = require("dns");
 const crypto = require("crypto");
+const netroute = require("./netroute");
 
 const TRACE_HOST = "speed.cloudflare.com";
 const TRACE_PATH = "/cdn-cgi/trace";
@@ -651,6 +652,10 @@ module.exports = {
   downloadShard,
   downloadFull,
   resolveHost,
+  /* 去程路由追踪（原生 traceroute / nexttrace，见 netroute.js） */
+  traceRoute: netroute.traceRoute,
+  parseRouteTrace: netroute.parseHopLines,
+  parseNexttrace: netroute.parseNexttrace,
   /* WS 握手探测（阶段一第 1 项） */
   wsProbe,
   wsProbeBatch,

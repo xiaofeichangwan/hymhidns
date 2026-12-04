@@ -345,10 +345,16 @@ test("updates.json 草稿: Windows 条目版本合法、下载链接与版本号
   assert.match(v, /^\d+\.\d+\.\d+$/, "windows.version 应为合法 semver");
   assert.equal(d.windows.minVersion, "1.1.0");
   assert.match(d.windows.sha256, /^[0-9a-f]{64}$/);
-  assert.ok(d.windows.downloadUrl.endsWith("youxuan-desktop-" + v + ".exe"), "下载文件名应与版本号一致");
-  /* 2026-12-04 00:58 起下载托管在 R2（pub-…r2.dev），不再是 hym.hidns.vip；只要求 https + 正确文件名 */
-  assert.ok(d.windows.downloadUrl.startsWith("https://"));
-  assert.ok(d.windows.downloadUrl.includes("r2.dev/youxuan-desktop-" + v + ".exe"));
-  assert.equal(d.android.version, "1.1.0"); // 安卓不动，等 Lei 拍板再重建 APK
-  assert.equal(d.android.sha256, "de3afc46cca9fc316e6b05487ffe011ec27b6594d833aa2e230da5206e76c5f6");
+  /* 2026-12-05 起：清单在 GitHub Pages，安装包在 GitHub Releases；资产名必须与
+     ci/workflow-ci-and-build.yml 的 release job 上传的名字逐字一致
+     （youxuan-desktop-{版本}-portable.exe / youxuan-android-{版本}-debug.apk），
+     否则 /releases/latest/download/<资产名> 会 404。 */
+  assert.ok(d.windows.downloadUrl.startsWith("https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/"),
+    "windows 下载地址应指向 GitHub Releases 的 latest/download");
+  assert.ok(d.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载文件名应与版本号一致");
+  assert.ok(!/r2\.dev/.test(d.windows.downloadUrl), "不该再指向 CF R2（pub-*.r2.dev）");
+  assert.equal(d.android.version, "1.1.0"); // 安卓不动，等 Lei 拍板再升版本号
+  assert.ok(d.android.downloadUrl.startsWith("https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/"));
+  assert.ok(d.android.downloadUrl.endsWith("youxuan-android-" + d.android.version + "-debug.apk"));
+  assert.match(d.android.sha256, /^[0-9a-f]{64}$/);
 });

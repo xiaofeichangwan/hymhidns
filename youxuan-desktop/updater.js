@@ -1,20 +1,29 @@
 /**
  * updater.js — 应用内检查更新（原创代码）
  *
- * 功能想法借鉴 CFST-GUI 的“在线自更新”（查 GitHub Releases 清单、按平台
- * 匹配安装包、下载后 SHA256 校验），代码全部原创，不走 GitHub Releases，
- * 改用我们自己托管的一份更新清单（manifest JSON）。
+ * 功能想法借鉴 CFST-GUI 的“在线自更新”（查清单、按平台匹配安装包、下载后 SHA256
+ * 校验），代码全部原创。清单是我们自己托管的一份 manifest JSON（GitHub Pages），
+ * 安装包本体放在 GitHub Releases 上（不再用 CF R2 的 pub-*.r2.dev）。
  *
  * 清单格式（每平台一条）：
  *   {
  *     "app": "youxuan-desktop",
  *     "updatedAt": "2026-12-04T00:00:00+08:00",
- *     "windows": { "version": "1.1.0", "downloadUrl": "https://…/youxuan-desktop-1.1.0.exe",
+ *     "windows": { "version": "1.1.0", "downloadUrl": "https://…/youxuan-desktop-1.1.0-portable.exe",
  *                  "sha256": "<64 位十六进制>", "releaseNotes": "…", "minVersion": "1.0.0" },
  *     "android": { ... 同样结构 ... }
  *   }
  * 默认清单地址：https://hym.hidns.vip/youxuan-desktop/updates.json
  * （清单本身还要部署到这个地址才会生效；没部署之前检查更新会报“清单拉不到”。）
+ * 托管位置（2026-12-05 起）：清单走 GitHub Pages（hym.hidns.vip 就是本仓 Pages），
+ * 安装包走 GitHub Releases（/releases/latest/download/<资产名>，资产名由
+ * ci/workflow-ci-and-build.yml 的 release job 决定：youxuan-desktop-{版本}-portable.exe、
+ * youxuan-android-{版本}-debug.apk）。不再用 CF R2 的 pub-*.r2.dev。
+ * 两处都可覆盖，换域名不用重新编包：
+ *   - 清单地址：渲染器设置里的「更新清单地址」传给 checkForUpdate；
+ *   - 下载镜像/加速前缀：渲染器设置里的「下载镜像前缀」传给 downloadAndVerify 的
+ *     opts.mirrorPrefix。写法两种：含 {url} 占位符就替换，否则当成前缀拼接
+ *     （如 https://ghproxy.example.com/ + https://github.com/…）。
  *
  * 安全规则（写死，不可绕过）：
  *   1. 只接受 https 清单地址（本机回环 http://127.0.0.1 / localhost 例外，
@@ -129,6 +138,30 @@ function isAllowedUrl(u) {
 
 function isSha256Hex(s) {
   return typeof s === "string" && /^[0-9a-fA-F]{64}$/.test(s);
+}
+
+/**
+ * 拼接下载镜像/加速前缀。规则（纯函数，可单测）：
+ *   1. 前缀为空 → 原地址不变（默认走 GitHub Releases）；
+ *   2. 前缀里含 {url} 占位符 → 替换（如 "https://mirror.example.com/{url}"）；
+ *   3. 否则当前缀拼接：去掉前缀末尾的 /，再接 "/" + 原地址
+ *      （如 "https://ghproxy.example.com" + "https://github.com/…"）。
+ * 前缀本身不是 http(s) 时返回 null（调用方报错，不静默回退——
+ * 用户填了镜像却静默走直连，会让人以为镜像生效了）。
+ */
+function applyMirrorPrefix(url, mirrorPrefix) {
+  if (typeof url !== "string" || !url) return null;
+  const prefix = typeof mirrorPrefix === "string" ? mirrorPrefix.trim() : "";
+  if (!prefix) return url;
+  if (!isAllowedUrl(prefix.split("{url}").join("x"))) return null;
+  if (prefix.indexOf("{url}") >= 0) {
+    const out = prefix.split("{url}").join(url);
+    return isAllowedUrl(out) ? out : null;
+  }
+  const base = prefix.replace(/\/+$/, "");
+  if (!base) return url;
+  const out = base + "/" + url;
+  return isAllowedUrl(out) ? out : null;
 }
 
 /**
@@ -316,6 +349,14 @@ async function downloadAndVerify(url, expectedSha256, destPath, opts) {
   if (!isAllowedUrl(url)) return { ok: false, error: "download-url-not-allowed" };
   if (!isSha256Hex(expectedSha256)) return { ok: false, error: "bad-expected-sha256" };
   if (typeof destPath !== "string" || !destPath) return { ok: false, error: "bad-dest-path" };
+  /* 镜像/加速前缀（可选）：只改实际请求的地址，SHA256 校验照旧，
+     对不上照样删文件——镜像换了内容也过不了校验 */
+  let fetchUrl = url;
+  if (opts.mirrorPrefix) {
+    const mirrored = applyMirrorPrefix(url, opts.mirrorPrefix);
+    if (!mirrored) return { ok: false, error: "bad-mirror-prefix" };
+    fetchUrl = mirrored;
+  }
   const dir = path.dirname(destPath);
   try {
     fs.mkdirSync(dir, { recursive: true });
@@ -392,7 +433,7 @@ async function downloadAndVerify(url, expectedSha256, destPath, opts) {
         req.on("timeout", () => req.destroy(new Error("timeout")));
         req.on("error", reject);
       };
-      go(url);
+      go(fetchUrl);
     });
   } catch (e) {
     try { fs.unlinkSync(tmpPath); } catch (e2) { /* ignore */ }
@@ -425,4 +466,5 @@ module.exports = {
   resolveUpdateSaveDir,
   isAllowedUrl,
   isSha256Hex,
+  applyMirrorPrefix,
 };

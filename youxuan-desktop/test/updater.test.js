@@ -271,3 +271,50 @@ test("resolveUpdateSaveDir: 开发形态直接用 devDir，不受环境变量影
   );
   assert.equal(updater.resolveUpdateSaveDir(false, {}, downloads, dev), dev);
 });
+
+/* ---------- 下载镜像 / 加速前缀（2026-12-05：换域名/套反代不用重新编包） ---------- */
+
+test("applyMirrorPrefix: 空前缀原样、{url} 占位替换、否则前缀拼接，非 http(s) 前缀拒绝", () => {
+  const u = "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.5-portable.exe";
+  assert.equal(updater.applyMirrorPrefix(u, ""), u);
+  assert.equal(updater.applyMirrorPrefix(u, "   "), u);
+  assert.equal(updater.applyMirrorPrefix(u, null), u);
+  assert.equal(updater.applyMirrorPrefix(u, "https://ghproxy.example.com/"), "https://ghproxy.example.com/" + u);
+  assert.equal(updater.applyMirrorPrefix(u, "https://ghproxy.example.com"), "https://ghproxy.example.com/" + u);
+  assert.equal(updater.applyMirrorPrefix(u, "https://m.example.com/{url}"), "https://m.example.com/" + u);
+  assert.equal(updater.applyMirrorPrefix(u, "ftp://mirror.example.com"), null); /* 填了镜像却静默走直连更糟，直接报错 */
+});
+
+test("downloadAndVerify: 带镜像前缀时请求镜像地址，SHA256 校验照旧（镜像给错文件照样丢弃）", async () => {
+  const payload = Buffer.from("mirrored-binary-content");
+  const goodHash = crypto.createHash("sha256").update(payload).digest("hex");
+  const seen = [];
+  const { server, url } = await serve((req, res) => {
+    seen.push(req.url);
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": String(payload.length) });
+    res.end(payload);
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yx-mirror-"));
+  try {
+    const original = "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.5-portable.exe";
+    const dest = path.join(dir, "new.exe");
+    const ok = await updater.downloadAndVerify(original, goodHash, dest, { mirrorPrefix: url + "/mirror/" });
+    assert.equal(ok.ok, true);
+    assert.equal(fs.readFileSync(dest).toString(), payload.toString());
+    assert.equal(seen[0], "/mirror/" + original, "应该请求镜像拼出来的地址");
+
+    const dest2 = path.join(dir, "bad.exe");
+    const bad = await updater.downloadAndVerify(original, "0".repeat(64), dest2, { mirrorPrefix: url + "/mirror/" });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.error, "sha256-mismatch");
+    assert.equal(fs.existsSync(dest2), false);
+
+    const dest3 = path.join(dir, "bad-mirror.exe");
+    const badMirror = await updater.downloadAndVerify(original, goodHash, dest3, { mirrorPrefix: "ftp://x" });
+    assert.equal(badMirror.ok, false);
+    assert.equal(badMirror.error, "bad-mirror-prefix");
+  } finally {
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

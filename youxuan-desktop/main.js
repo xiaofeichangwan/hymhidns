@@ -334,6 +334,25 @@ function registerIpc() {
     }
   });
 
+  // 去程路由追踪：本机 → 目标 IP（traceroute 语义，不是回程）。
+  // 有 nexttrace 就调它的命令行（--json），没有就用系统 tracert/traceroute，
+  // 三网精品段按 ASN/网段兜底识别；在线 ASN 查询有总预算，超时返回未判定，
+  // 绝不因为补标签把界面卡住。单次追踪限 45 秒、18 跳。
+  ipcMain.handle("native:routeTrace", async (_e, target, opts) => {
+    if (typeof target !== "string" || !target) return { ok: false, error: "bad-target" };
+    const o = opts || {};
+    try {
+      return await probe.traceRoute(target, {
+        maxHops: o.maxHops,
+        method: o.method,
+        lookupBudgetMs: o.lookupBudgetMs,
+        timeoutMs: o.timeoutMs,
+      });
+    } catch (e) {
+      return { ok: false, error: "route-error:" + (e && e.message ? e.message : "unknown") };
+    }
+  });
+
   // 打开文件对话框读文本文件（输入源：本地文件）
   ipcMain.handle("native:readTextFile", async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
@@ -453,7 +472,9 @@ function registerIpc() {
       path.join(app.getPath("userData"), "updates")
     );
     try {
-      return await updater.downloadAndVerify(o.downloadUrl, o.sha256, path.join(destDir, fileName));
+      return await updater.downloadAndVerify(o.downloadUrl, o.sha256, path.join(destDir, fileName), {
+        mirrorPrefix: typeof o.mirrorPrefix === "string" ? o.mirrorPrefix : "",
+      });
     } catch (e) {
       return { ok: false, error: "download-update-error:" + (e && e.message ? e.message : "unknown") };
     }
