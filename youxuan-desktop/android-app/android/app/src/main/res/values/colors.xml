@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 源码导入时漏掉的模板颜色资源：styles.xml 里 AppTheme 用到 colorPrimary /
+     colorPrimaryDark / colorAccent，缺了它们 aapt2 链接就会失败。
+     取值跟随应用本身的深色底（capacitor.config.json 的 backgroundColor #0b1220）。 -->
+<resources>
+    <color name="colorPrimary">#0B1220</color>
+    <color name="colorPrimaryDark">#070D17</color>
+    <color name="colorAccent">#38BDF8</color>
+</resources>

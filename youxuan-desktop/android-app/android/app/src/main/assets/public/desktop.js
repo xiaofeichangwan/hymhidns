@@ -30,11 +30,18 @@
   var DS_DEFAULTS = {
     lossCap: 15,            /* 丢包率上限 %，0 = 不过滤 */
     minDl: 0,               /* 最低下载 Mbps，0 = 不过滤 */
+    wJit: 0.5,              /* v28：综合评分抖动权重（默认 0.5） */
+    wLoss: 8,               /* v28：综合评分丢包权重 ms/%（默认 8） */
+    wDlCap: 80,             /* v28：综合评分下载加分封顶 ms（默认 80，40Mbps 即封顶） */
+    portFilter: 443,        /* v28：测速端口过滤（只测该端口的候选；0 = 不限） */
     blockRegions: "",       /* 屏蔽的地区码，逗号分隔，如 US,FR */
+    allowRegions: "",       /* v25 补齐：允许的地区码（白名单），逗号分隔，空 = 不限；未知地区不受白名单限制 */
     dlStageEnabled: true,   /* 下载段（第四段）开关 */
     dlStageTopN: 10,
     dlStageBytes: 5242880,
     dlStageShards: 4,
+    wsSni: "aws.zupi.eu.cc", /* WS 握手探测 SNI（隧道域名，阶段一第 1 项） */
+    wsPath: "/vless-argo",   /* WS 握手探测路径（活着的 Argo VLESS 路径；旧 /vless-ws 已死） */
     scheduleEnabled: false,
     scheduleHours: 6,
     scheduleAutoPush: false,
@@ -51,7 +58,8 @@
     telegramBotToken: "", telegramChatId: "", telegramApiBaseUrl: "",
     updateManifestUrl: "https://hym.hidns.vip/youxuan-desktop/updates.json",
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
-    lastUpdateCheckAt: 0
+    lastUpdateCheckAt: 0,
+    proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
   };
   var DS = {};
   Object.keys(DS_DEFAULTS).forEach(function (k) { DS[k] = DS_DEFAULTS[k]; });
@@ -80,13 +88,25 @@
 
   /* ================= 保留过滤 ================= */
   window.__yxKeepFilter = function (r) {
-    if (DS.lossCap > 0) {
+    /* v30：边缘池重测通过（edgePromoted）的 IP 不受丢包上限限制（与渲染器 passesLossCap 同口径，
+       否则 1/5=20% 的丢包率永远过不了默认 15% 上限，边缘池就没有出口） */
+    if (!r.edgePromoted && DS.lossCap > 0) {
       var lp = lossPct(r);
       if (lp != null && lp > DS.lossCap) return false;
     }
     if (DS.minDl > 0) {
-      var v = dlValueOf(r);
+      /* B2：只认逐 IP 速度（原生实测 r.dl，其次反代榜单 pxSpeedOf），永不用 dlValueOf——
+         它的 lineInfo.down 兜底是整条线路的速度，会让没测过下载的 IP 绕过最低下载门槛 */
+      var v = (typeof r.dl === "number" && isFinite(r.dl)) ? r.dl : pxSpeedOf(r.ip);
       if (v == null || v < DS.minDl) return false;
+    }
+    /* v25 补齐白名单：白名单非空时，只保留名单里的地区；未知地区不受白名单限制（与网页版 regionAllowed 一致），黑名单优先 */
+    if (DS.allowRegions) {
+      var allowed = DS.allowRegions.split(/[,，\s]+/).map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
+      if (allowed.length) {
+        var ccA = (r.region || (r.geo && r.geo.cc) || "").toUpperCase();
+        if (ccA && ccA !== "UNKNOWN" && allowed.indexOf(ccA) < 0) return false;
+      }
     }
     if (DS.blockRegions) {
       var blocked = DS.blockRegions.split(/[,，\s]+/).map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
@@ -98,18 +118,77 @@
     return true;
   };
 
+  /* v25 同步桥接：渲染器 computeGroups / lossCapVal / minDlKeepVal 读桌面版设置用
+     （丢包上限、最低下载、白名单、黑名单），没有它时渲染器回退到网页版 DOM 输入/默认值 */
+  window.__yxDesktopKeep = function () {
+    return { lossCap: DS.lossCap, minDl: DS.minDl, allow: DS.allowRegions, block: DS.blockRegions,
+      wJit: DS.wJit, wLoss: DS.wLoss, wDlCap: DS.wDlCap, portFilter: DS.portFilter };
+  };
+
+  /* v28：渲染器设置页（SET_FIELDS）改权重 / 端口过滤时写回 DS；没有桥接时渲染器用自己的 webWeights */
+  window.__yxDesktopSetWeights = function (patch) {
+    if (!patch || typeof patch !== "object") return;
+    if (typeof patch.jit === "number" && isFinite(patch.jit)) DS.wJit = Math.min(5, Math.max(0, patch.jit));
+    if (typeof patch.loss === "number" && isFinite(patch.loss)) DS.wLoss = Math.min(50, Math.max(0, patch.loss));
+    if (typeof patch.dlCap === "number" && isFinite(patch.dlCap)) DS.wDlCap = Math.min(200, Math.max(0, patch.dlCap));
+    saveDS();
+    syncDesktopInputs();
+  };
+  window.__yxDesktopSetPortFilter = function (v) {
+    var n = Math.round(+v);
+    if (isNaN(n)) return;
+    DS.portFilter = Math.min(65535, Math.max(0, n));
+    saveDS();
+    syncDesktopInputs();
+  };
+  /* v1.3.1：总览面板改丢包上限 / 保留最低下载时写回 DS（与 __yxDesktopSetWeights / __yxDesktopSetPortFilter 同款） */
+  window.__yxDesktopSetLossCap = function (v) {
+    var n = Math.round(+v);
+    if (isNaN(n)) return;
+    DS.lossCap = Math.min(100, Math.max(0, n));
+    saveDS();
+    syncDesktopInputs();
+  };
+  window.__yxDesktopSetMinDl = function (v) {
+    var n = +v;
+    if (isNaN(n)) return;
+    DS.minDl = Math.max(0, n);
+    saveDS();
+    syncDesktopInputs();
+  };
+  window.__yxDesktopResetWeights = function () {
+    DS.wJit = 0.5; DS.wLoss = 8; DS.wDlCap = 80; DS.portFilter = 443;
+    saveDS();
+    syncDesktopInputs();
+  };
+  /* N8（1.3.5/v31）：恢复桌面默认——整份 DS 回到 DS_DEFAULTS（Cloudflare Token、DNS 推送、
+     Telegram、定时任务、WS 探测、代理基线都会清空），只由渲染器在显式确认后调用；不要默认调用。 */
+  window.__yxDesktopResetAll = function () {
+    Object.keys(DS_DEFAULTS).forEach(function (k) {
+      DS[k] = (k === "proxyBaseline") ? { ips: [], knownProxyIps: [] } : DS_DEFAULTS[k];
+    });
+    saveDS();
+    syncDesktopInputs();
+  };
+
   /* ================= 下载段（第四段） ================= */
-  window.__yxDownloadStage = function (byIp) {
+  /* v25（星辰审）：下载段接 abort 信号——停止后不再取新 IP 测下载（已在测的跑完为止，不中途取消 IPC），
+       跑完由 runTest 判断 abort 后跳过 runs 写入 */
+  window.__yxDownloadStage = function (byIp, signal) {
     if (!DS.dlStageEnabled) return Promise.resolve();
     var groups = computeGroups(results, selectedRegions, +$("keepPer").value, +$("latCap").value, "quality");
     var kept = [];
     groups.forEach(function (g) { kept = kept.concat(g.kept); });
     kept = sortAlive(kept, "quality").slice(0, Math.max(0, DS.dlStageTopN || 0));
+    /* B9(a)：再过一次保留过滤——computeGroups 之后 DS 改了也以当前设置为准，不测会被过滤的 IP */
+    var beforeKeep = kept.length;
+    kept = kept.filter(window.__yxKeepFilter);
+    if (kept.length < beforeKeep) log("下载段：保留过滤又筛掉 " + (beforeKeep - kept.length) + " 个，不测下载", "info");
     if (!kept.length) return Promise.resolve();
     log("下载段开始：对保留前 " + kept.length + " 个做逐 IP 下载测速（原生实测）…");
     var conc = 3, idx = 0, done = 0;
     function lane() {
-      if (idx >= kept.length) return Promise.resolve();
+      if ((signal && signal.aborted) || idx >= kept.length) return Promise.resolve();
       var r = kept[idx++];
       return NATIVE.download(r.ip, {
         bytes: DS.dlStageBytes || 5242880,
@@ -121,15 +200,89 @@
           var u = byIp.get(r.ip);
           if (u) u.dl = res.mbps;
         }
-        done++;
+      }).catch(function () { /* 单个失败不中断整段 */ }).then(function () {
+        done++; /* B9(b)：失败也计入 done，停止日志不再少计 */
         if (done % 5 === 0 || done === kept.length) renderRanking();
-      }).catch(function () { /* 单个失败不中断整段 */ }).then(lane);
+        return lane();
+      });
     }
     var lanes = [];
     for (var i = 0; i < Math.min(conc, kept.length); i++) lanes.push(lane());
     return Promise.all(lanes).then(function () {
+      if (signal && signal.aborted) {
+        log("下载段已停止：只测了 " + done + "/" + kept.length + " 个", "warn");
+        return;
+      }
       var okN = kept.filter(function (r) { return typeof r.dl === "number"; }).length;
       log("下载段完成：保留前 " + kept.length + " 个里 " + okN + " 个测到真实下载速度", okN > 0 ? "ok" : "warn");
+    });
+  };
+
+  /* ================= WS 握手探测段（第五段，阶段一第 1 项） ================= */
+  /* 只对保留名单前 30 个做：SNI=隧道域名、空 VLESS 头（不发真实 UUID），
+     看 101 或源站 400 判定可用；N1（1.3.5/v31）：429（CF 限流）与 502/503/504/521
+     （隧道/源站过载）是 ok:null，不记 IP 不可用，也不参与“可用”判定。
+     结果写到每个结果对象的 r.wsOk / r.wsCode / r.wsMs / r.wsSni 上，
+     同时记进 window.__yxNativeMeta[ip].ws。
+     注意：第二阶段才在 runTest 里调用它；这里只提供函数，不接线。 */
+  window.__yxWsProbeStage = function (keptList, signal) {
+    var kept = (keptList || []).slice(0, 30);
+    if (!kept.length) return Promise.resolve([]);
+    var sni = DS.wsSni || "aws.zupi.eu.cc";
+    var path = DS.wsPath || "/vless-argo";
+    log("WS 握手探测开始：对保留前 " + kept.length + " 个做 WS 握手探测（SNI=" + sni + "，路径=" + path + "，并发≤5、启动间隔≥3s）…");
+    var ips = kept.map(function (r) { return r.ip; });
+    var opts = { sni: sni, path: path, timeoutMs: 5000 };
+    var call;
+    if (NATIVE.wsProbeBatch) {
+      call = NATIVE.wsProbeBatch(ips, opts);
+    } else {
+      /* 旧桥接没有批量接口：逐个调单个接口，启动间隔 3s（防 CF 对 WS 升级限速） */
+      var seqResults = [];
+      var chain = Promise.resolve();
+      ips.forEach(function (ip, i) {
+        chain = chain.then(function () {
+          if (i > 0) return new Promise(function (res) { setTimeout(res, 3000); });
+        }).then(function () {
+          return NATIVE.wsProbe(ip, opts).then(function (r) {
+            seqResults.push(r);
+          }).catch(function () {
+            seqResults.push({ ok: false, code: "probe-error", ms: 0, status: null, cfRay: null });
+          });
+        });
+      });
+      call = chain.then(function () { return seqResults; });
+    }
+    return Promise.resolve(call).then(function (results) {
+      var okN = 0, tunN = 0, badN = 0;
+      (results || []).forEach(function (res, i) {
+        var r = kept[i];
+        if (!r || !res) return;
+        r.wsOk = (res.ok === true) ? true : ((res.ok === null) ? null : false);
+        r.wsCode = res.code || null;
+        r.wsMs = (typeof res.ms === "number" && isFinite(res.ms)) ? res.ms : null;
+        r.wsSni = sni;
+        if (!window.__yxNativeMeta[r.ip]) window.__yxNativeMeta[r.ip] = {};
+        window.__yxNativeMeta[r.ip].ws = { ok: r.wsOk, code: r.wsCode, ms: r.wsMs, sni: sni };
+        if (res.ok === true) okN++;
+        else if (res.ok === null) tunN++;
+        else badN++;
+      });
+      if (signal && signal.aborted) {
+        log("WS 握手探测已停止：只测了 " + (okN + tunN + badN) + "/" + kept.length + " 个", "warn");
+        return results || [];
+      }
+      /* N1：完成日志补 code 分解（之前只有可用/隧道问题/不可用三个总数，看不到 429） */
+      var codeCounts = {};
+      (results || []).forEach(function (res) {
+        if (res && res.ok !== true && res.code) codeCounts[res.code] = (codeCounts[res.code] || 0) + 1;
+      });
+      var codeParts = Object.keys(codeCounts).sort().map(function (c) { return c + " " + codeCounts[c] + " 个"; });
+      log("WS 握手探测完成：SNI=" + sni + " 路径=" + path + "，可用 " + okN + " 个 / 隧道问题 " + tunN + " 个 / 不可用 " + badN + " 个" + (codeParts.length ? "（" + codeParts.join("、") + "）" : ""), okN > 0 ? "ok" : "warn");
+      return results || [];
+    }).catch(function () {
+      log("WS 握手探测失败", "err");
+      return [];
     });
   };
 
@@ -174,7 +327,10 @@
   function autoPushTop1() {
     var top = keptResults().slice(0, 1);
     if (!top.length) { log("定时自动推送跳过：本轮没有保留 IP", "warn"); return; }
-    var targets = [{ name: DS.dnsRecordName, type: "A", content: top[0].ip, ttl: 60, proxied: !!DS.dnsProxied }];
+    /* B3：按最快 IP 的地址族选记录类型（IPv6 → AAAA，其余 → A）；dnsTargetsFor 在渲染器主脚本里 */
+    var targets = (typeof dnsTargetsFor === "function")
+      ? dnsTargetsFor([top[0].ip], DS.dnsRecordName, !!DS.dnsProxied)
+      : [{ name: DS.dnsRecordName, type: "A", content: top[0].ip, ttl: 60, proxied: !!DS.dnsProxied }];
     NATIVE.dnsPreview(dnsCfg(), targets).then(function (pv) {
       if (!pv || !pv.ok) { log("定时自动推送预览失败：" + (pv && pv.error ? pv.error : "未知"), "err"); return; }
       var writes = (pv.plan || []).filter(function (p) { return p.action !== "noop"; });
@@ -186,6 +342,322 @@
     }).catch(function () { /* ignore */ });
   }
 
+  /* ================= 代理识别（1.3.4，设计见 hidden_files/2026-12-04-proxy-indicator-design.md） ================= */
+  /* 检测本身在主进程 proxycheck.js（resolveProxy + 注册表佐证 + net.fetch 出口 IP
+     比对直连基线）；这里只做：基线存取（DS.proxyBaseline）、指示器渲染、
+     开始优选门禁、轮询/焦点刷新、定时器跳过。判定偏向“代理在线”一侧。 */
+  var PROXY_CARRIER_ASNS = { "联通": [4837, 10099, 17621, 17816, 9929], "电信": [4134, 4809, 23764, 4812], "移动": [9808, 58453, 56040, 58807] };
+  var PROXY_BASELINE_MAX = 20;
+
+  function suggestProxyLabel(asn) {
+    var n = +asn;
+    if (!asn || isNaN(n)) return "";
+    var keys = Object.keys(PROXY_CARRIER_ASNS);
+    for (var i = 0; i < keys.length; i++) {
+      if (PROXY_CARRIER_ASNS[keys[i]].indexOf(n) >= 0) return keys[i];
+    }
+    return "";
+  }
+
+  function normalizeProxyBaseline() {
+    if (!DS.proxyBaseline || typeof DS.proxyBaseline !== "object") DS.proxyBaseline = { ips: [], knownProxyIps: [] };
+    if (!Array.isArray(DS.proxyBaseline.ips)) DS.proxyBaseline.ips = [];
+    if (!Array.isArray(DS.proxyBaseline.knownProxyIps)) DS.proxyBaseline.knownProxyIps = [];
+  }
+
+  /* 渲染器侧的基线维护（与主进程 proxycheck.js 的 addBaselineIp /
+     addKnownProxyIp 同规则：精确 IP、上限 20 条、淘汰最旧的；proxycheck.js
+     是 Node 模块，渲染器 require 不到，所以这里 mirroring 一份小逻辑） */
+  function proxyBaselineAdd(ip, label, asn, org) {
+    normalizeProxyBaseline();
+    var now = Date.now();
+    var list = DS.proxyBaseline.ips;
+    var cur = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].ip === ip) { cur = list[i]; break; }
+    }
+    var useLabel = (label || "").trim() || suggestProxyLabel(asn) || "";
+    if (cur) {
+      cur.lastSeenAt = now;
+      if (useLabel) cur.label = useLabel;
+      if (typeof asn === "number") cur.asn = asn;
+      if (org) cur.org = org;
+    } else {
+      list.push({ ip: ip, family: ip.indexOf(":") >= 0 ? 6 : 4, label: useLabel, asn: (typeof asn === "number" ? asn : null), org: org || null, addedAt: now, lastSeenAt: now });
+    }
+    while (list.length > PROXY_BASELINE_MAX) {
+      var oldest = 0;
+      for (var j = 1; j < list.length; j++) {
+        if ((list[j].lastSeenAt || 0) < (list[oldest].lastSeenAt || 0)) oldest = j;
+      }
+      list.splice(oldest, 1);
+    }
+    saveDS();
+    return useLabel;
+  }
+
+  function proxyKnownAdd(ip, asn, org) {
+    normalizeProxyBaseline();
+    var now = Date.now();
+    var list = DS.proxyBaseline.knownProxyIps;
+    var cur = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].ip === ip) { cur = list[i]; break; }
+    }
+    if (cur) {
+      cur.markedAt = now;
+      if (typeof asn === "number") cur.asn = asn;
+      if (org) cur.org = org;
+    } else {
+      list.push({ ip: ip, family: ip.indexOf(":") >= 0 ? 6 : 4, asn: (typeof asn === "number" ? asn : null), org: org || null, markedAt: now });
+    }
+    while (list.length > PROXY_BASELINE_MAX) {
+      var oldestK = 0;
+      for (var k = 1; k < list.length; k++) {
+        if ((list[k].markedAt || 0) < (list[oldestK].markedAt || 0)) oldestK = k;
+      }
+      list.splice(oldestK, 1);
+    }
+    saveDS();
+  }
+
+  function proxyStateText(state) {
+    var m = { local: "本地在线", proxy: "代理在线", "unknown-ip": "出口未识别", unconfirmed: "未确认直连 IP", checking: "正在检测…", error: "代理状态未知" };
+    return m[state] || "代理状态未知";
+  }
+
+  function proxySubText(st) {
+    if (!st) return "";
+    var ip = st.egressIp ? ("出口 " + st.egressIp) : "";
+    if (st.state === "local") return ip + ((st.baselineEntry && st.baselineEntry.label) ? ("（" + st.baselineEntry.label + "）") : "");
+    if (st.state === "proxy") {
+      if (st.proxyOn && st.proxyFirst) return ip + " · 系统代理 " + st.proxyFirst;
+      return ip + " · 出口不在直连名单";
+    }
+    if (st.state === "unknown-ip") return ip + " 不在直连名单，点我确认";
+    if (st.state === "unconfirmed") return "首次运行，点我确认当前出口";
+    if (st.state === "checking") return "";
+    return "检测失败，点我重试";
+  }
+
+  function paintProxyBadge(st) {
+    var badge = document.getElementById("yxProxyBadge");
+    var sub = document.getElementById("yxProxySub");
+    if (!badge) return;
+    var state = (st && st.state) || "error";
+    var map = {
+      local: ["st-local", "本地在线"],
+      proxy: ["st-proxy", "代理在线"],
+      "unknown-ip": ["st-unknown-ip", "出口未识别"],
+      unconfirmed: ["st-unconfirmed", "未确认直连 IP"],
+      checking: ["st-checking", "正在检测…"],
+      error: ["st-error", "代理状态未知"]
+    };
+    var m = map[state] || map.error;
+    badge.className = "proxybadge " + m[0];
+    var txt = badge.querySelector(".otxt");
+    if (txt) txt.textContent = m[1];
+    if (sub) sub.textContent = proxySubText(st);
+  }
+
+  var lastProxyState = null;
+  var proxyChecking = false;
+  var proxyCheckGen = 0; /* 检测代次：看门狗复位后迟到的旧结果不再动守卫 */
+  var PROXY_CHECK_WATCHDOG_MS = 10000; /* 看门狗：一次检测超过 10 秒未回就判超时复位 */
+  var proxyLoggedError = false;
+  var lastProxyBaselineSig = "";
+  var lastProxyConfirmIp = "";
+
+  function renderProxySection(force) {
+    var sec = el("yxProxySection");
+    if (!sec) return;
+    var st = lastProxyState;
+    var setText = function (id, t) { var e = el(id); if (e) e.textContent = t; };
+    if (!st) {
+      setText("yxProxyStateText", "正在检测代理状态…");
+      setText("yxProxyCheckedAt", "");
+      return;
+    }
+    var stateLine = "当前状态：" + proxyStateText(st.state);
+    if (st.state === "proxy" && st.splitTunnel) stateLine += "（该域名走了直连规则，但代理确实开着）";
+    if (st.state === "proxy" && st.knownProxy) stateLine += "（出口在你标记过的代理名单里）";
+    setText("yxProxyStateText", stateLine);
+    setText("yxProxyCheckedAt", "最近一次检测：" + (st.checkedAt ? fmtTime(new Date(st.checkedAt)) : "—"));
+    setText("yxProxySys", "系统代理：" + (st.proxyRaw ? st.proxyRaw : "—") + (st.proxyOn === true ? "（代理开）" : (st.proxyOn === false ? "（没配系统代理）" : "（没能解析）")));
+    var reg = st.registry || {};
+    var regText;
+    if (reg.available) {
+      regText = "注册表：ProxyEnable=" + (reg.proxyEnable == null ? "—" : reg.proxyEnable) + "，ProxyServer=" + (reg.proxyServer || "—") + (reg.autoConfigUrl ? ("，PAC 脚本：" + reg.autoConfigUrl) : "") + (reg.autoDetect === 1 ? "，WPAD 自动发现开" : "");
+    } else {
+      regText = "注册表：读取失败，已忽略";
+    }
+    setText("yxProxyReg", regText);
+    var eg = "出口 IP：" + (st.egressIp || "没能测到");
+    if (st.egressIp) {
+      if (st.colo || st.loc) eg += "（落地 " + [st.colo, st.loc].filter(Boolean).join("/") + "）";
+      if (st.asn) eg += " · AS" + st.asn + (st.org ? " " + st.org : "");
+      if (st.warp === "on") eg += " · WARP 开着";
+      if (st.baselineEntry && st.baselineEntry.label) eg += " · " + st.baselineEntry.label;
+    }
+    setText("yxProxyEgress", eg);
+    var tunRow = el("yxProxyTunRow");
+    if (tunRow) {
+      if (st.tunHint) {
+        tunRow.textContent = "检测到疑似 TUN 虚拟网卡（" + st.tunHint + "），系统代理信号关但出口异常时请留意";
+        tunRow.classList.remove("hidden");
+      } else {
+        tunRow.classList.add("hidden");
+      }
+    }
+    /* 基线列表：只在内容签名变了（或 force）时重建，不丢输入框焦点 */
+    normalizeProxyBaseline();
+    var sig = JSON.stringify(DS.proxyBaseline);
+    var listEl = el("yxProxyBaselineList");
+    if (listEl && (force || sig !== lastProxyBaselineSig)) {
+      lastProxyBaselineSig = sig;
+      var html = '<p class="desc" style="margin-top:4px">直连名单（' + DS.proxyBaseline.ips.length + ' 条，上限 20 条）：</p>';
+      if (!DS.proxyBaseline.ips.length && !DS.proxyBaseline.knownProxyIps.length) {
+        html += '<p class="desc">直连名单还是空的：确认一次当前出口 IP 就会记进来。</p>';
+      } else {
+        html += DS.proxyBaseline.ips.map(function (e) {
+          return '<p class="desc">' + esc(e.ip) + (e.label ? "（" + esc(e.label) + "）" : "") + (e.asn ? " · AS" + e.asn + (e.org ? " " + esc(e.org) : "") : "") + (e.lastSeenAt ? " · 上次见到 " + esc(fmtTime(new Date(e.lastSeenAt))) : "") + ' <button type="button" class="btn" data-yx-del-ip="' + esc(e.ip) + '" style="padding:2px 8px">删除</button></p>';
+        }).join("");
+        if (DS.proxyBaseline.knownProxyIps.length) {
+          html += '<p class="desc" style="margin-top:4px">标记过的代理出口（' + DS.proxyBaseline.knownProxyIps.length + ' 条）：</p>';
+          html += DS.proxyBaseline.knownProxyIps.map(function (e) {
+            return '<p class="desc">' + esc(e.ip) + ' · 代理出口' + (e.asn ? " · AS" + e.asn + (e.org ? " " + esc(e.org) : "") : "") + ' <button type="button" class="btn" data-yx-del-known="' + esc(e.ip) + '" style="padding:2px 8px">删除</button></p>';
+          }).join("");
+        }
+      }
+      listEl.innerHTML = html;
+    }
+    /* 确认行：当前出口 IP 不在基线里时才出现；IP 变了才重填默认 label，不打断用户正在改的字 */
+    var row = el("yxProxyConfirmRow");
+    if (row) {
+      var show = !!(st.egressIp && !st.inBaseline && st.state !== "error");
+      row.classList.toggle("hidden", !show);
+      if (show && st.egressIp !== lastProxyConfirmIp) {
+        lastProxyConfirmIp = st.egressIp;
+        var lab = el("yxProxyLabel");
+        if (lab) lab.value = suggestProxyLabel(st.asn);
+      }
+      if (!show) lastProxyConfirmIp = "";
+    }
+  }
+
+  /* 刷新一次代理状态（opts.reload=true 时先重读系统代理配置）。
+     状态变了才记日志、才重画；检测失败只记首次失败，不刷屏。
+     1.3.5 看门狗：IPC 承诺永不结算时（主进程三处无超时 await，见 proxycheck.js），
+     超过 10 秒仍未回就复位守卫、徽章画成“代理状态未知”，本次调用也随之结算为
+     超时错误态，卡死自愈、可重试；迟到的旧结果若已有新检测在途则直接丢弃，不动守卫。 */
+  function refreshProxyStatus(opts) {
+    opts = opts || {};
+    if (!NATIVE.getProxyStatus) return Promise.resolve(lastProxyState);
+    if (proxyChecking) return Promise.resolve(lastProxyState);
+    proxyChecking = true;
+    var gen = ++proxyCheckGen;
+    if (!opts.quiet) paintProxyBadge({ state: "checking" });
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function (v) { if (done) return; done = true; resolve(v); };
+      setTimeout(function () {
+        if (proxyChecking && gen === proxyCheckGen) {
+          proxyChecking = false;
+          lastProxyState = { state: "error", reason: "check-timeout", error: "proxy-check-timeout", checkedAt: Date.now() };
+          window.__yxProxyState = lastProxyState;
+          paintProxyBadge(lastProxyState);
+          renderProxySection(true);
+          if (!proxyLoggedError) {
+            log("代理检测超时（10 秒未返回），已复位，点徽章可重试", "warn");
+            proxyLoggedError = true;
+          }
+          finish(lastProxyState);
+        }
+      }, PROXY_CHECK_WATCHDOG_MS);
+      NATIVE.getProxyStatus({ reload: !!opts.reload, baseline: DS.proxyBaseline }).then(function (st) {
+        if (gen !== proxyCheckGen) { finish(lastProxyState); return; }
+        proxyChecking = false;
+        if (!st || typeof st !== "object" || !st.state) { finish(lastProxyState); return; }
+        var changed = !lastProxyState || lastProxyState.state !== st.state || lastProxyState.egressIp !== st.egressIp;
+        lastProxyState = st;
+        window.__yxProxyState = st;
+        if (changed) {
+          paintProxyBadge(st);
+          renderProxySection(true);
+          log("代理识别：状态 " + proxyStateText(st.state) + "（出口 " + (st.egressIp || "未知") + "）", st.state === "local" ? "ok" : "warn");
+        } else {
+          renderProxySection(false);
+        }
+        if (st.state === "error") {
+          if (!proxyLoggedError) {
+            log("代理检测失败：" + (st.error || st.egressError || "trace 拉不到"), "warn");
+            proxyLoggedError = true;
+          }
+        } else {
+          proxyLoggedError = false;
+        }
+        /* 出口在基线内时刷新 lastSeenAt（供 20 条上限淘汰最旧的用），防抖写回 */
+        if (st.inBaseline && st.egressIp && DS.proxyBaseline && Array.isArray(DS.proxyBaseline.ips)) {
+          for (var i = 0; i < DS.proxyBaseline.ips.length; i++) {
+            if (DS.proxyBaseline.ips[i] && DS.proxyBaseline.ips[i].ip === st.egressIp) {
+              DS.proxyBaseline.ips[i].lastSeenAt = Date.now();
+              saveDS();
+              break;
+            }
+          }
+        }
+        finish(st);
+      }).catch(function () {
+        if (gen !== proxyCheckGen) { finish(lastProxyState); return; }
+        proxyChecking = false;
+        finish(lastProxyState);
+      });
+    });
+  }
+
+  /* 开始优选门禁（btnRun 接线经这里走；无桥接时 index.html 直接走 runTest）。
+     运行中点按 = 停止，直接走 runTest（它内部有停止分支），不弹确认；
+     否则先 await 最新状态：本地在线直接跑，其余按状态弹原生确认框。 */
+  window.__yxGateRunTest = function () {
+    if (typeof runningNow === "function" && runningNow()) { runTest(); return; }
+    if (!NATIVE.getProxyStatus || !NATIVE.confirmProxyRun) { runTest(); return; }
+    refreshProxyStatus({ reload: true }).then(function (st) {
+      if (!st || st.state === "local") { runTest(); return; }
+      var variant = st.state === "proxy" ? "proxy" : (st.state === "error" ? "error" : "unknown");
+      NATIVE.confirmProxyRun({ variant: variant, proxyRaw: st.proxyRaw, egressIp: st.egressIp, asn: st.asn, org: st.org, colo: st.colo, loc: st.loc }).then(function (res) {
+        if (!res || !res.confirmed) { log("已取消本次优选（代理识别提醒）", "warn"); return; }
+        if (res.rememberAsDirect && st.egressIp) {
+          var label = proxyBaselineAdd(st.egressIp, "", st.asn, st.org);
+          log("已把出口 " + st.egressIp + (label ? "（" + label + "）" : "") + " 记入直连名单", "ok");
+          renderProxySection(true);
+        }
+        runTest();
+      }).catch(function () { log("确认框调用失败，已取消本次优选", "err"); });
+    });
+  };
+
+  /* 指示器点击：状态未知时点按 = 立即重测一次；否则跳到桌面版页“代理识别”区 */
+  (function bindProxyBadge() {
+    var go = function () {
+      if (lastProxyState && lastProxyState.state === "error") { refreshProxyStatus({ reload: true }); return; }
+      if (typeof goTab === "function") goTab("desktop");
+      var sec = document.getElementById("yxProxySection");
+      if (sec && sec.scrollIntoView) sec.scrollIntoView();
+    };
+    var badge = document.getElementById("yxProxyBadge");
+    if (badge) badge.addEventListener("click", go);
+    var sub = document.getElementById("yxProxySub");
+    if (sub) sub.addEventListener("click", go);
+  })();
+
+  /* 窗口获得焦点时全量检测一次（含 forceReloadProxyConfig）——用户切回来时最可能刚改过代理设置 */
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("focus", function () { refreshProxyStatus({ reload: true }); });
+  }
+
+  /* 60 秒轻量轮询：只做 resolveProxy + net.fetch trace，不调 forceReloadProxyConfig */
+  setInterval(function () { refreshProxyStatus({ reload: false, quiet: true }); }, 60000);
+
   /* ================= 定时器 ================= */
   setInterval(function () {
     if (!DS.scheduleEnabled) return;
@@ -193,10 +665,24 @@
     if (!pool || pool.size === 0) return;
     var intervalMs = Math.max(1, DS.scheduleHours || 6) * 3600 * 1000;
     if (Date.now() - (DS.lastRunAt || 0) < intervalMs) return;
-    log("定时任务到点，开始自动优选…");
-    DS.lastRunAt = Date.now();
-    saveDS();
-    runTest();
+    /* 1.3.4：定时自动跑绝不弹窗——先查代理状态，不是本地在线就直接跳过
+       本次并记一条日志（不调对话框、不跑、不动 lastRunAt，下个周期再试）；
+       还没拿到过状态时同样跳过（fail-safe 朝警告一侧） */
+    var go = function () {
+      log("定时任务到点，开始自动优选…");
+      DS.lastRunAt = Date.now();
+      saveDS();
+      runTest();
+    };
+    if (!NATIVE.getProxyStatus) { go(); return; }
+    refreshProxyStatus({ reload: false }).then(function (st) {
+      if (!st || st.state !== "local") {
+        log("定时任务跳过：代理识别状态为" + proxyStateText(st ? st.state : "error") + "（出口 " + (st && st.egressIp ? st.egressIp : "未知") + "），不弹窗、不跑", "warn");
+        return;
+      }
+      if (runningNow()) return;
+      go();
+    });
   }, 60000);
 
   /* ================= 桌面版设置页 ================= */
@@ -220,8 +706,26 @@
       + '<p class="desc" style="margin-top:8px">暂停：正在跑的探针跑完后停下，不再取新 IP，点「继续」恢复；停止还是用总览页的「停止」按钮。</p>'
       + '</section>'
 
+      + '<section class="panel" id="yxProxySection"><h2>代理识别</h2>'
+      + '<p class="desc" id="yxProxyStateText">正在检测代理状态…</p>'
+      + '<p class="desc" id="yxProxyCheckedAt"></p>'
+      + '<p class="desc" id="yxProxySys">系统代理：—</p>'
+      + '<p class="desc" id="yxProxyReg">注册表：—</p>'
+      + '<p class="desc" id="yxProxyEgress">出口 IP：—</p>'
+      + '<p class="desc hidden" id="yxProxyTunRow"></p>'
+      + '<div id="yxProxyBaselineList" style="margin-top:8px"></div>'
+      + '<div id="yxProxyConfirmRow" class="hidden" style="margin-top:12px">'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">这个出口 IP 的名字</span><span class="b" style="display:block">如“家里联通”“公司电信”，默认按运营商填好，可改</span></span><input type="text" id="yxProxyLabel" style="width:160px" /></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+      + '<button type="button" class="btn grad" id="yxProxyConfirmBtn">这是我的直连 IP</button>'
+      + '<button type="button" class="btn" id="yxProxyMarkProxyBtn">这是代理出口</button>'
+      + '</div>'
+      + '</div>'
+      + '<p class="desc" style="margin-top:8px">测速必须在你自己的线路上跑。代理开着时，优选测出来的是代理线路。浏览器插件代理检测不到；公司 VPN / 全局 VPN 的出口确认后会进直连名单。</p>'
+      + '</section>'
+
       + '<section class="panel"><h2>应用更新</h2>'
-      + '<p class="desc">检查新版本：默认每天最多自动查一次，只查不下载；发现新版后由你确认再下载。下载完会先校验 SHA256，对不上就丢弃、绝不安装。桌面版是 portable 单文件：新版会下载到当前 exe 旁边，关闭旧版后双击新文件启动（不是自动替换）。Android 版下载校验通过后会打开系统安装器，由你在系统界面确认安装，绝不静默安装。</p>'
+      + '<p class="desc">检查新版本：默认每天最多自动查一次，只查不下载；发现新版后由你确认再下载。下载完会先校验 SHA256，对不上就丢弃、绝不安装。桌面版是 portable 单文件：新版会下载到 portable exe 所在的文件夹（不是运行时的临时解压目录），关闭旧版后双击新文件启动（不是自动替换）。Android 版下载校验通过后会打开系统安装器，由你在系统界面确认安装，绝不静默安装。</p>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">更新清单地址</span><span class="b" style="display:block">默认 https://hym.hidns.vip/youxuan-desktop/updates.json；清单要先部署到这个地址才会生效</span></span><input type="text" id="yxUpdateManifestUrl" style="width:320px" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">每天自动检查一次</span><span class="b" style="display:block">只查不下载；关掉就只在你点「检查更新」时查</span></span><input type="checkbox" id="yxAutoUpdateCheck" /></div>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
@@ -235,6 +739,14 @@
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">丢包率上限（%）</span><span class="b" style="display:block">超过这个丢包率的不保留，0 = 不过滤（默认 15）</span></span><input type="number" id="yxLossCap" min="0" max="100" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">最低下载速度（Mbps）</span><span class="b" style="display:block">没有逐 IP 下载数据的按不达标处理，0 = 不过滤</span></span><input type="number" id="yxMinDl" min="0" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">屏蔽地区</span><span class="b" style="display:block">逗号分隔的地区码，如 US,FR；未知地区不屏蔽</span></span><input type="text" id="yxBlockRegions" placeholder="US,FR" style="width:160px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">允许地区（白名单）</span><span class="b" style="display:block">逗号分隔的地区码，如 HK,JP；留空 = 不限；未知地区不受白名单限制，黑名单优先</span></span><input type="text" id="yxAllowRegions" placeholder="HK,JP" style="width:160px" /></div>'
+      + '</section>'
+
+      + '<section class="panel"><h2>综合评分权重（网页版 v28 可调）</h2>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">抖动权重</span><span class="b" style="display:block">综合评分里抖动每毫秒折多少毫秒，默认 0.5</span></span><input type="number" id="yxWJit" min="0" max="5" step="0.1" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">丢包权重（ms/%）</span><span class="b" style="display:block">综合评分里每 1% 丢包折多少毫秒，默认 8</span></span><input type="number" id="yxWLoss" min="0" max="50" step="1" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载加分封顶（ms）</span><span class="b" style="display:block">下载速度折成的加分上限，默认 80（40Mbps 即封顶）</span></span><input type="number" id="yxWDlCap" min="0" max="200" step="10" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">测速端口过滤</span><span class="b" style="display:block">只测指定端口的候选，没写端口的按 443 算；0 = 不限（网页版只是预过滤，探测仍打 443；原生逐端口探测还没做）</span></span><select id="yxPortFilter"><option value="0">不限</option><option value="443">443</option><option value="8443">8443</option><option value="2053">2053</option><option value="2083">2083</option><option value="2087">2087</option><option value="2096">2096</option><option value="8080">8080</option><option value="8880">8880</option></select></div>'
       + '</section>'
 
       + '<section class="panel"><h2>下载段（第四段）</h2>'
@@ -242,6 +754,12 @@
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载测速数量（保留前 N 个）</span><span class="b" style="display:block">只对保留名单里最快的前 N 个测下载</span></span><input type="number" id="yxDlStageTopN" min="0" max="100" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">每次下载字节数</span><span class="b" style="display:block">默认 5242880（5 MB）</span></span><input type="number" id="yxDlStageBytes" min="1048576" step="1048576" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载分片数</span><span class="b" style="display:block">Range 分片并行数，不支持 Range 时自动回退完整 GET</span></span><input type="number" id="yxDlStageShards" min="1" max="8" /></div>'
+      + '</section>'
+
+      + '<section class="panel"><h2>WS 握手探测（桌面版专属）</h2>'
+      + '<p class="desc">只对保留名单前 30 个做 WS 握手探测：SNI 用隧道域名、发空 VLESS 头（不发真实 UUID），看 101 或源站 400 判定可用；502/521 是隧道问题，不记 IP 不可用。浏览器做不了这个探测，所以只在桌面版有。</p>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WS 探测 SNI（隧道域名）</span><span class="b" style="display:block">默认 aws.zupi.eu.cc；改成你自己的隧道域名</span></span><input type="text" id="yxWsSni" placeholder="aws.zupi.eu.cc" style="width:220px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WS 探测路径</span><span class="b" style="display:block">默认 /vless-argo（活着的 Argo VLESS 路径；旧的 /vless-ws 已死）</span></span><input type="text" id="yxWsPath" placeholder="/vless-argo" style="width:220px" /></div>'
       + '</section>'
 
       + '<section class="panel"><h2>定时任务</h2>'
@@ -306,10 +824,17 @@
     set("yxLossCap", DS.lossCap);
     set("yxMinDl", DS.minDl);
     set("yxBlockRegions", DS.blockRegions);
+    set("yxAllowRegions", DS.allowRegions);
+    set("yxWJit", DS.wJit);
+    set("yxWLoss", DS.wLoss);
+    set("yxWDlCap", DS.wDlCap);
+    set("yxPortFilter", DS.portFilter);
     setC("yxDlStageEnabled", DS.dlStageEnabled);
     set("yxDlStageTopN", DS.dlStageTopN);
     set("yxDlStageBytes", DS.dlStageBytes);
     set("yxDlStageShards", DS.dlStageShards);
+    set("yxWsSni", DS.wsSni);
+    set("yxWsPath", DS.wsPath);
     setC("yxScheduleEnabled", DS.scheduleEnabled);
     set("yxScheduleHours", DS.scheduleHours);
     setC("yxScheduleAutoPush", DS.scheduleAutoPush);
@@ -346,6 +871,10 @@
       ns.textContent = "原生桥接：" + (PLATFORM === "android" ? "Android（Capacitor 原生插件）" : "Electron（主进程）")
         + " · 真实 TCP 探测已启用 · 设置存在本机，不会上传";
     }
+    /* v1.3.1：桌面版页改了参数，总览面板跟着变（互为镜像；渲染器里的 __yxSyncOverviewParams 按 DS 回填） */
+    if (typeof window.__yxSyncOverviewParams === "function") {
+      try { window.__yxSyncOverviewParams(); } catch (e) { /* ignore */ }
+    }
   }
 
   function readDesktopInputs() {
@@ -353,10 +882,18 @@
     DS.lossCap = Math.min(100, Math.max(0, num("yxLossCap", 15)));
     DS.minDl = Math.max(0, num("yxMinDl", 0));
     DS.blockRegions = val("yxBlockRegions").trim();
+    DS.allowRegions = val("yxAllowRegions").trim();
+    DS.wJit = Math.min(5, Math.max(0, num("yxWJit", 0.5)));
+    DS.wLoss = Math.min(50, Math.max(0, num("yxWLoss", 8)));
+    DS.wDlCap = Math.min(200, Math.max(0, num("yxWDlCap", 80)));
+    DS.portFilter = Math.min(65535, Math.max(0, Math.round(num("yxPortFilter", 443))));
     DS.dlStageEnabled = checked("yxDlStageEnabled");
     DS.dlStageTopN = Math.min(100, Math.max(0, num("yxDlStageTopN", 10)));
     DS.dlStageBytes = Math.max(1048576, num("yxDlStageBytes", 5242880));
     DS.dlStageShards = Math.min(8, Math.max(1, num("yxDlStageShards", 4)));
+    DS.wsSni = val("yxWsSni").trim() || "aws.zupi.eu.cc";
+    var wsPath = val("yxWsPath").trim();
+    DS.wsPath = (wsPath && wsPath.charAt(0) === "/") ? wsPath : "/vless-argo";
     DS.scheduleEnabled = checked("yxScheduleEnabled");
     DS.scheduleHours = Math.min(168, Math.max(1, num("yxScheduleHours", 6)));
     DS.scheduleAutoPush = checked("yxScheduleAutoPush");
@@ -407,13 +944,14 @@
     if (!NATIVE.checkUpdate) { setUpdateStatus("当前版本不支持检查更新"); return Promise.resolve(); }
     setUpdateStatus("正在检查更新…");
     return NATIVE.checkUpdate(DS.updateManifestUrl).then(function (res) {
-      DS.lastUpdateCheckAt = Date.now();
-      saveDS();
       if (!res || !res.ok) {
         setUpdateStatus("检查失败：" + (res && res.error ? res.error : "未知") + "。清单地址可能还没部署，或网络不通。");
         log("检查更新失败：" + (res && res.error ? res.error : "未知"), "err");
         return;
       }
+      /* B10：只在检查成功时写 lastUpdateCheckAt——一次瞬时失败不再压住 24 小时自动检查 */
+      DS.lastUpdateCheckAt = Date.now();
+      saveDS();
       if (!res.updateAvailable) {
         pendingUpdate = null;
         var dl = el("yxUpdateDownloadBtn");
@@ -464,6 +1002,14 @@
 
   var lastPlan = null;
 
+  /* B5：按 lastPlan 是否有写入恢复「立即推送」按钮——有写入才启用，没有计划/全是不变就禁用 */
+  function syncPushBtn() {
+    var b = el("yxDnsPush");
+    if (!b) return;
+    var writes = (lastPlan || []).filter(function (p) { return p.action !== "noop"; }).length;
+    b.disabled = writes === 0;
+  }
+
   function bindDesktopTab() {
     var on = function (id, ev, fn) { var e = el(id); if (e) e.addEventListener(ev, fn); };
 
@@ -471,6 +1017,46 @@
       window.__yxPaused = !window.__yxPaused;
       el("yxPauseBtn").textContent = window.__yxPaused ? "继续" : "暂停";
       log(window.__yxPaused ? "已暂停：当前探针跑完后不再取新 IP" : "已继续", "warn");
+    });
+
+    /* 1.3.4 代理识别：确认当前出口 IP / 标记为代理出口 / 基线列表删除（事件委托，列表重建后仍有效） */
+    on("yxProxyConfirmBtn", "click", function () {
+      if (!lastProxyState || !lastProxyState.egressIp) { toast("还没测到出口 IP"); return; }
+      var label = proxyBaselineAdd(lastProxyState.egressIp, val("yxProxyLabel"), lastProxyState.asn, lastProxyState.org);
+      log("已把出口 " + lastProxyState.egressIp + (label ? "（" + label + "）" : "") + " 记入直连名单", "ok");
+      renderProxySection(true);
+      refreshProxyStatus({ reload: false });
+    });
+
+    on("yxProxyMarkProxyBtn", "click", function () {
+      if (!lastProxyState || !lastProxyState.egressIp) { toast("还没测到出口 IP"); return; }
+      var ip = lastProxyState.egressIp;
+      proxyKnownAdd(ip, lastProxyState.asn, lastProxyState.org);
+      normalizeProxyBaseline();
+      DS.proxyBaseline.ips = DS.proxyBaseline.ips.filter(function (e) { return e && e.ip !== ip; });
+      saveDS();
+      log("已把出口 " + ip + " 记为代理出口，下次出现直接判代理在线", "ok");
+      renderProxySection(true);
+      refreshProxyStatus({ reload: false });
+    });
+
+    on("yxProxyBaselineList", "click", function (ev) {
+      var t = ev && ev.target;
+      if (!t || !t.getAttribute) return;
+      var delIp = t.getAttribute("data-yx-del-ip");
+      var delKnown = t.getAttribute("data-yx-del-known");
+      if (!delIp && !delKnown) return;
+      normalizeProxyBaseline();
+      if (delIp) {
+        DS.proxyBaseline.ips = DS.proxyBaseline.ips.filter(function (e) { return e && e.ip !== delIp; });
+        log("已从直连名单删除 " + delIp, "warn");
+      } else {
+        DS.proxyBaseline.knownProxyIps = DS.proxyBaseline.knownProxyIps.filter(function (e) { return e && e.ip !== delKnown; });
+        log("已从代理出口名单删除 " + delKnown, "warn");
+      }
+      saveDS();
+      renderProxySection(true);
+      refreshProxyStatus({ reload: false });
     });
 
     on("yxTopNCopyBtn", "click", function () {
@@ -482,7 +1068,8 @@
       });
     });
 
-    ["yxLossCap", "yxMinDl", "yxBlockRegions", "yxDlStageEnabled", "yxDlStageTopN", "yxDlStageBytes", "yxDlStageShards",
+    ["yxLossCap", "yxMinDl", "yxBlockRegions", "yxAllowRegions", "yxWJit", "yxWLoss", "yxWDlCap", "yxPortFilter", "yxDlStageEnabled", "yxDlStageTopN", "yxDlStageBytes", "yxDlStageShards",
+     "yxWsSni", "yxWsPath",
      "yxScheduleEnabled", "yxScheduleHours", "yxScheduleAutoPush", "yxDnsProvider", "yxCfToken", "yxCfZoneId",
      "yxDnsRecordName", "yxDnsSplit", "yxDnsCtName", "yxDnsCmName", "yxDnsCuName", "yxDnsProxied",
      "yxDnspodToken", "yxDnspodDomain", "yxAliyunKey", "yxAliyunSecret", "yxAliyunDomain",
@@ -525,16 +1112,29 @@
       readDesktopInputs();
       var top = keptResults();
       if (!top.length) { toast("没有可推送的结果，先跑一次优选"); return; }
-      var topIp = top[0].ip;
+      /* B3：按地址族选记录类型——IPv4 最快的一个推 A，IPv6 最快的一个推 AAAA；
+         分流模式下三条记录名各推一套 */
+      var topIps = top.map(function (r) { return r.ip; });
       var targets = [];
-      if (DS.dnsSplit) {
-        targets = [
-          { name: DS.dnsCtName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied },
-          { name: DS.dnsCmName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied },
-          { name: DS.dnsCuName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied }
-        ];
+      if (typeof dnsTargetsFor === "function") {
+        if (DS.dnsSplit) {
+          [DS.dnsCtName, DS.dnsCmName, DS.dnsCuName].forEach(function (nm) {
+            targets = targets.concat(dnsTargetsFor(topIps, nm, !!DS.dnsProxied));
+          });
+        } else {
+          targets = dnsTargetsFor(topIps, DS.dnsRecordName, !!DS.dnsProxied);
+        }
       } else {
-        targets = [{ name: DS.dnsRecordName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied }];
+        var topIp = top[0].ip;
+        if (DS.dnsSplit) {
+          targets = [
+            { name: DS.dnsCtName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied },
+            { name: DS.dnsCmName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied },
+            { name: DS.dnsCuName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied }
+          ];
+        } else {
+          targets = [{ name: DS.dnsRecordName, type: "A", content: topIp, ttl: 60, proxied: !!DS.dnsProxied }];
+        }
       }
       var plan = el("yxDnsPlan");
       if (plan) plan.innerHTML = '<p class="desc">正在预览…</p>';
@@ -542,6 +1142,7 @@
       NATIVE.dnsPreview(dnsCfg(), targets).then(function (res) {
         if (!res || !res.ok) {
           if (plan) plan.innerHTML = '<p class="desc" style="color:var(--bad)">预览失败：' + esc(res && res.error ? res.error : "未知") + "。检查 Token / Zone ID / 域名是否填对。</p>";
+          syncPushBtn(); /* B5：预览失败后按 lastPlan 是否有写入恢复按钮，不再永久 disabled */
           return;
         }
         lastPlan = res.plan || [];
@@ -551,12 +1152,16 @@
           return "<tr><td>" + act + "</td><td>" + esc(p.target.type) + "</td><td>" + esc(p.target.name) + "</td><td>" + old + "</td><td>" + esc(p.target.content) + "</td></tr>";
         }).join("");
         var writes = lastPlan.filter(function (p) { return p.action !== "noop"; }).length;
+        /* B6：同名同类型有多条记录时警告——推送只改第一条，重复的要去 DNS 面板手动删 */
+        var dupN = lastPlan.filter(function (p) { return p.duplicates && p.duplicates.length; }).length;
         if (plan) plan.innerHTML = '<p class="desc">预览变更（共 ' + lastPlan.length + " 条，" + writes + ' 条要改；没点「立即推送」之前什么都不会改）：</p>'
+          + (dupN ? '<p class="desc" style="color:var(--bad)">注意：有 ' + dupN + " 条目标在 DNS 里有重复记录（同名同类型多条），推送只改其中的第一条，重复的请去 DNS 面板手动删除，否则旧 IP 还会分流。</p>" : "")
           + '<table style="width:100%;font-size:13px"><tr><th>动作</th><th>类型</th><th>记录名</th><th>现在</th><th>改成</th></tr>' + rows + "</table>";
-        el("yxDnsPush").disabled = writes === 0;
+        syncPushBtn();
         if (writes === 0) log("DNS 预览：记录已是最新，不用改", "ok");
       }).catch(function () {
         if (plan) plan.innerHTML = '<p class="desc" style="color:var(--bad)">预览失败：网络错误</p>';
+        syncPushBtn(); /* B5：同上 */
       });
     });
 
@@ -671,10 +1276,14 @@
         Object.keys(DS_DEFAULTS).forEach(function (k) {
           if (s[k] !== undefined) DS[k] = s[k];
         });
+        normalizeProxyBaseline();
         syncDesktopInputs();
         renderRanking();
         renderExport();
       }
+      /* 1.3.4 启动时全量检测一次代理状态（forceReloadProxyConfig + resolveProxy
+         + net.fetch trace），画左下角指示器与桌面版页“代理识别”区 */
+      refreshProxyStatus({ reload: true });
       /* 启动时自动查一次更新：每天最多一次，只查不下载；失败也不打扰 */
       try {
         if (DS.autoUpdateCheck && Date.now() - (DS.lastUpdateCheckAt || 0) > 24 * 3600 * 1000) {

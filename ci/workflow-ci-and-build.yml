@@ -25,7 +25,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # 带上 event_name：手动触发不会把正在跑的 push 构建取消掉
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -66,9 +67,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - uses: android-actions/setup-android@v3
-      - name: 安装 Android SDK 组件
-        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      # ubuntu-latest 自带 Android SDK（/usr/local/lib/android/sdk），
+      # 缺的 platform 35 / build-tools 35.0.0 由 ci/android-debug-apk.sh 用 sdkmanager 补。
+      # 不用 android-actions/setup-android：它的默认包列表里有已下架的 "tools"，
+      # 在 cmdline-tools 16 上必报 "Failed to find package 'tools'"。
       - name: 同步渲染器 + 编 APK
         run: bash ci/android-debug-apk.sh
       - uses: actions/upload-artifact@v4

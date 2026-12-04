@@ -16,7 +16,6 @@
  *   getDesktopSettings() / setDesktopSettings(patch)
  *   dnsListRecords(cfg) / dnsPreview(cfg, targets) / dnsPush(cfg, plan)
  *   notifyTelegram(cfg, text) / openExternal(url)
- *   checkUpdate(manifestUrl) / downloadUpdate({downloadUrl, sha256, fileName})
  * 每个方法都返回 Promise，失败时 resolve { ok:false, error }（不断链，
  * 与桌面版行为一致；openExternal 成功时 resolve undefined）。
  *
@@ -90,21 +89,6 @@
 
     notifyTelegram: function (cfg, text) {
       return wrap(Native.notifyTelegram({ text: text || '' }));
-    },
-
-    // 应用内更新：只查不下载的是 checkUpdate；downloadUpdate 下载 APK、
-    // 验 SHA256、对上才调系统安装器（用户在系统界面确认，绝不静默安装）。
-    checkUpdate: function (manifestUrl) {
-      return wrap(Native.checkUpdate({ manifestUrl: manifestUrl || '' }));
-    },
-
-    downloadUpdate: function (opts) {
-      opts = opts || {};
-      return wrap(Native.downloadUpdate({
-        downloadUrl: opts.downloadUrl || '',
-        sha256: opts.sha256 || '',
-        fileName: opts.fileName || ''
-      }));
     },
 
     openExternal: function (url) {

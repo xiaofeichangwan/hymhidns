@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 启动画面。模板里的 splash.png 是二进制，源码导入时丢了，导致
+     styles.xml 的 AppTheme.NoActionBarLaunch 引用 @drawable/splash 链接失败。
+     这里用同色纯色图顶上，只影响启动瞬间的底色，不影响任何功能。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/colorPrimary" />
+        </shape>
+    </item>
+</layer-list>
