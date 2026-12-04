@@ -5,6 +5,16 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# 工作流正本（ci/workflow-ci-and-build.yml）与仓库里生效的那份是否一致。
+# 仓库连接的 GitHub App 没有 workflows 权限，改不了 .github/workflows/，
+# 正本改了就得人手动复制过去；不一致就在这里提醒一句，不让它静默过期。
+if [ -f "$repo_root/ci/workflow-ci-and-build.yml" ] && [ -f "$repo_root/.github/workflows/ci-and-build.yml" ]; then
+  if ! cmp -s "$repo_root/ci/workflow-ci-and-build.yml" "$repo_root/.github/workflows/ci-and-build.yml"; then
+    echo "::warning title=工作流正本未同步::ci/workflow-ci-and-build.yml 与 .github/workflows/ci-and-build.yml 不一致，请把正本内容覆盖到后者"
+    echo "警告：ci/workflow-ci-and-build.yml 与 .github/workflows/ci-and-build.yml 不一致" >&2
+  fi
+fi
+
 # 两个历史测试文件（test/v131-overview.test.js、test/v135-n1-n9.test.js）写死了
 # 作者本机的绝对路径 /home/hatch/workspace/hymhidns-deploy/youxuan/index.html。
 # 这里把该路径指向当前的 checkout，测试源文件不用改。
