@@ -15,7 +15,7 @@ if [ ! -d "$sdk_root" ]; then
   echo "找不到 Android SDK：$sdk_root（请设 ANDROID_HOME 或 ANDROID_SDK_ROOT）" >&2
   exit 1
 fi
-sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1)"
+sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -maxdepth 3 -type f -name sdkmanager -print -quit 2>/dev/null || true)"
 if [ -z "$sdkmanager_bin" ]; then
   echo "找不到 sdkmanager（$sdk_root/cmdline-tools/*/bin/sdkmanager）" >&2
   exit 1
