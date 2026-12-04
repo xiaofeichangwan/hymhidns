@@ -277,6 +277,9 @@
   .qualtag.unv{background:var(--surface-2);color:var(--dim);border:1px dashed var(--dim);font-weight:500}
   .qualtag.edge{background:rgba(245,184,76,.12);color:var(--warn);border-color:var(--warn)}
   .qualtag.wsfail{background:rgba(251,77,109,.12);color:var(--bad);border-color:var(--bad)}
+  /* N1（1.3.5/v31）：WS 返回码标签——只展示、不参与“可用”判定。网页版本身不发 WS
+     握手（浏览器做不了指定 SNI 的握手），wsCode 只可能来自桌面版存进的历史快照。 */
+  .wstag{display:inline-flex;align-items:center;border-radius:6px;background:var(--surface-2);padding:2px 6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--dim);flex:none;white-space:nowrap}
   .rlist .samples{font-size:12px;color:var(--dim);margin-top:1px;word-break:break-all}
   .rlist .lat{flex:none;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;font-weight:600;color:var(--good)}
   .rlist .lat.mid{color:var(--warn)} .rlist .lat.bad{color:var(--bad)}
@@ -1865,7 +1868,7 @@ function loadState(){
   if($("tgAfterRun")) $("tgAfterRun").checked=!!tg.afterRun;
   syncRegionTgInputs();
 }
-/* 把地区黑白名单和 Telegram 设置同步回设置页的输入框（loadState / resetDefaults / buildSettings 后调用） */
+/* 把地区黑白名单和 Telegram 设置同步回设置页的输入框（loadState / resetBrowserDefaults / buildSettings 后调用） */
 function syncRegionTgInputs(){
   var ra=$("regionAllow"), rb=$("regionBlock");
   if(ra) ra.value=regionAllow.join(",");
@@ -1896,9 +1899,12 @@ function tgNotify(text){
     });
   }).catch(function(){ clearTimeout(to); return false; });
 }
-/* N8（v31）：恢复浏览器默认——只动浏览器侧（localStorage + DOM）；网页版没有桌面配置，
-   分按钮只保留这一个网页版按钮，toast 写明桌面配置未改动，不再笼统说“已恢复默认设置” */
-function resetDefaults(){
+/* N8（1.3.5/v31）：恢复浏览器默认——只动浏览器侧（localStorage + DOM + 总览 6 项）。
+   网页版没有桌面配置（Token / DNS 推送 / Telegram / 定时 / WS 探测 / 代理基线都在桌面版），
+   所以这里只有一个按钮，toast 写明桌面配置未改动，不再笼统说“已恢复默认设置”。
+   silent=true 时不弹 toast（给「全部恢复默认」这类需要自己统一提示的调用方留的，
+   网页版目前没有这种调用方，签名与桌面版保持一致）。 */
+function resetBrowserDefaults(silent){
   /* Telegram 配置不跟着默认走：removeItem 之前先把已存的 tg 暂存下来，重置后写回输入框再保存 */
   var savedState=lsGet();
   var savedTg=(savedState && savedState.tg && typeof savedState.tg==="object")? savedState.tg : null;
@@ -1934,7 +1940,7 @@ function resetDefaults(){
   }
   renderAll();
   saveState();
-  toast("已恢复浏览器默认设置，桌面配置未改动（Telegram 配置已保留）");
+  if(!silent) toast("已恢复浏览器默认设置，桌面配置未改动（Telegram 配置已保留）");
 }
 
 /* ================= 工具 ================= */
@@ -4655,6 +4661,14 @@ function rankDlHtml(r){
   if(lineInfo && typeof lineInfo.down==="number" && isFinite(lineInfo.down)) return '<span class="dltag line" title="没有逐 IP 下载数据，显示本次线路测速的整条线路下载速度">↓ '+lineInfo.down+" Mbps · 线路速度</span>";
   return '<span class="dltag na" title="没有下载速度数据">↓ —</span>';
 }
+/* N1（1.3.5/v31）：WS 握手返回码标签。网页版没有 WS 探测（浏览器发不了指定 SNI
+   的握手），r.wsCode 只可能来自桌面版写入的历史快照，所以这里只负责“有就显示”：
+   429 是限流、503/504 是隧道过载，都不记 IP 失败，也不参与「可用」判定（见 qualLevel）。
+   没有 wsCode 时返回空串，不占位。 */
+function wsCodeTagHtml(r){
+  if(!r || !r.wsCode) return "";
+  return '<span class="wstag" title="WS 握手探测返回码（只作展示，不参与“可用”判定）：'+esc(r.wsCode)+'">WS '+esc(r.wsCode)+'</span>';
+}
 /* v30 两级标签 HTML：推荐（可用且延迟不高于同组可用中位数）/ 可用 / 未验证真 CF /
    WS 未通过；r.edge 为真再追加「边缘·待重测」。usableMed 由 renderRanking 按组算好
    传进来（该组 qualLevel()==="usable" 的 IP 的 avg 中位数，没有可用 IP 时为 null） */
@@ -4673,7 +4687,7 @@ function resultRow(r, i, dlHtml, showParts, usableMed){
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+qualTagsHtml(r, usableMed)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
@@ -4718,6 +4732,7 @@ function renderRanking(){
   $("rankingSub").textContent += " 行内绿色标签是按 ASN 命中的优质线路（移动 AS58807 / 联通 AS9929 / 电信 AS4809），灰色标签是已识别的三网普通骨干 ASN（电信 AS4134/AS23764/AS4812、联通 AS4837/AS10099/AS17621/AS17816、移动 AS9808/AS58453/AS56040）或其他 ASN；标签来自地区识别拿到的 ASN / 运营商字段，不是路由追踪结果。";
   $("rankingSub").textContent += " 来源自带的 #CTCC / #CUCC / #CMCC 分线标注会在行内标紫色「来源分线 · 电信/联通/移动」，命中任一个就算进该网筛选；那是来源方自己的分组，不是本地实测。";
   $("rankingSub").textContent += " 行内「丢包 x%」是本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次（边缘重测的再加 2 次）），只是本机本网络下的相对比较，不是标准 ICMP 丢包率；没有探测记录的显 —。";
+  $("rankingSub").textContent += " 行内若出现「WS xxx」标签，那是历史快照里从桌面版带过来的 WS 握手返回码（网页版自己不发 WS 握手）：429 是限流、503/504 是隧道过载，都只作展示，不参与「可用」判定。";
   $("rankingSub").textContent += " 行内「推荐 / 可用」是 v30 两级标签：可用 = 3 次采样 0 失败且通过真 CF 校验（官方段前缀或机房标识）；推荐 = 可用且延迟不高于同地区可用组的中位数；没有通过真 CF 校验的标「未验证真 CF」，不进推荐榜；3 次里失败 1 次的进「边缘」池，下轮补测 2 次。WS 握手探测是桌面版专属（浏览器发不了指定 SNI 的握手），网页版的「可用」是弱校验，想看真资格线用桌面版。边缘池重测通过的 IP 会保留，但因 5 次里有 1 次失败，不标「可用」。";
   var lcN=lossCapVal(), mdN=minDlKeepVal(), capNotes=[];
   if(lcN>0) capNotes.push("丢包率上限 "+lcN+"%，超过的不保留（没有探测记录的不受影响）");
@@ -5709,7 +5724,7 @@ $("btnSaveSettings").addEventListener("click", function(){
   var b=this; b.textContent="已保存";
   setTimeout(function(){ b.textContent="保存设置"; }, 2000);
 });
-$("btnResetSettings").addEventListener("click", resetDefaults);
+$("btnResetSettings").addEventListener("click", function(){ resetBrowserDefaults(); });
 
 /* ================= 初始化 ================= */
 loadState();
