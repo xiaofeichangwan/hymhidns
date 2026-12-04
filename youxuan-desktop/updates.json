@@ -8,12 +8,12 @@
     "version": "1.1.0"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-04T13:10:00+08:00",
+  "updatedAt": "2026-12-04T22:48:00+08:00",
   "windows": {
-    "version": "1.3.4",
-    "downloadUrl": "https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev/youxuan-desktop-1.3.4.exe",
-    "sha256": "3a90a735f02ed13727e318166ce673346a2405cc95b0e9196e679065090ebe12",
+    "version": "1.3.5",
+    "downloadUrl": "https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev/youxuan-desktop-1.3.5.exe",
+    "sha256": "9cc9bdc6ebdae3c3b0c98c1a2e2e6ba80994803e4735c00205be75480e7eb83f",
     "minVersion": "1.1.0",
-    "releaseNotes": "代理识别指示：左下角新增代理/本地状态指示（系统代理 + 出口 IP 双信号判定，TUN 模式靠出口 IP 抓）；开始优选前代理在线会弹确认（测出来的是代理线路），确认了再跑，没有永久“不再提醒”；换网络不误报（直连出口 IP 进基线，一键确认）；定时自动跑在代理在线时直接跳过不弹窗。安卓版仍 1.1.0（未重建）。"
+    "releaseNotes": "BUG 复盘 N1–N9：WS 429/503/504 不再误杀并显示返回码、待测序号文案、晋升 IP 持久化、历史快照补 WS/机房、源健康面板、网页版下载口径统一、IPv6 无效计数、恢复默认分按钮、历史对比+时间筛选；代理徽章卡死修复（10 秒超时自愈）；伙伴 v31 合并：三网分线筛选与直出、jsDelivr 镜像、归属地缓存、空池自动拉源、参数折叠、反代快捷筛选、FOFA 接入、出口归属指示（降级模式）。安卓版仍 1.1.0（未重建）。"
   }
 }
