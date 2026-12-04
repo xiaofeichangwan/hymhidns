@@ -8,12 +8,12 @@
     "version": "1.1.0"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-04T17:22:00+08:00",
+  "updatedAt": "2026-12-04T10:03:00+08:00",
   "windows": {
-    "version": "1.3.2",
-    "downloadUrl": "https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev/youxuan-desktop-1.3.2.exe",
-    "sha256": "8668128abaad5d24bb12ff8c471f6cd1c31c9a437c94eade524203cdbcd27c0c",
+    "version": "1.3.3",
+    "downloadUrl": "https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev/youxuan-desktop-1.3.3.exe",
+    "sha256": "05117bfe9f7cf3a014c20a0f775e9e248e754d864f5df195fa527fbbd30f80f7",
     "minVersion": "1.1.0",
-    "releaseNotes": "来源页新增「优质 IP 库」：内置 481 个真 Cloudflare IP（2026-12-04 静态快照，一键合并）；5 个分运营商实时源（DustinWin/BestCF、微测网、CloudFlareYes、VPS789、cf.090227.xyz，顺序拉取、任一失败记 partial 不中断其余）；实时源进池前统一过真 CF 段过滤（官方 ips-v4 或 AS209242 Spectrum 段），拿不到官方段时不过滤、状态注明；cf.090227 的 #CF 标签先归一化（否则解析器误读成中非）；运营商标签是来源方自测分组，进池先归未知地区。解析器、探测、评分逻辑未动。安卓版仍 1.1.0（未重建）。"
+    "releaseNotes": "网页版 v30 同步：超时语义修正（探测失败只计丢包、不进延迟样本）；边缘池（3 次里失败 1 次的下轮强制重测，精测多测 2 次；重测 5 次失败 ≤1 次晋升、不受丢包上限限制，失败 ≥2 次淘汰）；两级标签（推荐/可用/未验证真 CF/WS 未通过/边缘·待重测，推荐按同组可用 IP 延迟中位数判定）；WS 握手探测接进优选流程（下载段之后、定稿之前，对保留名单前 30 个做，SNI=隧道域名、空 VLESS 头，502/521 记隧道问题不扣分）；更新器修复：新版下载到 portable exe 所在文件夹，不再丢进临时解压目录。安卓版仍 1.1.0（未重建）。"
   }
 }
