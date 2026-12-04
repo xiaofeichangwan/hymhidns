@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版 v27</title>
+<title>在线优选静态版 v28</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -372,7 +372,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v27</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v28</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -1053,25 +1053,27 @@ function lsGet(){
     return (d && typeof d==="object")? d : null;
   }catch(e){ return null; }
 }
+/* 读输入框的值：元素不存在时返回默认值，不抛错（collectState 专用，避免某个控件缺失拖垮整次保存） */
+function elVal(id, def){ var el=$(id); return el? el.value : def; }
 function collectState(){
   return {
     v:1,
     params:{
-      keep:+$("keepPer").value, port:+$("portSel").value,
-      fc:+$("filterConc").value, rc:+$("refineConc").value, top:+$("refineTop").value, dlT:+$("dlTestSel").value,
-      tmo:+$("timeoutSel").value, cap:+$("latCap").value,
-      lossCap:+$("lossCapSel").value, minDlKeep:$("minDlKeep").value.trim(),
-      portFilter:+$("portFilterSel").value, wJit:+$("wJit").value, wLoss:+$("wLoss").value, wDlCap:+$("wDlCap").value,
-      range:$("rangeSpec").value, sample:sampleCount
+      keep:+elVal("keepPer", 20), port:+elVal("portSel", 443),
+      fc:+elVal("filterConc", 20), rc:+elVal("refineConc", 5), top:+elVal("refineTop", 20), dlT:+elVal("dlTestSel", 30),
+      tmo:+elVal("timeoutSel", 3000), cap:+elVal("latCap", 0),
+      lossCap:+elVal("lossCapSel", 15), minDlKeep:String(elVal("minDlKeep", "")).trim(),
+      portFilter:+elVal("portFilterSel", 443), wJit:+elVal("wJit", 0.5), wLoss:+elVal("wLoss", 8), wDlCap:+elVal("wDlCap", 80),
+      range:elVal("rangeSpec", ""), sample:sampleCount
     },
     regionLists:{allow:regionAllow.slice(), block:regionBlock.slice()},
-    tg:{token:$("tgToken").value.trim(), chat:$("tgChat").value.trim(), afterRun:!!($("tgAfterRun") && $("tgAfterRun").checked)},
+    tg:{token:String(elVal("tgToken", "")).trim(), chat:String(elVal("tgChat", "")).trim(), afterRun:!!($("tgAfterRun") && $("tgAfterRun").checked)},
     regions:Array.from(selectedRegions),
     sortMode:sortMode,
     carrier:carrierFilter,
     expSel:Array.from(exportRegionSel),
-    exp:{format:$("expFormat").value, per:+$("expPer").value, cap:$("expCap").value, remark:$("expRemark").value,
-      minDl:$("expMinDl").value, topDl:+$("expTopDl").value, template:$("expTemplate").value, carrier:expCarrierFilter,
+    exp:{format:elVal("expFormat", "txt"), per:+elVal("expPer", 20), cap:elVal("expCap", ""), remark:elVal("expRemark", "region"),
+      minDl:elVal("expMinDl", ""), topDl:+elVal("expTopDl", 0), template:elVal("expTemplate", ""), carrier:expCarrierFilter,
       fields:{city:expFieldOn("city"), speed:expFieldOn("speed"), lat:expFieldOn("lat"), colo:expFieldOn("colo"), src:expFieldOn("src"), line:expFieldOn("line"), loss:expFieldOn("loss")}},
     px:{size:pxSize, sort:pxSort, dir:pxSortDir, tls:pxOnlyTls, carrier:pxCarrierFilter, pageSize:pxPageSize},
     assets:assets.slice(0, ASSETS_KEEP).map(function(a){
@@ -1094,11 +1096,11 @@ function collectState(){
 function writeState(){
   try{ localStorage.setItem(LS_KEY, JSON.stringify(collectState())); }
   catch(e){
-    /* 配额不够：先把历史砍到最近 3 次再重试一次，还不行就放弃这次保存，不影响页面使用 */
+    /* 配额不够：先把历史砍到最近 3 次再重试一次；重试仍失败要提示用户，不要静默吞掉 */
     try{
       var d=collectState(); d.runs=d.runs.slice(0,3);
       localStorage.setItem(LS_KEY, JSON.stringify(d));
-    }catch(e2){}
+    }catch(e2){ toast("设置保存失败，存储空间可能不足"); }
   }
 }
 function saveState(){
@@ -1220,9 +1222,24 @@ function tgNotify(text){
   if(!token || !chat) return Promise.resolve(false);
   var ctrl=new AbortController();
   var to=setTimeout(function(){ ctrl.abort(); }, 8000);
-  return fetch("https://api.telegram.org/bot"+token+"/sendMessage", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({chat_id:chat, text:text}), signal:ctrl.signal}).then(function(resp){ clearTimeout(to); return resp.ok; }).catch(function(){ clearTimeout(to); return false; });
+  return fetch("https://api.telegram.org/bot"+token+"/sendMessage", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({chat_id:chat, text:text}), signal:ctrl.signal}).then(function(resp){
+    clearTimeout(to);
+    if(resp.ok) return true;
+    /* HTTP 不成功：读错误体，把 Telegram 返回的 description 写进日志，方便对着改 token / chat id */
+    return resp.json().then(function(j){
+      var desc=(j && typeof j.description==="string" && j.description)? j.description : ("HTTP "+resp.status);
+      log("Telegram 通知发送失败："+desc, "err");
+      return false;
+    }).catch(function(){
+      log("Telegram 通知发送失败：HTTP "+resp.status, "err");
+      return false;
+    });
+  }).catch(function(){ clearTimeout(to); return false; });
 }
 function resetDefaults(){
+  /* Telegram 配置不跟着默认走：removeItem 之前先把已存的 tg 暂存下来，重置后写回输入框再保存 */
+  var savedState=lsGet();
+  var savedTg=(savedState && savedState.tg && typeof savedState.tg==="object")? savedState.tg : null;
   try{ localStorage.removeItem(LS_KEY); }catch(e){}
   setSelectValue($("keepPer"), 20);
   setSelectValue($("portSel"), 443); $("expPort").value="443";
@@ -1247,9 +1264,15 @@ function resetDefaults(){
   carrierFilter="ALL"; expCarrierFilter="ALL"; pxCarrierFilter="ALL"; syncExpCarrierRadios();
   syncSettingsInputs();
   syncRegionTgInputs();
+  if(savedTg){
+    var ttEl=$("tgToken"), tcEl=$("tgChat"), taEl=$("tgAfterRun");
+    if(ttEl && typeof savedTg.token==="string") ttEl.value=savedTg.token;
+    if(tcEl && typeof savedTg.chat==="string") tcEl.value=savedTg.chat;
+    if(taEl) taEl.checked=!!savedTg.afterRun;
+  }
   renderAll();
   saveState();
-  toast("已恢复默认设置");
+  toast("已恢复默认设置（Telegram 配置已保留）");
 }
 
 /* ================= 工具 ================= */
@@ -1469,8 +1492,13 @@ function parsePoolText(text){
       var hi=seg.indexOf("#");
       if(hi>=0){ tag=seg.slice(hi+1); core=seg.slice(0,hi); }
       var cidrM=/^(\d{1,3}(?:\.\d{1,3}){3})\/(\d{1,2})$/.exec(core);
-      if(cidrM && isIPv4(cidrM[1]) && hi<0){
-        if(!cidrSeen.has(core)){ cidrSeen.add(core); cidrs.push(core); }
+      if(cidrM && isIPv4(cidrM[1])){
+        if(!cidrSeen.has(core)){
+          cidrSeen.add(core);
+          /* CIDR 后带 #地区 时把地区一起存下来，展开出的每个 IP 都带这个地区；没带 tag 的段保持纯字符串 */
+          if(hi>=0) cidrs.push({cidr:core, region:detectRegion(tag)||hint||null});
+          else cidrs.push(core);
+        }
         continue;
       }
       var ipM=/(\d{1,3}(?:\.\d{1,3}){3})/.exec(core);
@@ -1526,8 +1554,11 @@ function expandCidrList(cidrs, total){
   var per=Math.max(1, Math.floor(total/cidrs.length));
   var extra=total-per*cidrs.length;
   var out=[];
-  cidrs.forEach(function(cidr, i){
-    expandCidr(cidr, per+(i<extra?1:0)).forEach(function(ip){ out.push({ip:ip, region:null}); });
+  cidrs.forEach(function(c, i){
+    /* 段有两种形态：纯字符串（无地区，含 Cloudflare 官方段）或 {cidr, region}（来源行里带了 #地区） */
+    var cidrStr=(typeof c==="string")? c : c.cidr;
+    var region=(typeof c==="string")? null : (c.region||null);
+    expandCidr(cidrStr, per+(i<extra?1:0)).forEach(function(ip){ out.push({ip:ip, region:region}); });
   });
   return out.slice(0, total);
 }
@@ -1685,7 +1716,7 @@ function jitterOf(r){
 function jitterSortVal(r){ var j=jitterOf(r); return j==null? 1e9 : j; }
 /* v25 综合评分（单位统一为 ms；lossPct 是 0-100 的百分数，已核实）：
    延迟（精测后为 3 次中位数）+ 抖动×抖动权重 + 丢包×丢包权重 − 下载加分；
-   下载加分只认反代榜单实测速度，无数据为 0，封顶为下载加分封顶（默认 80ms，50Mbps 即封顶）。
+   下载加分只认反代榜单实测速度，无数据为 0，封顶为下载加分封顶（默认 80ms，40Mbps 即封顶）。
    三个权重在设置页可调，默认 0.5 / 8 / 80，与 v25 固定值完全一致 */
 var SCORE_W_DEFAULT={jit:0.5, loss:8, dlCap:80};
 function scoreWeights(){
@@ -1696,14 +1727,24 @@ function scoreWeights(){
     dlCap:(isNaN(c)? SCORE_W_DEFAULT.dlCap : Math.min(200, Math.max(0, c)))
   };
 }
-function scoreOf(r){
-  if(r.avg==null) return Number.MAX_SAFE_INTEGER;
+/* 评分分项（与 scoreOf 同一套算法、同一组当前权重）：avg 延迟 / jitMs 抖动折算 / lossMs 丢包折算 / dlMs 下载加分 / total 合计；
+   avg 为空（未测出延迟）时 total 仍是 MAX_SAFE_INTEGER，和原 scoreOf 完全一致 */
+function scoreParts(r){
+  var w=scoreWeights();
   var jit=jitterOf(r);
   var loss=lossPct(r);
   var dl=pxSpeedOf(r.ip);
-  var w=scoreWeights();
+  var jitMs=(jit==null?0:jit*w.jit);
+  var lossMs=(loss==null?0:loss*w.loss);
   var dlMs=(typeof dl==="number" && isFinite(dl) && dl>0)? Math.min(w.dlCap, dl*2) : 0;
-  return r.avg + (jit==null?0:jit*w.jit) + (loss==null?0:loss*w.loss) - dlMs;
+  var total=(r.avg==null)? Number.MAX_SAFE_INTEGER : r.avg + jitMs + lossMs - dlMs;
+  return {avg:r.avg, jitMs:jitMs, lossMs:lossMs, dlMs:dlMs, total:total};
+}
+function scoreOf(r){ return scoreParts(r).total; }
+/* 排名行里的小字分项，如「评分 133 = 延迟 116 + 抖动 12 + 丢包 0 − 下载 5」（展示取整，排序用原值） */
+function scorePartsText(r){
+  var p=scoreParts(r);
+  return "评分 "+Math.round(p.total)+" = 延迟 "+Math.round(p.avg)+" + 抖动 "+Math.round(p.jitMs)+" + 丢包 "+Math.round(p.lossMs)+" − 下载 "+Math.round(p.dlMs);
 }
 /* 丢包率：失败探测次数 / 总探测次数（首轮 1 次 + 精测 2 次，共 3 次）。
    没有探测记录（老历史、未测过）返回 null，不编造。注意这是浏览器 fetch 失败次数的
@@ -1887,6 +1928,7 @@ function cardBadge(kind){
   }
   if(st.status==="ok") return {text:"已连接", style:BADGE_STYLE.conn};
   if(st.status==="partial") return {text:"部分成功", style:BADGE_STYLE.wait};
+  if(st.status==="empty") return {text:"无新增", style:BADGE_STYLE.wait};
   if(st.status==="error") return {text:"拉取失败", style:BADGE_STYLE.unconf};
   if(kind==="url") return {text:"未添加订阅", style:BADGE_STYLE.wait};
   return {text:"待拉取", style:BADGE_STYLE.wait};
@@ -2101,18 +2143,23 @@ function ghMirror(url){
   var m=/^https:\/\/raw\.githubusercontent\.com\/([^\/]+)\/([^\/]+)\/(?:refs\/heads\/)?([^\/]+)\/(.+)$/.exec(url||"");
   return m? "https://cdn.jsdelivr.net/gh/"+m[1]+"/"+m[2]+"@"+m[3]+"/"+m[4] : null;
 }
-/* 依次尝试一组地址，任意一个成功即返回；每跳 15 秒超时，每跳失败先重试两次 */
+/* 依次尝试一组地址，任意一个成功即返回；每跳 15 秒超时，每跳失败先重试两次；
+   整条链另有 60 秒总时限，超时直接 reject，走调用方现有的失败流程 */
 function fetchChain(urls, ms){
   var list=[], seen={};
   urls.forEach(function(u){ if(u && !seen[u]){ seen[u]=true; list.push(u); } });
   var p=Promise.reject(new Error("没有可用的拉取地址"));
   list.forEach(function(u){ p=p.catch(function(){ return fetchWithRetry(u, ms||15000, 2, 800); }); });
-  return p;
+  var deadline=new Promise(function(resolve, reject){
+    setTimeout(function(){ reject(new Error("拉取超时：整条链超过 60 秒")); }, 60000);
+  });
+  return Promise.race([p, deadline]);
 }
 function mergeEntries(key, label, entries, invalid){
   var res=addToPool(entries, key);
   var st=srcStats[key];
-  var status = entries.length===0? "error" : (invalid>0? "partial" : "ok");
+  /* 拉到了内容但一个有效条目都没有：有无效残段记 partial，干干净净的空结果记 empty（无新增），不再误报 error */
+  var status = entries.length===0? (invalid>0? "partial" : "empty") : (invalid>0? "partial" : "ok");
   st.pool_count += res.added;
   st.fetched=entries.length; st.added=res.added; st.dup=res.dup; st.invalid=invalid; st.status=status; st.updated=new Date();
   log(label+"：获得 "+entries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+invalid, status==="error"?"err":"ok");
@@ -2849,6 +2896,10 @@ function fetchProxyBoard(){
       };
     }
     pxBoard={total:pxNum(root.total)!=null? pxNum(root.total) : nodes.length, fetchedAt:new Date(), nodes:nodes, stats:stats};
+    /* 本地实测记录按新榜单裁剪：已不在榜单里的 IP 的记录删掉，免得统计和排序还算着旧 IP */
+    var boardIpSet={};
+    nodes.forEach(function(n){ boardIpSet[n.ip]=true; });
+    Object.keys(pxLocal).forEach(function(ip){ if(!boardIpSet[ip]) delete pxLocal[ip]; });
     pxPage=1; pxLoading=false;
     log("反代 IP 榜单已拉取："+(pxCc? (regionName(pxCc)+"（"+pxCc+"）") : "全球")+"共 "+pxBoard.total+" 个可用节点，本次加载 "+nodes.length+" 个", "ok");
     renderProxy(); renderCharts();
@@ -3288,13 +3339,14 @@ function rankDlHtml(r){
   if(lineInfo && typeof lineInfo.down==="number" && isFinite(lineInfo.down)) return '<span class="dltag line" title="没有逐 IP 下载数据，显示本次线路测速的整条线路下载速度">↓ '+lineInfo.down+" Mbps · 线路速度</span>";
   return '<span class="dltag na" title="没有下载速度数据">↓ —</span>';
 }
-function resultRow(r, i, dlHtml){
+function resultRow(r, i, dlHtml, showParts){
   var samples = r.samples && r.samples.length ? ("样本 "+r.samples.map(function(s){return s+"ms";}).join(" · ")+(r.samples.length>1?(" · 抖动 "+jitterOf(r)+"ms"):"")) : "";
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
   return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
+    +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
     +'<button type="button" class="iconbtn" data-copy="'+esc(r.ip)+'" aria-label="复制 '+esc(r.ip)+'">'+ICONS.copy+"</button>"
     +'<button type="button" class="iconbtn'+(saved?" saved":"")+'" data-save="'+esc(r.ip)+'" data-region="'+esc(r.region||(r.geo?r.geo.cc:"")||"")+'" data-lat="'+(r.avg==null?"":r.avg)+'" aria-label="收藏 '+esc(r.ip)+'" aria-pressed="'+saved+'">'+ICONS.heart(saved)+"</button></li>";
@@ -3373,7 +3425,7 @@ function renderRanking(){
       +"<h2>"+esc(g.name)+'</h2><span class="code">'+(g.key==="UNKNOWN"?"来源未标注":g.key)+'</span>'
       +'<span class="gsum">存活 '+g.alive.length+" · 平均 "+(g.avgLatency==null?"—":g.avgLatency)+" ms"+(g.included?(" · 保留前 "+g.kept.length):" · 未启用，不保留")+(geoN?(" · 已识别归属地 "+geoN+" 个（行内「识别」标记，第三方 IP 库数据）"):"")+"</span></div>"
       +'<ul class="rlist">';
-    g.alive.slice(0,100).forEach(function(r,i){ html+=resultRow(r,i, rankDlHtml(r)); });
+    g.alive.slice(0,100).forEach(function(r,i){ html+=resultRow(r,i, rankDlHtml(r), true); });
     html+="</ul>";
     if(g.alive.length>100) html+='<p class="groupnote">仅显示前 100 个，完整的在导出里</p>';
     html+="</section>";
@@ -3448,7 +3500,7 @@ function composedRemark(r){
   var segs=["优选"];
   if(expFieldOn("city")) segs.push(countryCity(r));
   if(expFieldOn("line")){ var li=carrierInfoOf(resultAsn(r)); if(li) segs.push(li.short+" "+li.asn+" "+li.line); else { var la=resultAsn(r); if(la) segs.push(la); } }
-  if(expFieldOn("speed")){ var v=pxSpeedOf(r.ip); if(typeof v==="number" && isFinite(v)) segs.push("下载 "+mbpsToMBs(v)+"MB/s"); }
+  if(expFieldOn("speed")){ var bv=pxSpeedOf(r.ip); var v=dlValueOf(r); if(v!=null) segs.push("下载 "+mbpsToMBs(v)+"MB/s"+((typeof bv==="number" && isFinite(bv))? "" : "(线路)")); }
   if(expFieldOn("lat")) segs.push(r.avg==null? "—" : (r.avg+"ms"));
   if(expFieldOn("loss")){ var lp=lossPct(r); if(lp!=null) segs.push("丢包 "+lp+"%"); }
   if(expFieldOn("colo")){ var c=pxColoOf(r.ip); if(c) segs.push(c); }
@@ -3484,26 +3536,27 @@ function nodeRemark(r){
   segs.push(r.avg==null? "—" : (r.avg+"ms"));
   return segs.join(" | ");
 }
+/* 生成节点链接：成功返回 {links:[...]}；失败返回 {error:"具体原因"}，让导出页和按钮提示能直接说清差在哪 */
 function buildNodeLinks(list, port){
   var tpl=($("expTemplate").value||"").trim();
-  if(!tpl) return null;
+  if(!tpl) return {error:"还没粘贴节点模板：在导出页粘贴一条你现有的 vless:// / trojan:// / vmess:// 节点链接作模板，才能生成 v2rayN 格式（沿用模板的 UUID、传输、SNI、路径，只换 IP 和端口）"};
   if(/^vmess:\/\//i.test(tpl)){
     var json=null;
-    try{ json=JSON.parse(b64DecodeUtf8(tpl.slice(8))); }catch(e){ return null; }
-    if(!json || typeof json!=="object" || Array.isArray(json)) return null;
-    return list.map(function(r){
+    try{ json=JSON.parse(b64DecodeUtf8(tpl.slice(8))); }catch(e){ return {error:"vmess 模板解析失败：base64 解码或 JSON 解析出错，粘贴一条完整的 vmess:// 链接再试"}; }
+    if(!json || typeof json!=="object" || Array.isArray(json)) return {error:"vmess 模板格式不对：解码后不是节点配置对象，粘贴一条完整的 vmess:// 链接再试"};
+    return {links:list.map(function(r){
       var o={}; for(var k in json) o[k]=json[k];
       o.add=r.ip; o.port=String(port); o.ps=nodeRemark(r);
       return "vmess://"+b64EncodeUtf8(JSON.stringify(o));
-    });
+    })};
   }
   var m=/^([a-z][a-z0-9+.-]*):\/\/([^@/?#]+)@([^:/?#]+)(:\d+)?(\?[^#]*)?(#.*)?$/i.exec(tpl);
-  if(!m) return null;
+  if(!m) return {error:"模板格式不对：需要一条完整的节点链接（uuid@地址:端口 的形式），粘贴一条你现有的 vless:// / trojan:// / vmess:// 链接再试"};
   var scheme=m[1].toLowerCase();
-  if(scheme!=="vless" && scheme!=="trojan") return null;
-  return list.map(function(r){
+  if(scheme!=="vless" && scheme!=="trojan") return {error:"模板协议不支持：只支持 vless / trojan / vmess，这条是 "+scheme+"://"};
+  return {links:list.map(function(r){
     return scheme+"://"+m[2]+"@"+r.ip+":"+port+(m[5]||"")+"#"+encodeURIComponent(nodeRemark(r));
-  });
+  })};
 }
 function csvCell(s){
   s=String(s==null? "" : s);
@@ -3520,19 +3573,23 @@ function exportText(){
   var port=$("expPort").value;
   var fmt=$("expFormat").value;
   if(fmt==="nodes" || fmt==="sub"){
-    var links=buildNodeLinks(list, port);
-    if(!links) return {text:"", count:list.length, list:list, needTpl:true};
+    var built=buildNodeLinks(list, port);
+    if(built.error) return {text:"", count:list.length, list:list, needTpl:built.error};
+    var links=built.links;
     if(fmt==="sub") return {text:b64EncodeUtf8(links.join("\n")), count:list.length, list:list};
     return {text:links.join("\n"), count:list.length, list:list};
   }
   if(fmt==="csv"){
-    var lines=["ip,port,region,region_name,city,latency_ms,loss_pct,download_mbps,colo,source,asn,carrier,line,premium"];
+    var lines=["ip,port,region,region_name,city,latency_ms,loss_pct,download_mbps,colo,source,asn,carrier,line,premium,download_src"];
     list.forEach(function(r){
-      var v=pxSpeedOf(r.ip);
+      /* 下载列与排名口径一致：榜单实测优先，没有用线路速度兜底；download_src 标明这一列的数值来自哪 */
+      var bv=pxSpeedOf(r.ip);
+      var v=dlValueOf(r);
+      var vsrc=(typeof bv==="number" && isFinite(bv))? "board" : (v!=null? "line" : "");
       var cp=carrierInfoOf(resultAsn(r));
       var lp=lossPct(r);
       lines.push([r.ip, port, effCc(r)||"", regionName(effCc(r)), (r.geo? r.geo.city : ""), (r.avg==null? "" : r.avg), (lp==null? "" : lp),
-        (typeof v==="number" && isFinite(v)? v : ""), pxColoOf(r.ip)||"", sourceLabelOf(r.ip), resultAsn(r)||"", cp? cp.carrier : "", cp? cp.line : "", cp? (cp.premium? "yes" : "no") : "no"].map(csvCell).join(","));
+        (v!=null? v : ""), pxColoOf(r.ip)||"", sourceLabelOf(r.ip), resultAsn(r)||"", cp? cp.carrier : "", cp? cp.line : "", cp? (cp.premium? "yes" : "no") : "no", vsrc].map(csvCell).join(","));
     });
     return {text:lines.join("\n"), count:list.length, list:list};
   }
@@ -3561,7 +3618,7 @@ function renderExport(){
   if(ex.needTpl){
     $("expEmpty").classList.add("hidden");
     $("expMain").classList.add("hidden");
-    n.textContent="还差一步：在上面粘贴一条你现有的 vless:// / trojan:// / vmess:// 节点链接作模板，才能生成 v2rayN 格式（沿用模板的 UUID、传输、SNI、路径，只换 IP 和端口，节点名按真实城市和本地实测延迟生成）。";
+    n.textContent=ex.needTpl;
     n.classList.remove("hidden");
     return;
   }
@@ -3839,7 +3896,7 @@ document.querySelectorAll('input[name="expCarrier"]').forEach(function(r){
 });
 $("expPort").addEventListener("change", function(){ $("portSel").value=this.value; syncSettingsInputs(); renderExport(); });
 $("btnCopy").addEventListener("click", function(){
-  var ex=exportText(); if(ex.needTpl){ toast("先粘贴一条节点链接作模板"); return; }
+  var ex=exportText(); if(ex.needTpl){ toast(ex.needTpl); return; }
   if(!ex.count){ toast("没有可复制的结果"); return; }
   copyText(ex.text).then(function(ok){
     if(ok){ toast("已复制 "+ex.count+" 条"); return; }
@@ -3860,7 +3917,7 @@ $("btnCopyTop").addEventListener("click", function(){
   });
 });
 $("btnDownload").addEventListener("click", function(){
-  var ex=exportText(); if(ex.needTpl){ toast("先粘贴一条节点链接作模板"); return; }
+  var ex=exportText(); if(ex.needTpl){ toast(ex.needTpl); return; }
   if(!ex.count){ toast("没有可下载的结果"); return; }
   var fmt=$("expFormat").value;
   var fname = fmt==="csv"? "youxuan-ips.csv" : (fmt==="sub"? "youxuan-v2rayn-sub.txt" : (fmt==="nodes"? "youxuan-v2rayn-nodes.txt" : "youxuan-ips.txt"));
@@ -3880,7 +3937,7 @@ $("btnSaveAssets").addEventListener("click", function(){
   var added=0;
   ex.list.forEach(function(r){
     if(!isSaved(r.ip)){
-      assets.unshift({ip:r.ip, note:remarkText(r), best:r.avg, at:new Date()});
+      assets.unshift({ip:r.ip, note:"", best:r.avg, at:new Date()});
       added++;
     }
   });
