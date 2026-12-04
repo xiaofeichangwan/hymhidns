@@ -107,6 +107,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      # 清单要改仓库文件，所以得先 checkout（默认在 tag 的 detached HEAD 上）
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -124,4 +126,25 @@ jobs:
             gh release create "$tag" artifacts/* -R "$GITHUB_REPOSITORY" \
               --title "$tag" \
               --notes "在线优选 $tag：安卓 Debug APK + Windows 便携版 exe（CI 自动构建，未签名）。"
+          fi
+      # 把这次真正构建出来的资产名与 SHA256 写回清单：electron-builder 每次打包
+      # 都不是逐字节相同的（2026-12-05 实测两次差 1 字节、哈希不同），清单里的哈希
+      # 只能现算，写死会让用户下载完卡在 SHA256 校验。改动很小，[skip ci] 不触发新构建。
+      - name: 更新清单（版本号 / 下载地址 / SHA256）
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 ci/update-manifest.py --tag "$GITHUB_REF_NAME" --artifacts artifacts --repo "$GITHUB_REPOSITORY"
+          if git diff --quiet -- youxuan-desktop/updates.json; then
+            echo "清单没有变化，不提交"
+          else
+            git add youxuan-desktop/updates.json
+            git commit -m "更新清单：$GITHUB_REF_NAME 的版本号与 SHA256（CI 自动，[skip ci]）"
+            git push origin main
           fi

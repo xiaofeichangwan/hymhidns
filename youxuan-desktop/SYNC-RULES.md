@@ -213,6 +213,34 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - 星辰复核（TeleAI，`--no-thinking`）：它报的 9 处风险逐条对代码核对——5 处错（抢 `.onlinebadge`、FOFA base64、FOFA 去重、geo 缓存 key、微测网 URL 形态），3 处按设计不改（整链预算、自动拉源竞态已有防护、carrier 导出不固化），1 处非回归（折叠不改语义），1 处已知小项（双筛选叠加排序以亚太为准）。详见合并日志“星辰复核”一节。
 - 未做：未构建 exe、未上传 R2、未改 updates.json（仍 1.3.4）、未部署网页版、未重建 APK。需 Lei 实测项见合并日志末尾。
 
+### 桌面版 1.3.5 追加：原生去程路由 + 更新源切 GitHub Pages/Releases（2026-12-05）
+
+- 去程路由（桌面版原创，代码在 netroute.js）：有 nexttrace 就调它（--json -m 18）解析每跳 ASN；
+  没有就 Windows `tracert -d -w 800 -h 18`、macOS/Linux `traceroute -n -w 1 -q 1 -m 18`。
+  三网精品判定三层：已知网段（59.43.*=CN2、210.51.* / 218.105.*=CUII、223.120.*=CMIN2、
+  202.97.*=163、219.158.*=169）→ ASN（AS4809/9929/58807/10099…）→ 运营商名称关键词；
+  在线查询 ipwho.is（备用 ip-api.com），内存缓存 + 单条 2.5s + 整轮 6s 预算。口径一律「去程」。
+  IPC：native:routeTrace → probe.traceRoute；preload routeTrace；界面在地区排名页。
+  **nexttrace 是 GPL-3.0：只调命令行、解析输出，不复制它的源码**（本文件第一章红线）。
+- 更新源：清单仍 https://hym.hidns.vip/youxuan-desktop/updates.json（GitHub Pages，仓库
+  youxuan-desktop/updates.json 自动发布）；安装包改 GitHub Releases，资产名
+  `youxuan-desktop-{版本}-portable.exe` / `youxuan-android-{版本}-debug.apk`
+  （由 ci/workflow-ci-and-build.yml 的 release job 产出）。CF R2 的 pub-*.r2.dev 不再使用。
+- 两个自定义入口（换域名不用重新编包）：桌面版页「更新清单地址」与「下载镜像 / 加速前缀」
+  （updater.applyMirrorPrefix：含 {url} 占位替换，否则前缀拼接；镜像地址同样要求 https，
+  SHA256 照验）。
+- **发版清单**（推 v* 标签前后各看一眼）：
+  1. 改 package.json 版本号 → 推 main，跑一次 workflow_dispatch 确认三个 job 全绿；
+  2. 推 `v<版本>` 标签 → CI 打 APK 与 exe、建 Release、并把**这次真实构建的**资产名与
+     SHA256 写回 youxuan-desktop/updates.json（release job 里 ci/update-manifest.py，提交带
+     [skip ci]）——electron-builder 每次打包字节都可能不同（2026-12-05 实测 94,295,009 vs
+     94,295,008 字节），所以哈希不能写死；
+  3. 若 `.github/workflows/ci-and-build.yml` 还没同步成本文件的正本（GitHub App 没有
+     workflows 权限，只能人工复制），那第 2 步的自动清单不会跑：改为看构建日志里
+     `UPDATES-JSON windows.sha256 = …` 那行，手工改 updates.json 再推 main；
+  4. 验证：`curl -s https://hym.hidns.vip/youxuan-desktop/updates.json` 与仓库文件一致，
+     exe/APK 下载后 `sha256sum` 与清单相同。
+
 ## 下次同步时要看的已知新功能（v2.2.6 之前版本里已有、v1 未做的）
 
 这些是查 releases 时看到的、还没评估过的，同步时逐条决定做不做，不要漏掉：
@@ -243,3 +271,4 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - 2026-12-04 00:06 查 GitHub API：hymhidns 仓库 releases 仍为空，1.2.0 尚未 Publish。
 - 2026-12-04 00:17 Lei 发了 Release youxuan-desktop-1.2.0（exe 附件名被截成 _1.2.0.exe，APK 正常）；清单已改指 Release 附件地址并推到仓库 youxuan-desktop/updates.json（提交 3c380404），三处地址实测全通：清单 HTTP 200，exe/APK 下载后 SHA256 与清单一致。桌面版 1.1.0 点检查更新可升 1.2.0；APK 1.1.0 已是最新，不会提示。
 - 2026-12-04 00:58 R2 接管完成：桶 youxuan-desktop（OLD 账号，r2.dev https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev）已上传 exe 1.2.0（94,478,395 字节，sha256 bb62c274…）与 APK 1.1.0（5,163,876 字节，sha256 de3afc46…），公开链接下载后 SHA256 与清单一致；清单已改指 R2 地址并推送（提交 a0443d6e），线上清单 HTTP 200 验证通过。以后发新版：构建 → r2.py put → 改清单版本号/SHA/URL → 推清单，全程不用 Lei 传文件。注意：API token 必须是账号级 Workers R2 Storage Edit（桶限定 + Bucket Item Write 会 403，实测三次才定位到）；S3 那对密钥（Object Read & Write）没用上，留在面板即可。helper 在 ~/workspace/custom-connectors/custom.cloudflare-r2/bin/r2.py（wrangler 4.170.0），连接器 custom.cloudflare-r2。
+- 2026-12-05 起改用 GitHub Pages（清单）+ GitHub Releases（安装包），R2 不再参与发版（上面 2026-12-04 00:58 那条的 R2 流程作废，桶里的旧对象留着无害）；发版步骤见上面「桌面版 1.3.5 追加」一节的发版清单。因为 GitHub 连接器规则不允许另起 gh auth / PAT / 在聊天里给 token，推 tag 与复制 workflow 正本这两步要 Lei 本人点/复制，其余（构建、Release、写清单）都由 CI 完成。
