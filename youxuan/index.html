@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版 v28</title>
+<title>在线优选静态版 v29</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -372,7 +372,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v28</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v29</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -949,6 +949,498 @@ var CM_URL = "https://raw.githubusercontent.com/cmliu/cmliu/main/CF-CIDR.txt";
 var IPDB_BESTPROXY_COUNTRY_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy%26country.txt";
 var IPDB_PROXY_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/proxy.txt";
 var IPDB_BESTCF_URL = "https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt";
+/* 优质 IP 库：内置 481 个真 CF IP 的静态快照（2026-12-04），原样嵌入，离线可用，不联网也能合并 */
+var QUALITY_POOL_TEXT = `104.16.0.196#CTCC
+104.16.135.50#CTCC
+104.17.145.145#CTCC
+104.17.207.55#CTCC
+104.17.255.57#CTCC
+104.18.33.249#CTCC
+104.18.37.51:443#CTCC
+104.18.40.195#CTCC
+104.18.46.150#CTCC
+104.18.46.215#CTCC
+104.18.130.223#CTCC
+104.19.38.145#CTCC
+104.19.100.51#CTCC
+104.19.120.247#CTCC
+104.19.195.146#CTCC
+162.159.21.120#CTCC
+162.159.36.125#CTCC
+172.64.144.21#CTCC
+172.64.145.111:443#CTCC
+172.64.145.144:443#CTCC
+172.64.145.225#CTCC
+172.64.146.126#CTCC
+172.64.147.42#CTCC
+172.64.147.67:443#CTCC
+172.64.150.64#CTCC
+172.64.152.5#CTCC
+172.64.153.122#CTCC
+172.64.153.236#CTCC
+172.64.154.183#CTCC
+172.66.0.118#CTCC
+172.66.0.172#CTCC
+172.66.1.250#CTCC
+188.164.248.18#CTCC
+188.164.248.143#CTCC
+104.18.18.201#CUCC
+104.18.46.111#CUCC
+104.20.20.185#CUCC
+104.20.24.149#CUCC
+104.21.38.134#CUCC
+104.21.43.91#CUCC
+104.26.1.122#CUCC
+104.26.2.250#CUCC
+104.26.6.157#CUCC
+104.26.11.140#CUCC
+104.26.14.111#CUCC
+104.26.15.119#CUCC
+162.159.134.80#CUCC
+162.159.153.2#CUCC
+162.159.160.58#CUCC
+172.64.147.110:443#CUCC
+172.64.154.204:443#CUCC
+172.64.154.211#CUCC
+172.64.156.112#CUCC
+172.64.156.156:443#CUCC
+172.65.230.154#CUCC
+172.67.67.89#CUCC
+172.67.70.92:443#CUCC
+172.67.74.177#CUCC
+104.16.240.177#CMCC
+104.17.22.231#CMCC
+104.17.27.186#CMCC
+104.17.125.98#CMCC
+104.17.145.43#CMCC
+104.17.185.24#CMCC
+104.17.187.57#CMCC
+104.17.219.56#CMCC
+104.18.25.184#CMCC
+104.18.33.121#CMCC
+104.18.40.152#CMCC
+104.18.43.202:443#CMCC
+104.18.43.242#CMCC
+104.19.34.37#CMCC
+104.19.149.171#CMCC
+104.25.255.194#CMCC
+162.159.128.34:443#CMCC
+162.159.128.41:443#CMCC
+162.159.128.90:443#CMCC
+162.159.128.113:443#CMCC
+162.159.137.122#CMCC
+162.159.160.16#CMCC
+162.159.160.235:443#CMCC
+172.64.144.224:443#CMCC
+172.64.147.104#CMCC
+172.64.152.94#CMCC
+172.64.152.110#CMCC
+172.64.156.109#CMCC
+172.64.158.29:443#CMCC
+172.64.159.26:443#CMCC
+172.64.159.79#CMCC
+172.64.229.24#CMCC
+172.64.229.134#CMCC
+172.64.229.196#CMCC
+104.18.33.245:443#SG
+104.18.35.17:443#SG
+104.18.36.97:443#SG
+104.18.38.253:443#SG
+104.18.40.58:443#SG
+104.18.43.183:443#SG
+104.18.45.129:443#SG
+104.18.46.59:443#SG
+108.162.192.1#SG
+108.162.192.3#SG
+108.162.192.4#SG
+108.162.192.6#SG
+108.162.192.7#SG
+108.162.192.8#SG
+108.162.192.9#SG
+162.159.0.1#SG
+162.159.0.3#SG
+162.159.0.4#SG
+162.159.0.5#SG
+162.159.0.6#SG
+162.159.0.7#SG
+162.159.0.8#SG
+172.64.32.2#SG
+172.64.32.3#SG
+172.64.32.6#SG
+172.64.32.7#SG
+172.64.32.8#SG
+172.64.32.9#SG
+172.64.144.229:443#SG
+172.64.145.107:443#SG
+172.64.146.127:443#SG
+172.64.147.48:443#SG
+172.64.148.127:443#SG
+172.64.149.58:443#SG
+172.64.150.2:443#SG
+172.64.151.102:443#SG
+172.64.152.220:443#SG
+172.64.153.80:443#SG
+172.64.154.197:443#SG
+172.64.155.0:443#SG
+172.64.156.188:443#SG
+172.64.157.99:443#SG
+172.64.158.111:443#SG
+172.64.159.143:443#SG
+108.162.198.1#JP
+108.162.198.2#JP
+108.162.198.3#JP
+108.162.198.4#JP
+108.162.198.5#JP
+108.162.198.6#JP
+108.162.198.7#JP
+108.162.198.8#JP
+108.162.198.9#JP
+108.162.198.10#JP
+108.162.198.11#JP
+108.162.198.12#JP
+108.162.198.13#JP
+108.162.198.14#JP
+108.162.198.15#JP
+108.162.198.16#JP
+108.162.198.17#JP
+108.162.198.18#JP
+108.162.198.19#JP
+104.16.0.1#US
+104.16.0.5#US
+104.16.0.6#US
+104.16.0.7#US
+104.16.6.70:443#US
+104.16.12.6:443#US
+104.16.65.1:443#US
+104.16.89.32:443#US
+104.16.96.147:443#US
+104.16.105.166:443#US
+104.16.110.138:443#US
+104.16.161.71:443#US
+104.16.165.156:443#US
+104.16.198.56:443#US
+104.16.202.249:443#US
+104.16.213.23:443#US
+104.16.224.33:443#US
+104.16.237.71:443#US
+104.16.250.5:443#US
+104.16.253.106:443#US
+104.17.0.1#US
+104.17.0.2#US
+104.17.0.3#US
+104.17.0.4#US
+104.17.0.5#US
+104.17.0.6#US
+104.17.0.9#US
+104.17.5.144:443#US
+104.17.8.13:443#US
+104.17.11.243:443#US
+104.17.18.114:443#US
+104.17.24.252:443#US
+104.17.25.153:443#US
+104.17.31.44:443#US
+104.17.62.32:443#US
+104.17.69.244:443#US
+104.17.81.12:443#US
+104.17.96.44:443#US
+104.17.114.39:443#US
+104.17.139.37:443#US
+104.17.142.212:443#US
+104.17.148.184:443#US
+104.17.162.3:443#US
+104.17.167.134:443#US
+104.17.176.164:443#US
+104.17.179.104:443#US
+104.17.185.136:443#US
+104.17.208.5:443#US
+104.17.217.200:443#US
+104.17.229.184:443#US
+104.17.237.138:443#US
+104.18.0.1#US
+104.18.0.2#US
+104.18.0.3#US
+104.18.0.5#US
+104.18.0.9#US
+104.18.7.153:443#US
+104.18.26.205:443#US
+104.18.32.213:443#US
+104.18.37.83:443#US
+104.18.40.77:443#US
+104.18.46.234:443#US
+104.18.65.6:443#US
+104.18.69.57:443#US
+104.18.81.19:443#US
+104.18.89.52:443#US
+104.18.129.153:443#US
+104.18.132.91:443#US
+104.18.151.172:443#US
+104.18.154.44:443#US
+104.18.158.102:443#US
+104.18.160.0:443#US
+104.18.166.129:443#US
+104.18.185.1:443#US
+104.18.186.61:443#US
+104.18.189.153:443#US
+104.18.190.208:443#US
+104.18.221.156:443#US
+104.18.223.253:443#US
+104.18.235.177:443#US
+104.18.248.236:443#US
+104.18.255.167:443#US
+104.19.0.2#US
+104.19.0.6#US
+104.19.0.7#US
+104.19.0.9#US
+104.19.4.36:443#US
+104.19.32.100:443#US
+104.19.39.210:443#US
+104.19.58.223:443#US
+104.19.61.22:443#US
+104.19.82.119:443#US
+104.19.87.134:443#US
+104.19.88.213:443#US
+104.19.89.231:443#US
+104.19.90.128:443#US
+104.19.97.144:443#US
+104.19.121.36:443#US
+104.19.148.121:443#US
+104.19.152.19:443#US
+104.19.154.200:443#US
+104.19.166.214:443#US
+104.19.202.247:443#US
+104.19.212.207:443#US
+104.19.220.22:443#US
+104.20.24.214:443#US
+104.20.53.147:443#US
+104.20.57.169:443#US
+104.20.59.87:443#US
+104.21.34.73:443#US
+104.21.88.129:443#US
+104.25.255.227:443#US
+104.26.3.162:443#US
+104.26.4.90:443#US
+104.26.5.134:443#US
+104.26.8.117:443#US
+141.101.123.9:443#US
+162.159.24.131:443#US
+162.159.58.65:443#US
+162.159.60.239:443#US
+162.159.61.183:443#US
+162.159.128.253:443#US
+162.159.134.117:443#US
+162.159.136.89:443#US
+162.159.137.204:443#US
+162.159.138.93:443#US
+162.159.140.33:443#US
+162.159.140.85:443#US
+162.159.140.116:443#US
+162.159.152.69:443#US
+162.159.152.81:443#US
+162.159.153.42:443#US
+162.159.153.144:443#US
+162.159.153.209:443#US
+162.159.153.216:443#US
+162.159.160.43:443#US
+162.159.160.120:443#US
+162.159.195.136:443#US
+162.159.236.122:443#US
+172.64.48.226:443#US
+172.64.52.6:443#US
+172.64.52.127:443#US
+172.64.52.149:443#US
+172.64.53.248:443#US
+172.64.72.55:443#US
+172.64.82.59:443#US
+172.64.82.114:443#US
+172.64.91.69:443#US
+172.64.101.166:443#US
+172.64.145.30:443#US
+172.64.145.167:443#US
+172.64.152.62:443#US
+172.64.153.226:443#US
+172.64.154.99:443#US
+172.64.159.25:443#US
+172.64.159.151:443#US
+172.64.190.131:443#US
+172.64.229.7:443#US
+172.64.229.108:443#US
+172.64.231.244:443#US
+172.65.207.15:443#US
+172.65.228.6:443#US
+172.65.239.152:443#US
+172.65.249.202:443#US
+172.66.43.121:443#US
+172.66.45.89:443#US
+172.66.46.67:443#US
+172.66.199.47:443#US
+172.66.216.25:443#US
+172.67.166.214:443#US
+172.67.170.156:443#US
+172.67.172.9:443#US
+173.245.49.194:443#US
+198.41.194.162:443#US
+198.41.208.15:443#US
+198.41.208.224:443#US
+104.21.0.5#DE
+104.24.0.1#DE
+104.24.0.3#DE
+104.24.0.4#DE
+104.24.0.5#DE
+104.24.0.6#DE
+104.25.0.3#DE
+104.25.0.4#DE
+104.25.0.5#DE
+104.25.0.6#DE
+104.25.0.7#DE
+104.25.0.8#DE
+104.25.0.9#DE
+104.26.0.2#DE
+104.26.0.5#DE
+104.26.0.6#DE
+104.27.0.5#DE
+104.27.0.6#DE
+104.27.0.7#DE
+104.27.0.8#DE
+104.20.0.1#NL
+104.20.0.2#NL
+104.20.0.3#NL
+104.20.0.4#NL
+104.20.0.5#NL
+104.20.0.6#NL
+104.20.0.7#NL
+104.20.0.8#NL
+104.20.0.9#NL
+188.114.96.1#NL
+188.114.96.2#NL
+188.114.96.3#NL
+188.114.96.4#NL
+188.114.96.5#NL
+188.114.96.6#NL
+188.114.96.7#NL
+188.114.96.8#NL
+188.114.96.9#NL
+172.65.229.36:443#AT
+103.31.4.1
+103.31.4.2
+103.31.4.3
+103.31.4.4
+103.31.4.5
+103.31.4.6
+103.31.4.7
+103.31.4.8
+103.31.4.9
+104.16.0.2
+104.16.0.3
+104.16.0.4
+104.16.0.8
+104.16.144.225:443
+104.16.147.219
+104.16.154.210
+104.16.156.150
+104.16.232.223
+104.16.241.229
+104.16.242.61
+104.16.242.122
+104.17.0.7
+104.17.24.144
+104.17.51.189
+104.17.58.47
+104.17.87.53:443
+104.17.96.132
+104.17.121.158
+104.17.127.110
+104.17.157.144
+104.17.165.153
+104.17.167.51
+104.17.186.235
+104.17.190.216
+104.18.0.4
+104.18.0.6
+104.18.0.7
+104.18.45.223
+104.18.117.21:443
+104.18.228.35
+104.19.0.1
+104.19.0.3
+104.19.0.4
+104.19.0.5
+104.19.0.8
+104.19.126.187:443
+104.19.155.20
+104.19.156.221
+104.19.159.43
+104.20.255.53
+104.21.91.19
+104.25.105.1
+104.27.21.118
+108.162.192.2
+108.162.192.5
+162.159.0.2
+162.159.0.9
+162.159.46.146:443
+162.159.197.1:443
+162.159.198.1:443
+172.64.144.89
+172.64.158.168
+172.64.229.1
+172.64.229.2
+172.64.229.3
+172.64.229.4
+172.64.229.6
+172.64.229.9
+172.64.230.1
+172.64.230.2
+172.64.230.3
+172.64.230.4
+172.64.230.5
+172.64.230.6
+172.64.230.7
+172.64.230.8
+172.64.230.9
+172.64.232.1
+172.64.232.2
+172.64.232.3
+172.64.232.4
+172.64.232.5
+172.64.232.6
+172.64.232.7
+172.64.232.8
+172.64.232.9
+172.65.0.1
+172.65.0.2
+172.65.0.3
+172.65.0.4
+172.65.0.5
+172.65.0.6
+172.65.0.7
+172.65.0.8
+172.65.0.9
+172.66.0.1
+172.66.0.2
+172.66.0.3
+172.66.0.4
+172.66.0.5
+172.66.0.6
+172.66.0.7
+172.66.0.8
+172.66.0.9
+188.114.96.125
+188.114.97.144
+190.93.244.201
+190.93.246.67
+190.93.247.169
+198.41.212.130
+198.41.214.141`;
+/* 优质 IP 库的 5 个分运营商实时源 */
+var QUALITY_SOURCES = [
+  {key:"dustinwin", label:"BestCF 分运营商榜 (DustinWin)"},
+  {key:"wetest", label:"微测网 (wetest.vip)"},
+  {key:"cfyes", label:"CloudFlareYes (HostMonit)"},
+  {key:"vps789", label:"VPS789 开放 API"},
+  {key:"cf090227", label:"cf.090227.xyz 三网端点"}
+];
+/* Cloudflare Spectrum 段（不在官方 ips-v4 内）：RIPEstat 2026-12-04 核实 AS209242 宣布含此段，是来源里出现过的唯一 Spectrum 段；以后新源出现其他 AS209242 段再扩 */
+var CF_SPECTRUM_CIDRS = ["188.164.248.0/24"];
 var CF_IPS_URL = "https://www.cloudflare.com/ips-v4";
 var COMMUNITY_SOURCES = [
   {key:"lancelot", label:"best-cf-ips (LancelotRar)", url:"https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt"},
@@ -964,7 +1456,8 @@ var PANEL_TABS = [
   {kind:"fofa", label:"FOFA 接入"}, {kind:"cloudflare", label:"Cloudflare 抓取"},
   {kind:"cm", label:"CM IP 库"}, {kind:"github", label:"GitHub Raw"},
   {kind:"censys", label:"Censys 平台"}, {kind:"community", label:"社区聚合"},
-  {kind:"ipdblib", label:"IPDB 优选库"}
+  {kind:"ipdblib", label:"IPDB 优选库"},
+  {kind:"quality", label:"优质 IP 库"}
 ];
 /* 数据源矩阵卡片的展示信息：图标、配色、标题与副标题（只管外观，来源与拉取逻辑不变） */
 var SRC_META = {
@@ -985,16 +1478,18 @@ var SRC_META = {
   community:{title:"社区聚合", sub:"七个社区公开源聚合", color:"#ff8fb3", bg:"rgba(255,143,179,.15)",
     icon:svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M21 20c0-2.8-1.9-4.8-4.5-5.3"/>', 22)},
   ipdblib:{title:"IPDB 优选库", sub:"反代 + 官方优选 IP", color:"#a3e635", bg:"rgba(163,230,53,.15)",
+    icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)},
+  quality:{title:"优质 IP 库", sub:"481 个真 CF · 分运营商实时源", color:"#e879f9", bg:"rgba(232,121,249,.15)",
     icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)}
 };
 /* 卡片右侧开关：本页会话内的启用状态，关掉的来源在配置区不可拉取 / 合并，池中已有候选不受影响 */
-var srcEnabled = {local:true, url:true, fofa:true, cloudflare:true, cm:true, github:true, censys:true, community:true, ipdblib:true};
+var srcEnabled = {local:true, url:true, fofa:true, cloudflare:true, cm:true, github:true, censys:true, community:true, ipdblib:true, quality:true};
 var STAT_ROWS = [
   {key:"local", label:"本地文件"}, {key:"paste", label:"粘贴列表"},
   {key:"url", label:"网络链接"}, {key:"fofa", label:"FOFA 接入", unconfigured:true},
   {key:"cloudflare", label:"Cloudflare 抓取"}, {key:"cm", label:"CM IP 库"},
   {key:"github", label:"GitHub Raw"}, {key:"censys", label:"Censys 平台", unconfigured:true},
-  {key:"proxy", label:"反代 IP 榜单"}, {key:"ipdblib", label:"IPDB 优选库"}
+  {key:"proxy", label:"反代 IP 榜单"}, {key:"ipdblib", label:"IPDB 优选库"}, {key:"quality", label:"优质 IP 库"}
 ].concat(COMMUNITY_SOURCES.map(function(s){ return {key:s.key, label:s.label}; }));
 
 /* ================= 状态 ================= */
@@ -2108,6 +2603,22 @@ function renderSrcPanel(){
     body.innerHTML=h;
     $("btnIpdbFetch").addEventListener("click", function(){ fetchIpdb(); });
   }
+  else if(srcPanel==="quality"){
+    h='<p class="desc">优质 IP 库：内置 481 个真 CF IP，加上 5 个分运营商实时源。内置池是 2026-12-04 的静态快照，不联网也能合并；实时源拉取时按 Cloudflare 官方段过滤，只留真 CF IP。</p>'
+      +'<div style="margin-top:8px;font-size:13px;color:var(--dim);line-height:1.8">'
+      +'<div>· 运营商标签 CTCC=电信、CUCC=联通、CMCC=移动，是来源方自测分组，不是你这条线路上的实测结论；进池后先归入未知地区，跑完地区识别再看真实归属。</div>'
+      +'<div>· CloudFlareYes 的 key 是公开共享 key，随时可能被轮换 / 限流，拉不到时换个时间再试。</div>'
+      +'<div>· VPS789 三线数据部分陈旧（最旧 2026-08-03），只当候选，别当结论。</div>'
+      +'<div>· 两个 Spectrum IP（188.164.248.18、188.164.248.143）不在官方 ips-v4 内，按 AS209242 入库，先跑 trace 看机房再用。</div></div>'
+      +'<div style="margin-top:8px;font-size:13px;color:var(--dim);line-height:1.8">'
+      +'<div>实时源：BestCF 分运营商榜 (DustinWin) · 微测网 (wetest.vip) · CloudFlareYes (HostMonit) · VPS789 开放 API · cf.090227.xyz 三网端点</div></div>'
+      +'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">'
+      +'<button type="button" class="btn grad" id="btnQualityPool">合并内置 481 个</button>'
+      +'<button type="button" class="btn" id="btnQualityLive" '+(busy?"disabled":"")+">"+(busyKey==="quality"?"拉取中…":"拉取实时源并合并")+"</button></div>";
+    body.innerHTML=h;
+    $("btnQualityPool").addEventListener("click", function(){ fetchQualityPool(); });
+    $("btnQualityLive").addEventListener("click", function(){ fetchQualityLive(); });
+  }
   else { /* fofa / censys */
     var name = srcPanel==="fofa"? "FOFA" : "Censys";
     h='<p class="desc">'+name+' 需要平台账号的 API Key 才能查询。本页不保存任何密钥，这两个来源暂未启用；先用网络链接、Cloudflare 抓取、CM IP 库和社区聚合，候选量已经够用。</p>'
@@ -2236,16 +2747,226 @@ function fetchIpdb(){
     renderSources(); renderRegions();
   });
 }
+/* ================= 优质 IP 库 ================= */
+/* POST 拉取（JSON body）：仿 fetchWithTimeout 用 AbortController + 非 2xx 抛错；fetchWithTimeout 本身只做 GET，不改它 */
+function fetchPostText(url, bodyObj, ms){
+  var ctrl=new AbortController(); var to=setTimeout(function(){ctrl.abort();}, ms||25000);
+  return fetch(url,{method:"POST", signal:ctrl.signal, cache:"no-store", headers:{"Content-Type":"application/json"}, body:JSON.stringify(bodyObj||{})}).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); }).catch(function(e){ clearTimeout(to); throw e; });
+}
+/* 微测网 HTML 表格解析：按 <tr> 行取运营商 + <td data-label="优选地址"> 的 IP，映射 移动→CMCC、联通→CUCC、电信→CTCC；
+   机房 / 延迟 / 速度是来源方服务器端数据，不导入；解析到 0 行抛错，走来源失败流程 */
+function parseWettestHtml(html){
+  var rows=String(html||"").match(/<tr[\s\S]*?<\/tr>/gi)||[];
+  var lines=[];
+  rows.forEach(function(row){
+    var op=null;
+    if(row.indexOf("移动")>=0) op="CMCC";
+    else if(row.indexOf("联通")>=0) op="CUCC";
+    else if(row.indexOf("电信")>=0) op="CTCC";
+    var m=/data-label\s*=\s*["']优选地址["'][^>]*>\s*([^<]+)/.exec(row);
+    if(!m) return;
+    var ipm=/(\d{1,3}(?:\.\d{1,3}){3})/.exec(m[1]);
+    if(!ipm || !isIPv4(ipm[1])) return;
+    lines.push(op? ipm[1]+"#"+op : ipm[1]);
+  });
+  if(!lines.length) throw new Error("微测网表格解析到 0 行");
+  return lines;
+}
+/* 内置 481 池：不联网，直接解析嵌入文本后合并 */
+function fetchQualityPool(){
+  var parsed=parsePoolText(QUALITY_POOL_TEXT);
+  var entries=parsed.entries;
+  if(parsed.cidrs.length) entries=entries.concat(expandCidrList(parsed.cidrs, sampleCount));
+  mergeEntries("quality", "优质 IP 库", entries, parsed.invalid);
+}
+/* 单个实时源的拉取与归一化：统一返回 {entries, invalid}，失败抛错由 fetchQualityLive 记日志后继续下一个源 */
+function fetchQualitySource(key){
+  if(key==="dustinwin"){
+    var ops=["cmcc","cucc","ctcc"], all=[], invalid=0, chain=Promise.resolve(), got=0;
+    ops.forEach(function(op){
+      chain=chain.then(function(){
+        var raw="https://raw.githubusercontent.com/DustinWin/BestCF/bestcf/"+op+"-ip.txt";
+        var mir="https://cdn.jsdelivr.net/gh/DustinWin/BestCF@bestcf/"+op+"-ip.txt";
+        return fetchChain([raw, mir], 15000).then(function(text){
+          var parsed=parsePoolText(text);
+          all=all.concat(parsed.entries); invalid+=parsed.invalid; got++;
+        }).catch(function(e){
+          log("优质 IP 库 BestCF "+op+" 文件拉取失败："+(e && e.message? e.message : e), "warn");
+        });
+      });
+    });
+    return chain.then(function(){
+      if(!got) throw new Error("BestCF 三个文件全部拉取失败");
+      return {entries:all, invalid:invalid};
+    });
+  }
+  if(key==="wetest"){
+    var direct="https://www.wetest.vip/page/cloudflare/address_v4.html";
+    var via="https://api.allorigins.win/raw?url=https%3A%2F%2Fwww.wetest.vip%2Fpage%2Fcloudflare%2Faddress_v4.html";
+    return fetchChain([direct, via], 15000).then(function(html){
+      var lines=parseWettestHtml(html);
+      return parsePoolText(lines.join("\n"));
+    });
+  }
+  if(key==="cfyes"){
+    return fetchPostText("https://api.hostmonit.com/get_optimization_ip", {key:"iDetkOys"}, 15000).then(function(text){
+      var j=JSON.parse(text);
+      var info=(j && Array.isArray(j.info))? j.info : [];
+      var map={CM:"CMCC", CU:"CUCC", CT:"CTCC"};
+      var lines=info.map(function(it){
+        if(!it || typeof it.ip!=="string") return "";
+        var op=map[String(it.line||"").toUpperCase()];
+        return op? it.ip+"#"+op : it.ip;
+      }).filter(function(s){ return s; });
+      if(!lines.length) throw new Error("CloudFlareYes 返回 0 条");
+      return parsePoolText(lines.join("\n"));
+    });
+  }
+  if(key==="vps789"){
+    return fetchChain(["https://vps789.com/openApi/cfIpApi"], 15000).then(function(text){
+      var j=JSON.parse(text);
+      var data=(j && j.data && typeof j.data==="object")? j.data : {};
+      var map={CT:"CTCC", CU:"CUCC", CM:"CMCC"};
+      var lines=[], times=[];
+      Object.keys(map).forEach(function(k){
+        (Array.isArray(data[k])? data[k] : []).forEach(function(it){
+          if(!it || typeof it.ip!=="string") return;
+          lines.push(it.ip+"#"+map[k]);
+          if(it.createdTime) times.push(String(it.createdTime));
+        });
+      });
+      (Array.isArray(data.AllAvg)? data.AllAvg : []).forEach(function(it){
+        if(!it || typeof it.ip!=="string") return;
+        lines.push(it.ip);
+        if(it.createdTime) times.push(String(it.createdTime));
+      });
+      if(!lines.length) throw new Error("VPS789 返回 0 条");
+      if(times.length){
+        times.sort();
+        log("优质 IP 库 VPS789 数据时间范围："+times[0]+" ～ "+times[times.length-1], "info");
+      }
+      return parsePoolText(lines.join("\n"));
+    });
+  }
+  if(key==="cf090227"){
+    /* 端点原始标签是 #CF …，解析器的 lineRegionHint 会把 CF 误读成中非共和国地区码；
+       必须先按行取 IP、按端点重打运营商标签（原标签整个丢掉），再进解析器 */
+    var eps=[{path:"cmcc", op:"CMCC"}, {path:"cu", op:"CUCC"}, {path:"ct", op:"CTCC"}];
+    var all=[], invalid=0, chain2=Promise.resolve(), got2=0;
+    eps.forEach(function(ep){
+      chain2=chain2.then(function(){
+        return fetchChain(["https://cf.090227.xyz/"+ep.path], 15000).then(function(text){
+          var lines=[];
+          String(text).split(/\r?\n/).forEach(function(line){
+            var m=/(\d{1,3}(?:\.\d{1,3}){3})/.exec(line);
+            if(m && isIPv4(m[1])) lines.push(m[1]+"#"+ep.op);
+          });
+          var parsed=parsePoolText(lines.join("\n"));
+          all=all.concat(parsed.entries); invalid+=parsed.invalid; got2++;
+        }).catch(function(e){
+          log("优质 IP 库 cf.090227.xyz "+ep.path+" 端点拉取失败："+(e && e.message? e.message : e), "warn");
+        });
+      });
+    });
+    return chain2.then(function(){
+      if(!got2) throw new Error("cf.090227.xyz 三个端点全部拉取失败");
+      return {entries:all, invalid:invalid};
+    });
+  }
+  return Promise.reject(new Error("未知来源 "+key));
+}
+/* IP 是否落在某个 CIDR 段内（用现有 ipToInt 比较网络段范围） */
+function ipInCidr(ip, cidr){
+  var parts=String(cidr||"").split("/");
+  if(parts.length!==2 || !isIPv4(ip) || !isIPv4(parts[0])) return false;
+  var prefix=+parts[1];
+  if(isNaN(prefix) || prefix<0 || prefix>32) return false;
+  var size=Math.pow(2, 32-prefix);
+  var base=ipToInt(parts[0]);
+  var net=base-(base%size);
+  var n=ipToInt(ip);
+  return n>=net && n<net+size;
+}
+/* 真 CF IP：命中 Cloudflare 官方段，或命中 Spectrum 段（AS209242，不在官方段内但来源已核实） */
+function isTrueCfIp(ip){
+  var i;
+  if(cfState.cidrs){
+    for(i=0;i<cfState.cidrs.length;i++){ if(ipInCidr(ip, cfState.cidrs[i])) return true; }
+  }
+  for(i=0;i<CF_SPECTRUM_CIDRS.length;i++){ if(ipInCidr(ip, CF_SPECTRUM_CIDRS[i])) return true; }
+  return false;
+}
+/* 确保官方段可用：已有直接用；正在拉取则等它完成；否则触发 refreshLibrary 等结果；30 秒内拿不到返回 null */
+function ensureCfPrefixes(){
+  if(cfState.cidrs && cfState.cidrs.length) return Promise.resolve(cfState.cidrs);
+  var p=refreshLibrary();
+  if(!p) p=Promise.resolve(cfState.cidrs||null);
+  var timeout=new Promise(function(res){ setTimeout(function(){ res(null); }, 30000); });
+  return Promise.race([p, timeout]).then(function(cidrs){
+    if(cidrs && cidrs.length) return cidrs;
+    return (cfState.cidrs && cfState.cidrs.length)? cfState.cidrs : null;
+  });
+}
+/* 5 个实时源顺序拉取：任一失败只记日志、不中断其余；合并前按官方段 + Spectrum 段过滤非 CF IP（只过滤实时源，内置池不过滤）；
+   官方段拿不到时不过滤、照常合并，状态文案注明 */
+function fetchQualityLive(){
+  if(busyKey) return Promise.resolve();
+  busyKey="quality"; srcNotice=null; renderSources();
+  return ensureCfPrefixes().then(function(cidrs){
+    var filtering=!!(cidrs && cidrs.length);
+    if(!filtering) log("优质 IP 库：官方段未拉到，本次不过滤", "warn");
+    var allEntries=[], totalInvalid=0, totalFiltered=0, failLabels=[];
+    var chain=Promise.resolve();
+    QUALITY_SOURCES.forEach(function(src){
+      chain=chain.then(function(){
+        return fetchQualitySource(src.key).then(function(parsed){
+          var entries=parsed.entries, filtered=0;
+          if(filtering){
+            var kept=[];
+            entries.forEach(function(e){ if(isTrueCfIp(e.ip)) kept.push(e); else filtered++; });
+            entries=kept;
+          }
+          totalFiltered+=filtered;
+          allEntries=allEntries.concat(entries);
+          totalInvalid+=parsed.invalid||0;
+          log("优质 IP 库 "+src.label+"：获得 "+entries.length+" 个"+(filtering? "，过滤非 CF 段 "+filtered+" 个" : ""), "ok");
+        }).catch(function(e){
+          failLabels.push(src.label);
+          log("优质 IP 库 "+src.label+" 拉取失败："+(e && e.message? e.message : e), "err");
+        });
+      });
+    });
+    return chain.then(function(){
+      busyKey=null;
+      var st=srcStats["quality"];
+      var filterNote = filtering? "，过滤非 CF 段 "+totalFiltered+" 个" : "，官方段未拉到，本次不过滤";
+      if(allEntries.length===0){
+        st.fetched=0; st.added=0; st.dup=0; st.invalid=totalInvalid; st.status="error"; st.updated=new Date();
+        log("优质 IP 库实时源拉取失败", "err");
+        srcNotice="优质 IP 库实时源拉取失败，检查网络后重试"+filterNote;
+        renderSources();
+        return;
+      }
+      var res=addToPool(allEntries, "quality");
+      var status = failLabels.length? "partial" : (totalInvalid>0? "partial" : "ok");
+      st.pool_count+=res.added; st.fetched=allEntries.length; st.added=res.added; st.dup=res.dup; st.invalid=totalInvalid; st.status=status; st.updated=new Date();
+      log("优质 IP 库：获得 "+allEntries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+totalInvalid+filterNote+(failLabels.length?"；失败："+failLabels.join("、"):""), status==="ok"?"ok":"warn");
+      srcNotice="优质 IP 库已合并：新增 "+res.added+" 个，重复 "+res.dup+" 个"+filterNote+(failLabels.length?"，"+failLabels.join("、")+" 拉取失败":"")+"，候选池现有 "+pool.size+" 个";
+      renderSources(); renderRegions();
+    });
+  });
+}
 /* 官方 ips-v4 本身没开跨域，浏览器直拉必被拦：依次 直连 → allorigins 中转 → XIU2 仓库里的同一份官方段镜像 */
 var CF_IPS_FALLBACKS = [
   "https://api.allorigins.win/raw?url=https%3A%2F%2Fwww.cloudflare.com%2Fips-v4",
   "https://cdn.jsdelivr.net/gh/XIU2/CloudflareSpeedTest@master/ip.txt"
 ];
+var cfRefreshPromise = null;
 function refreshLibrary(){
-  if(cfState.loading) return;
+  if(cfState.loading && cfRefreshPromise) return cfRefreshPromise;
   cfState.loading=true; cfState.error=false;
   if(currentTab==="sources") renderSources();
-  fetchChain([CF_IPS_URL].concat(CF_IPS_FALLBACKS), 15000).then(function(text){
+  cfRefreshPromise=fetchChain([CF_IPS_URL].concat(CF_IPS_FALLBACKS), 15000).then(function(text){
     var cidrs=[];
     String(text).split(/\r?\n/).forEach(function(line){
       var t=line.trim();
@@ -2253,10 +2974,13 @@ function refreshLibrary(){
     });
     cfState.cidrs=cidrs; cfState.fetchedAt=new Date(); cfState.loading=false;
     if(currentTab==="sources") renderSources();
+    return cidrs;
   }).catch(function(){
     cfState.loading=false; cfState.error=true;
     if(currentTab==="sources") renderSources();
+    return null;
   });
+  return cfRefreshPromise;
 }
 function clearPool(){
   var keys={};
