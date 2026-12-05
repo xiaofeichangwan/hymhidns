@@ -5975,8 +5975,9 @@ function fofaMergeResults(rows){
   var entries=[], invalid=0, rank={"HONG KONG":"HK","JAPAN":"JP","SINGAPORE":"SG","UNITED STATES":"US","KOREA":"KR","TAIWAN":"TW","GERMANY":"DE","NETHERLANDS":"NL"};
   (rows||[]).forEach(function(row){
     if(!Array.isArray(row) || !row.length) return;
-    var ip=String(row[0]||"").trim();
-    if(!isIPv4(ip)){ invalid++; return; }
+    /* 1.3.11：FOFA 也可能返回 IPv6（is_domain=false 时），v4/v6 都收；规范化后进池 */
+    var ip=normalizeIpAny(String(row[0]||"").trim());
+    if(!ip){ invalid++; return; }
     var port=+row[1];
     var cc=detectRegion(String(row[3]||""))||null;
     if(!cc && rank[String(row[3]||"").toUpperCase()]) cc=rank[String(row[3]||"").toUpperCase()];

@@ -525,16 +525,20 @@ test("8 fofaMergeResults：行转 IP+地区；无效 IP 计入；空结果返回
   };
   vm.createContext(sandbox);
   vm.runInContext(pieces.join("\n"), sandbox);
+  /* 1.3.11：fofaMergeResults 改调 normalizeIpAny（v4/v6 都收），本用例只喂 v4，桩等价 */
+  sandbox.normalizeIpAny = (v) => (typeof v === "string" && (sandbox.isIPv4(v) || (/^[0-9a-f:]+$/i.test(v) && v.indexOf(":") >= 0)) ? v : null);
   const ok = sandbox.fofaMergeResults([
     ["1.1.1.1", "443", "host", "Hong Kong", "Hong Kong"],
     ["2.2.2.2", "8443", "host", "Japan", "Tokyo"],
     ["999.999.999.999", "443", "host", "Singapore", "Singapore"],
     ["not-an-ip", "443", "host", "", ""],
+    ["2606:4700::1", "443", "host", "Hong Kong", "Hong Kong"], /* 1.3.11：FOFA 的 v6 行也收 */
   ]);
   assert.equal(ok, true);
   assert.equal(merged.length, 1);
   assert.equal(merged[0].key, "fofa");
-  assert.equal(merged[0].entries.length, 2);
+  assert.equal(merged[0].entries.length, 3);
+  assert.equal(merged[0].entries[2].ip, "2606:4700::1");
   assert.equal(merged[0].entries[0].region, "HK");
   assert.equal(merged[0].entries[1].region, "JP");
   assert.equal(merged[0].entries[1].port, 8443);
