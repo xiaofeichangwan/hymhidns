@@ -1,19 +1,19 @@
 {
   "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9、v1.3.11 均已实测自动回写成功；1.3.10 未单独发版，改动并入 1.3.11；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.11 + android 1.2.0（v1.3.11 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes（1.3.9、1.3.11 这两轮都是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.3.1-debug.apk",
     "minVersion": "1.0.0",
     "releaseNotes": "安卓 1.1.0：原生 TCP/TLS 测延迟、真实单 IP 下载测速、真实丢包率、四阶段测试、丢包上限、地区黑白名单、下载阈值、定时自动跑、Telegram 通知。注意：1.1.0 设置页的「检查更新」用不了（当时应用内更新桥接没接上，只升版本号修不好），请到 GitHub Releases 手动下载新 APK 覆盖安装；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
-    "sha256": "5cfb24a72e023333022df31fce91f3246d78d3074ff50e8b957ae943e9857344",
-    "version": "1.2.0"
+    "sha256": "e6b91548ed13f6e943a8d236fdae49b4c5b9f463a66087d982708d930a0b507a",
+    "version": "1.3.1"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-05T23:45:14+08:00",
+  "updatedAt": "2026-12-06T03:14:09+08:00",
   "windows": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.11-portable.exe",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.13-portable.exe",
     "minVersion": "1.1.0",
     "releaseNotes": "1.3.11（含 1.3.10，1.3.10 未单独发版）：IPv6 全面接入——pool 文本认 [v6]:端口#标注 / [v6]#标注 / 裸 v6#标注 / 裸 v6（方括号剥掉，按 RFC 5952 规范化去重，方括号 IPv4 也认，写坏的 v6 记 invalidV6）；探测与节点链接自动给 v6 加方括号，资产 / 边缘池 / 手填 IP 与 FOFA 接入统一走 normalizeIpAny；CF 官方 IPv6 段快照（7 段）+ ipv6InCidr 按位比较，v6 候选不再被段过滤整批筛掉；优质 IP 库实时源 5 → 7，新增 liaowan001/cf-best-ip（三网优选）与 yilovezy/cf-best-ipv6（best_ips / mobile_ips / cernet_ips / ip_pool.csv）。1.3.10：终点延迟只认目标 IP 自己那一跳，目标不回应时显示「—」并标「未达终点」，不写 latencies、不参与抖动与优势计算（热点网关 / 中途跳不再冒充终点延迟）；去程路由新增探测协议 icmp（默认）/ tcp（nexttrace --tcp），缺 nexttrace 报 tcp-needs-nexttrace、解析不出跳报 tcp-no-output，不静默降级；狩猎记录 CSV 新增第 12 列「分时段命中」（by_slot 紧凑 JSON，前 11 列不变，面板同步 12 列）；修 finishRouteRun 判定顺序与 jobRes 回写、无 tracehunt 兜底取消时按 completed 清旧值。安卓 1.2.0、网页版 v32 不变。",
-    "sha256": "3322942187ebf8ce8bd406081a2449c7793bc2b8be22400c2c7848d9e7512653",
-    "version": "1.3.11"
+    "sha256": "e51bbcf8ecf88c74d8f2f86f35560715bbd5958ee1b4dd787dee443f0e046ae0",
+    "version": "1.3.13"
   }
 }
