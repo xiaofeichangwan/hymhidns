@@ -4,16 +4,16 @@
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
     "releaseNotes": "安卓 1.1.0：原生 TCP/TLS 测延迟、真实单 IP 下载测速、真实丢包率、四阶段测试、丢包上限、地区黑白名单、下载阈值、定时自动跑、Telegram 通知。注意：1.1.0 设置页的「检查更新」用不了（当时应用内更新桥接没接上，只升版本号修不好），请到 GitHub Releases 手动下载新 APK 覆盖安装；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
-    "sha256": "692cef76d0483098cf54d6f30c3fc99289c57326f18a477eb74cddb384645bd4",
+    "sha256": "5cfb24a72e023333022df31fce91f3246d78d3074ff50e8b957ae943e9857344",
     "version": "1.2.0"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-05T20:37:33+08:00",
+  "updatedAt": "2026-12-05T23:45:14+08:00",
   "windows": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.9-portable.exe",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.11-portable.exe",
     "minVersion": "1.1.0",
     "releaseNotes": "1.3.9：抖动改按 (IP, 线路, 时段) 三元组算，每组只取最近 10 次有效成功样本（滚动窗口，失败样本不进窗口也不占名额），跨时段不再混算，窗口内不足 2 次显示「—」；命中次数改为结构化汇总——同一 (IP, 线路) 的累计命中次数 + 分时段次数 by_slot + 上次命中时段，备注写出「分时段：晚高峰 2、深夜 1」这样的分布，跨时段命中的行在命中次数后标 ⇄，修掉「同时段 2 次命中」与「跨时段各 1 次」备注相同的碰撞（记录表仍 11 列）；追踪收尾统一走 finishRouteRun，停止时没轮到的行不留旧值、同步抛错回一条「追踪失败」样本；新增 1.3.9 行为级测试，旧的 1.3.8 用例按新口径改写。安卓 1.2.0、网页版 v32 不变。",
-    "sha256": "9be39573247ef3454432a7d30fd149bd573090d3cb8f7b814e38a390cee4bb77",
-    "version": "1.3.9"
+    "sha256": "3322942187ebf8ce8bd406081a2449c7793bc2b8be22400c2c7848d9e7512653",
+    "version": "1.3.11"
   }
 }
