@@ -1265,14 +1265,14 @@
     upsertRoute(ip, { loading: true });
     return NATIVE.routeTrace(ip, { maxHops: 18, lookupBudgetMs: 6000 }).then(function (res) {
       var r = res || { ok: false, error: "route-error" };
-      upsertRoute(ip, r);
-      /* 1.3.8：每条验完的足迹都记一条测量明细（含失败），抖动/命中次数从这里聚合 */
+      /* 1.3.8：先记测量明细再刷新面板/记录表，保证表格里立刻能看到这一条 */
       recordHuntSample(ip, r);
+      upsertRoute(ip, r);
       return res;
     }).catch(function () {
       var r = { ok: false, error: "route-error" };
-      upsertRoute(ip, r);
       recordHuntSample(ip, r);
+      upsertRoute(ip, r);
       return r;
     });
   }
