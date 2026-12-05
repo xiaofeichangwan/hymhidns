@@ -107,7 +107,7 @@ function extractBlock(src, startMarker, endMarker) {
 }
 
 const PARSE_START = "/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名";
-const PARSE_END = "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6};\n}";
+const PARSE_END = "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6, netZero:netZero};\n}";
 
 /** 只装解析器 + v6 段校验 + 两个新源；桌面/网页同一套装法，方便两边对照 */
 function loadParser(src) {
@@ -401,12 +401,14 @@ test("网页版 v33：补回 v32 缺失的 normalizePort / resolveProbePort（�
 
 test("网页版 v33：优质源列表 7 个（新增 liaowan / yilovezy），地址常量是真地址", () => {
   const keys = Array.from(W.QUALITY_SOURCES).map((s) => s.key);
-  assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
+  /* 1.3.13（v34）：19 个源，1.3.11 的 7 个仍在其位，新增源清单由 v1313 测试锁定 */
+  assert.equal(keys.length, 19);
+  assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
   assert.equal(W.LIAOWAN_URL, "https://raw.githubusercontent.com/liaowan001/cf-best-ip/main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt");
   assert.equal(W.Y6_POOL_URL, "https://raw.githubusercontent.com/yilovezy/cf-best-ipv6/main/ip_pool.csv");
   assert.ok(webHtml.includes("三网优选 liaowan001"));
   assert.ok(webHtml.includes("CF 优选 v6 yilovezy"));
-  assert.ok(webHtml.includes("另有 7 个实时源") || webHtml.includes("加上 7 个分运营商实时源"), "卡面文案要写 7 个实时源");
+  assert.ok(webHtml.includes("加上 19 个分运营商实时源"), "卡面文案要写 19 个实时源");
 });
 
 test("网页版 v33：liaowan 行文本与 ip_pool.csv 都能解析（含分线标签与 Colo→地区）", async () => {
@@ -446,20 +448,20 @@ test("网页版 v33：资产 / 边缘池 / 手填 IP / FOFA 都不再按 isIPv4 
 test("版本号：桌面 1.3.12 / 网页版 v33 / 安卓 1.3.0（versionCode 4）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.12");
-  assert.equal(lock.version, "1.3.12");
-  assert.equal(lock.packages[""].version, "1.3.12");
+  assert.equal(pkg.version, "1.3.13");
+  assert.equal(lock.version, "1.3.13");
+  assert.equal(lock.packages[""].version, "1.3.13");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v33</title>"));
-  assert.ok(webHtml.includes(">v33</span>"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v34</title>"));
+  assert.ok(webHtml.includes(">v34</span>"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.12"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.12"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 4/);
-  assert.match(gradle, /versionName "1\.3\.0"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.0");
+  assert.match(gradle, /versionCode 5/);
+  assert.match(gradle, /versionName "1\.3\.1"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.1");
 });
 
 test("发版纪律：updates.json 仍留已发版版本（windows 1.3.11 / android 1.2.0），不提前写未发版版本", () => {
@@ -474,7 +476,7 @@ test("两份 index.html 逐字节一致（SYNC-RULES）；安卓 www 与 assets 
   assert.equal(fs.readFileSync(RENDERER, "utf8"), fs.readFileSync(ROOT_HTML, "utf8"));
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.12 · 基于网页版 v33"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.13 · 基于网页版 v34"), p + " 未同步新徽标");
     assert.ok(html.includes("function isIPv4MappedV6"), p + " 未同步 1.3.12 拦截");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
   }
@@ -483,8 +485,8 @@ test("两份 index.html 逐字节一致（SYNC-RULES）；安卓 www 与 assets 
 test("工作流正本头部：通用 + 当前 1.3.12 口径，发版前覆盖要求写明", () => {
   const w = fs.readFileSync(WORKFLOW_MIRROR, "utf8");
   const head = w.split("\n").slice(0, 12).join("\n");
-  assert.ok(head.includes("1.3.12"), "头部应写明当前口径 1.3.12");
-  assert.ok(head.includes("当前口径：1.3.12（网页版 v33 / 安卓 1.3.0）"));
+  assert.ok(head.includes("1.3.13"), "头部应写明当前口径 1.3.12");
+  assert.ok(head.includes("当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）"));
   assert.ok(head.includes("推 v* 标签前"), "要写清发版前需覆盖到 .github/workflows");
   assert.ok(!/1\.3\.8/.test(head), "头部不应残留旧版本说明");
 });

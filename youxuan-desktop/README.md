@@ -50,6 +50,30 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.13 新增（2026-12-06，接入 v6 池 11 项新源 + IP 库精简去重）：
+
+- **11 项新源（优质 IP 库实时源 7 → 19）**：LancelotRar top400、LeilaoMi top200 + carrier 三列表
+  （CT/CU/CM）、麒麟 uouin、vvHan v4+v6、辣子鸡 lzj（三者只走 `bestcf.pages.dev` 镜像）、
+  yuanxiawan 两个文件、IPDB 官方优选 API、CMLiussss `addressesapi.090227.xyz` 三端点
+  （走与内置 cf.090227.xyz 同款 `normalizeCf090227` 归一化）、joname1 v6（只接 v6）、
+  CleanIP 分列精选、cfhub 分线路池 API、NiREvil v4 JSON。
+- **CleanIP 解析器**：按实际 HTML 结构（`node-card` + `badge-isp` 分组）只取电信 / 联通 / 移动 / IPv6
+  四个分列精选子集，**严格跳过「全网」聚合分组**（混着 29 条云厂商非 CF IP），再统一过 `isTrueCfIp`。
+- **cfhub**：只取 `published === true` 的池（跳过 `other` 与 `national` v4），标签拼
+  `IP#cfhub-<isp>-v<family>`；`median_ms` 是多探针 ECH 握手中位值，**只作跨线参考，不当本线延迟**。
+- **NiREvil v4**：取 `ip` + `colo` 拼 `IP#NiREvil-<colo>`，段外地址（如 8.6.112.47）由段过滤拦下。
+- **`.0` 网段地址清洗**：解析与入池两道拦住 IPv4 末段 `.0`（如 172.64.229.0），单独计 `netZero`，不进池。
+- **`invalid` 统计去噪**：速度 / 延迟 token（`4.82mb/s`、`158.08ms`）、域名（`bestcf.pages.dev`）、
+  更新标记（`Upd20261205_13:32`）、版本号不再计入 `invalid`，只留真无效 IP。
+- **`/24` 抽样精简**：多源汇总入池前每个 IPv4 `/24` 最多保留 2 个代表 IP（可选 1 个 / 关闭全量），
+  打分优先多源交叉出现 + 带分线标签，IPv6 全保留；日志打印精简前后数量。
+- **网页版 v34**：同一批解析器与 19 个实时源同步进 `youxuan/index.html`；浏览器跨域受限的源
+  （CleanIP / cfhub / bestcf.pages.dev / ipdb.api / addressesapi）走「直连 → allorigins 中转」兜底，
+  仍失败就跳过该源并记在源健康里。
+- **安卓 1.3.1（versionCode 5）**：`ci/sync-android-www.py` 生成 www。
+- **版本**：桌面 1.3.12 → 1.3.13、网页版 v33 → v34、安卓 1.3.0 → 1.3.1；`updates.json` 的
+  windows（1.3.11）与 android（1.2.0）条目保持已发版版本不变，本版不打标签、不发 Release。
+
 v1.3.12 新增（2026-12-05，评审收尾 + 网页版 v33 + 安卓 1.3.0）：
 
 - **嵌入式 IPv4 拦截（用户定口径）**：`parsePoolText` 对 `::ffff:1.2.3.4` 这类 IPv4-mapped /

@@ -122,7 +122,7 @@ function loadRenderer() {
     /* 1.3.11：v6 helper 就在解析块里（块首注释到 parsePoolText 的 return） */
     extractBlock(rendererScript,
       "/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名",
-      "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6};\n}"),
+      "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6, netZero:netZero};\n}"),
     extractArrayVar(rendererScript, "CF_IPS6_CIDRS"),
     extractFunction(rendererScript, "ipInCidr"),
     extractFunction(rendererScript, "ipv6ToHex"),
@@ -378,9 +378,10 @@ test("1.3.11 ipv6InCidr：/29 前缀按位比较（不是按 /32 截断）", () 
 
 /* ================= ⑤ 接线 ================= */
 
-test("1.3.11 优质源列表：7 个源，新增 liaowan / yilovezy 且排在原位之后", () => {
+test("1.3.11 优质源列表：15 个源的底座（1.3.11 的 7 个在前，1.3.13 新增 12 个追加在后）", () => {
   const keys = Array.from(R.QUALITY_SOURCES).map((s) => s.key);
-  assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
+  /* 1.3.13 起是 19 个源：这里只断言 1.3.11 的 7 个仍在其位（新增源的清单由 v1313 测试锁定） */
+  assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
   const labels = Array.from(R.QUALITY_SOURCES).map((s) => s.label);
   assert.ok(labels.includes("三网优选 (liaowan001)"));
   assert.ok(labels.includes("CF 优选 v6 (yilovezy)"));
@@ -396,7 +397,7 @@ test("1.3.11 源地址常量指向两个仓库的真地址（含中文文件名�
 });
 
 test("1.3.11 卡面文案：实时源 5 个 → 7 个，并说明 v6 依赖本机有 v6", () => {
-  assert.ok(rendererHtml.includes("另有 7 个实时源"));
+  assert.ok(rendererHtml.includes("另有 19 个实时源"));
   assert.ok(rendererHtml.includes("三网优选 liaowan001"));
   assert.ok(rendererHtml.includes("CF 优选 v6 yilovezy"));
   assert.ok(rendererHtml.includes("1.3.11 起支持 IPv6 候选"));
@@ -424,11 +425,11 @@ test("1.3.11 结果读回 / 资产 / 边缘池接受 IPv6（不再按 isIPv4 一
 test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SYNC-RULES", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.12");
-  assert.equal(lock.version, "1.3.12");
-  assert.equal(lock.packages[""].version, "1.3.12");
-  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.equal(pkg.version, "1.3.13");
+  assert.equal(lock.version, "1.3.13");
+  assert.equal(lock.packages[""].version, "1.3.13");
+  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });

@@ -500,3 +500,30 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   条目**保持已发版版本不变**，本版不打标签、不发 Release。
 - **测试**：新增 `test/v1312-review.test.js`（嵌入式拦截两侧同口径、P2-1/P3/P3-1、快照日志、
   网页版 v33 同步与版本纪律 23 个用例）。
+
+### 桌面版 1.3.13 / 网页版 v34 / 安卓 1.3.1（2026-12-06，接入 v6 池 11 项新源 + 精简去重）
+
+- **全部原创**：本版没有同步任何上游新代码（四个上游项目仍无结构变化）；接的 11 项都是公开数据源
+  （GitHub raw 列表 / 公开 API / 页面），只拉数据、不搬代码，因此**不登记进「借鉴项目登记」**。
+  IPDB 只用它官方优选 API（`ipdb.api.030101.xyz/?type=bestcf&country=true`）返回的数据，不用它的
+  功能、不登记；joname1 v4 不接（是 LeilaoMi top200 的真子集），NiREvil v6 不接（占位数据），
+  FindPing 只当人看的参考页不建解析器；结论里 8 个实测排除源一律不接。
+- **优质库实时源 7 → 19**：`QUALITY_SOURCES` 新增 lancelot / leilaomi / uouin / vvhan / lzj /
+  yuanxiawan / ipdbapi / cml090227 / jonamev6 / cleanip / cfhub / nirevil；`fetchQualitySource`
+  对应分支全部返回 `{entries, invalid, invalidV6, netZero}`，多文件源统一走新的 `fetchQualityFiles`
+  （单个失败只记日志、全失败或 200 但 0 条有效才抛错）。
+- **页面 / JSON 型源**：`parseCleanIpHtml` 只取「电信 / 联通 / 移动 / IPv6」四个分列精选、严格跳过
+  「全网」（29 条云厂商非 CF IP）；`parseCfhubPools` 只取 `published === true`（跳过 `other` 与
+  `national` v4），标签 `cfhub-<isp>-v<family>`，`median_ms` 只作跨线参考；`parseNirevilV4` 取
+  `ip + colo`，段外地址交给 `isTrueCfIp`。
+- **清洗与精简**：解析与 `addToPool` 两道拦 IPv4 末段 `.0`（计 `netZero`，不污染 `invalid`）；
+  `pushBad` 只把 4 组数字的点分残段计无效（速度 / 域名 / 更新标记 / 版本号不再污染统计）；
+  `pruneEntriesBySlash24` 在多源汇总入池前按 `/24` 抽样（默认每段 2 个，可选 1 个 / 关闭全量），
+  打分优先多源交叉 + 带分线标签，IPv6 全保留，日志打印精简前后数量。
+- **网页版 v34**：`youxuan/index.html` 同步同一套解析器与 19 个源；浏览器跨域受限的源走
+  「直连 → allorigins 中转」兜底（`corsRelayUrl` / `webFetchChain`），仍失败只跳过该源。
+- **安卓 1.3.1（versionCode 5）**：跑 `ci/sync-android-www.py` 生成 www 与 assets。
+- **版本**：桌面 1.3.12 → 1.3.13（package.json / package-lock / 两份 index.html 徽标 / README）、
+  网页版 v33 → v34、安卓 1.3.0 → 1.3.1；`updates.json` 的 windows（1.3.11）与 android（1.2.0）
+  条目**保持已发版版本不变**，本版不打标签、不发 Release、不动 `.github/workflows/`。
+- **测试**：新增 `test/v1313-sources-prune.test.js`；旧用例的版本 / 徽标 / 源列表断言同步跟进。

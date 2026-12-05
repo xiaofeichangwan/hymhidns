@@ -488,12 +488,12 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
   assert.ok(paths.includes("<external-files-path"), "缺 external-files-path，getUriForFile 会抛异常");
 });
 
-test("安卓版本：1.3.0 / versionCode 4（build.gradle 与 package.json 两处；1.3.12 追平桌面）", () => {
+test("安卓版本：1.3.1 / versionCode 5（build.gradle 与 package.json 两处；1.3.13 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 4/);
-  assert.match(gradle, /versionName "1\.3\.0"/);
+  assert.match(gradle, /versionCode 5/);
+  assert.match(gradle, /versionName "1\.3\.1"/);
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.0");
+  assert.equal(pkg.version, "1.3.1");
 });
 
 test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版不提前写 1.3.0）", () => {
@@ -519,16 +519,16 @@ test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版�
 
 test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.12");
+  assert.equal(pkg.version, "1.3.13");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.12");
-  assert.equal(lock.packages[""].version, "1.3.12");
+  assert.equal(lock.version, "1.3.13");
+  assert.equal(lock.packages[""].version, "1.3.13");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
-  assert.ok(web.includes("<title>在线优选静态版 v33</title>"), "网页版标题未升 v32");
-  assert.ok(web.includes('>v33</span>'), "网页版徽标未升 v32");
+  assert.ok(web.includes("<title>在线优选静态版 v34</title>"), "网页版标题未升 v32");
+  assert.ok(web.includes('>v34</span>'), "网页版徽标未升 v32");
 });
 
 test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -First 1", () => {
@@ -542,7 +542,7 @@ test("工作流正本：setup-java 升到 v6，头部是「通用 + 当前版本
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("当前口径：1.3.12（网页版 v33 / 安卓 1.3.0）"), "头部应写明当前口径");
+  assert.ok(y.includes("当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）"), "头部应写明当前口径");
   assert.ok(y.includes("推 v* 标签前"), "头部要写清发版前覆盖要求");
   assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
   assert.ok(!y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "不该再留 1.3.8 的过时措辞");

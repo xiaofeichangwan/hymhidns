@@ -176,6 +176,26 @@ function loadRenderer() {
     extractFunction(rendererScript, "ensureCfPrefixes"),
     extractFunction(rendererScript, "fetchQualityPool"),
     extractFunction(rendererScript, "markSrcSub"), /* N5：fetchQualityLive 逐源记健康，缺它会 ReferenceError */
+    /* 1.3.13：fetchQualityLive 汇总入池前调 /24 抽样精简，缺这三样会 ReferenceError */
+    extractRegexVar(rendererScript, /var PRUNE_PER24_DEFAULT = \d+;/),
+    extractRegexVar(rendererScript, /var prunePer24 = PRUNE_PER24_DEFAULT;/),
+    extractFunction(rendererScript, "slash24Of"),
+    extractFunction(rendererScript, "pruneEntriesBySlash24"),
+    extractFunction(rendererScript, "parseCleanIpHtml"),
+    extractFunction(rendererScript, "cfhubLine"),
+    extractFunction(rendererScript, "parseCfhubPools"),
+    extractFunction(rendererScript, "parseNirevilV4"),
+    extractFunction(rendererScript, "fetchQualityFiles"),
+    extractVar(rendererScript, "CLEANIP_GROUP_CARRIER"),
+    extractVar(rendererScript, "CFHUB_ISP_CARRIER"),
+    ...["LANCELOT_TOP400_URL","LEILAO_TOP_URL","LEILAO_CARRIER_EPS","BCF_MIRROR_URL","UOUIN_URL",
+      "VVHAN_V4_URL","VVHAN_V6_URL","LZJ_URL","YXW_HS_URL","YXW_CFIP_URL","IPDB_API_URL",
+      "CML090227_BASE","CML090227_EPS","JONAME_V6_URL","CLEANIP_PAGE_URL","CFHUB_API_URL",
+      "NIREVIL_V4_URL"].map((n) => {
+      const m = rendererScript.match(new RegExp("var " + n + " = [^;\\n]+;"));
+      assert.ok(m, "var " + n + " not found in renderer");
+      return m[0];
+    }),
     extractFunction(rendererScript, "fetchQualitySource"),
     extractFunction(rendererScript, "fetchQualityLive"),
   ];
@@ -201,13 +221,16 @@ const norm = (v) => JSON.parse(JSON.stringify(v));
 
 /* ---------- ① 内置池 ---------- */
 
-test("1.3.2 内置池：解析 481 条、0 无效、地区分布与核实一致、0 个 CF", () => {
+test("1.3.2 内置池：解析 481 行、2 个 .0 网段地址清洗后 479 条、0 无效、0 个 CF", () => {
   assert.equal(typeof R.QUALITY_POOL_TEXT, "string");
   assert.equal(R.QUALITY_POOL_TEXT.split("\n").filter((l) => l.trim()).length, 481);
   const r = R.parsePoolText(R.QUALITY_POOL_TEXT);
-  assert.equal(r.entries.length, 481);
+  /* 1.3.13：内置快照里 172.64.155.0:443#SG 与 104.18.160.0:443#US 是两个 /24 网段地址，
+     按新规则清洗掉（netZero=2），481 行 → 479 条；地区分布各少 1（SG 44→43、US 176→175） */
+  assert.equal(r.entries.length, 479);
+  assert.equal(r.netZero, 2);
   assert.equal(r.invalid, 0);
-  assert.deepEqual(regionDist(r.entries), { null: 203, SG: 44, JP: 19, US: 176, DE: 20, NL: 18, AT: 1 });
+  assert.deepEqual(regionDist(r.entries), { null: 203, SG: 43, JP: 19, US: 175, DE: 20, NL: 18, AT: 1 });
   assert.ok(r.entries.every((e) => e.region !== "CF"), "池里一个 CF（中非）都不能有");
   // 两个 Spectrum IP 在池里
   assert.ok(r.entries.some((e) => e.ip === "188.164.248.18"));
@@ -320,14 +343,15 @@ test("1.3.2 isTrueCfIp：官方段内真、Spectrum 真、8.8.8.8 假；官方�
 
 /* ---------- ⑦ fetchQualityPool ---------- */
 
-test("1.3.2 fetchQualityPool：合并内置 481 个，状态 ok，来源记 quality", () => {
+test("1.3.2 fetchQualityPool：合并内置 479 条（481 行 - 2 个 .0），状态 ok，来源记 quality", () => {
   resetPool();
   R.fetchQualityPool();
   assert.equal(R.srcStats.quality.status, "ok");
-  assert.equal(R.srcStats.quality.fetched, 481);
-  assert.equal(R.srcStats.quality.added, 481);
+  /* 1.3.13：解析器拦下末段 .0 的网段地址（内置快照里有 104.18.160.0、172.64.155.0），481 → 479 */
+  assert.equal(R.srcStats.quality.fetched, 479);
+  assert.equal(R.srcStats.quality.added, 479);
   assert.equal(R.srcStats.quality.invalid, 0);
-  assert.equal(R.pool.size, 481);
+  assert.equal(R.pool.size, 479);
   assert.equal(R.srcOfIp.get("104.16.0.196"), "quality");
   assert.equal(R.pool.get("104.16.0.196").region, null); // #CTCC 标签归入未知地区
   assert.ok(R.pool.has("188.164.248.18")); // Spectrum IP 也在内置池里（不过滤内置池）
@@ -386,8 +410,19 @@ function mockFetchAllSuccess() {
 const LIVE_CIDRS = ["1.1.1.0/24", "2.2.2.0/24", "3.3.3.0/24", "4.4.4.0/24", "5.5.5.0/24",
   "6.6.6.0/24", "7.7.7.0/24", "9.9.9.0/24", "10.0.0.0/24"];
 
+/* 1.3.13：下面四个用例只验 1.3.2 时期 7 个源的合并 / 过滤口径。新接的 12 个源与 /24 精简
+   由 test/v1313-sources-prune.test.js 单独覆盖；这里把源表截到 7 个、精简关掉，
+   合并数才是这批用例写好的原始条数。 */
+function onlyLegacySources() {
+  const saved = R.QUALITY_SOURCES;
+  R.QUALITY_SOURCES = saved.slice(0, 7);
+  R.prunePer24 = 0;
+  return () => { R.QUALITY_SOURCES = saved; R.prunePer24 = 2; };
+}
+
 test("1.3.2 fetchQualityLive 全成功：合并数正确，8.8.8.8 被段过滤，Spectrum IP 保留", async () => {
   resetPool();
+  const restoreSources = onlyLegacySources();
   R.cfState.cidrs = LIVE_CIDRS.slice();
   const impl = mockFetchAllSuccess();
   R.fetch = impl;
@@ -409,11 +444,13 @@ test("1.3.2 fetchQualityLive 全成功：合并数正确，8.8.8.8 被段过滤�
   assert.ok(logText.includes("优质 VPS789 开放 API：获得 4 个"), logText);
   assert.ok(logText.includes("优质 cf.090227.xyz 三网端点：获得 4 个"), logText);
   assert.ok(logText.includes("VPS789 数据时间：最早 2026-11-11，最晚 2026-12-03"), logText);
+  restoreSources();
   resetPool();
 });
 
 test("1.3.2 fetchQualityLive：cfyes POST 发了正确 body（key iDetkOys）", async () => {
   resetPool();
+  const restoreSources = onlyLegacySources();
   R.cfState.cidrs = LIVE_CIDRS.slice();
   const impl = mockFetchAllSuccess();
   R.fetch = impl;
@@ -423,11 +460,13 @@ test("1.3.2 fetchQualityLive：cfyes POST 发了正确 body（key iDetkOys）", 
   assert.equal(post.options.method, "POST");
   assert.equal(post.options.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(post.options.body), { key: "iDetkOys" });
+  restoreSources();
   resetPool();
 });
 
 test("1.3.2 fetchQualityLive：单源失败记 partial，其余照常合并", async () => {
   resetPool();
+  const restoreSources = onlyLegacySources();
   R.cfState.cidrs = LIVE_CIDRS.slice();
   const impl = mockFetchAllSuccess();
   R.fetch = async (url, options) => {
@@ -445,11 +484,13 @@ test("1.3.2 fetchQualityLive：单源失败记 partial，其余照常合并", as
   assert.ok(R.pool.has("1.1.1.1"), "其他源照常合并");
   assert.ok(String(R.srcNotice).includes("微测网"), R.srcNotice);
   assert.ok(R.logs.some((l) => l.msg.includes("微测网") && l.msg.includes("拉取失败")));
+  restoreSources();
   resetPool();
 });
 
 test("1.3.2 fetchQualityLive：官方段拉不到时不过滤、照常合并，状态文案注明", async () => {
   resetPool();
+  const restoreSources = onlyLegacySources();
   R.cfState.cidrs = null;
   const impl = mockFetchAllSuccess();
   R.fetch = async (url, options) => {
@@ -464,6 +505,7 @@ test("1.3.2 fetchQualityLive：官方段拉不到时不过滤、照常合并，�
   assert.ok(R.pool.has("8.8.8.8"), "不过滤时 8.8.8.8 也照常进池");
   assert.ok(String(R.srcNotice).includes("官方段未拉到，本次不过滤"), R.srcNotice);
   assert.ok(R.logs.some((l) => l.msg.includes("官方段未拉到，本次不过滤")));
+  restoreSources();
   resetPool();
 });
 
@@ -502,11 +544,11 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
 test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.12");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.13");
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
-  assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
+  assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
   assert.equal(R.QUALITY_SOURCES[0].label, "BestCF 分运营商榜 (DustinWin)");
   assert.equal(R.QUALITY_SOURCES[1].label, "微测网 (wetest.vip)");
   assert.equal(R.QUALITY_SOURCES[2].label, "CloudFlareYes (HostMonit)");
@@ -514,10 +556,11 @@ test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；
   assert.equal(R.QUALITY_SOURCES[4].label, "cf.090227.xyz 三网端点");
   assert.equal(R.QUALITY_SOURCES[5].label, "三网优选 (liaowan001)");
   assert.equal(R.QUALITY_SOURCES[6].label, "CF 优选 v6 (yilovezy)");
+  assert.equal(keys.length, 19); /* 1.3.13：新增 12 个源，清单由 v1313 测试锁定 */
   assert.deepEqual(norm(R.CF_SPECTRUM_CIDRS), ["188.164.248.0/24"]);
   // PANEL_TABS / SRC_META / STAT_ROWS 接线
   assert.ok(rendererHtml.includes('{kind:"quality", label:"优质 IP 库"}'));
-  assert.ok(rendererHtml.includes('quality:{title:"优质 IP 库", sub:"481 个真 CF · 分运营商实时源", color:"#e879f9", bg:"rgba(232,121,249,.15)"'));
+  assert.ok(rendererHtml.includes('quality:{title:"优质 IP 库", sub:"481 内置 + 19 个实时源 · /24 精简", color:"#e879f9", bg:"rgba(232,121,249,.15)"'));
   assert.ok(rendererHtml.includes("quality:true"));
   assert.ok(rendererHtml.includes('{key:"quality", label:"优质 IP 库"}'));
   // 面板：五点说明 + 两个按钮
@@ -525,7 +568,7 @@ test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；
   assert.ok(rendererHtml.includes("拉取实时源并合并"));
   assert.ok(rendererHtml.includes('id="btnQualityPool"'));
   assert.ok(rendererHtml.includes('id="btnQualityLive"'));
-  assert.ok(rendererHtml.includes("内置 481 个是 2026-12-04 的静态快照"));
+  assert.ok(rendererHtml.includes("内置 481 行是 2026-12-04 的静态快照"));
   assert.ok(rendererHtml.includes("运营商标签（CTCC / CUCC / CMCC）是来源方自测分组"));
   assert.ok(rendererHtml.includes("CloudFlareYes 的 key 是公开共享 key"));
   assert.ok(rendererHtml.includes("VPS789 三线数据部分陈旧（最旧 2026-08-03）"));
@@ -533,6 +576,6 @@ test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

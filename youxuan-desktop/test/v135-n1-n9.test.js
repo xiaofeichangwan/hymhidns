@@ -469,7 +469,7 @@ function loadPoolText() {
      所以从块首注释起取整段 */
   const block = extractBlock(rendererScript,
     "/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名",
-    "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6};\n}");
+    "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6, netZero:netZero};\n}");
   vm.runInContext(block, sandbox);
   return sandbox;
 }
@@ -514,7 +514,7 @@ test("N7→1.3.11 parsePoolText：JSON / JSONL 里的 IPv6 ip 也进池（规范
 });
 
 test("N7 提示链：mergeEntries 与 IPDB/优质库日志带 IPv6 行数（桌面 1.3.11 起改称「写法无法解析」）", () => {
-  assert.ok(rendererScript.includes("function mergeEntries(key, label, entries, invalid, invalidV6)"),
+  assert.ok(rendererScript.includes("function mergeEntries(key, label, entries, invalid, invalidV6, netZero)"),
     "桌面 mergeEntries 未接 invalidV6 参数");
   assert.ok(rendererScript.includes('其中 IPv6 行 "+invalidV6+" 个写法无法解析'),
     "桌面 mergeEntries 日志缺新的 IPv6 行数措辞");
@@ -747,12 +747,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.9 · 基于网页版 v32 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v33</title>"));
-  assert.ok(webHtml.includes(">v33</span>"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v34</title>"));
+  assert.ok(webHtml.includes(">v34</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.12");
+  assert.equal(pkg.version, "1.3.13");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");
