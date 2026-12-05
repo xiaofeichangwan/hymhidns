@@ -1699,9 +1699,9 @@ function pruneEntriesBySlash24(entries, per24){
 
 /* ================= 网页版 v34：跨域兜底 =================
    浏览器里跑，跨域是硬限制：raw.githubusercontent.com 已由 fetchChain 自动换 jsDelivr 镜像；
-   bestcf.pages.dev / bestip.leilaomi.cc.cd / cleanip.io / cfhub / ipdb.api / addressesapi
-   这些没有 ACAO 头的再兜一层公共中转（allorigins）；仍失败就跳过该源、在源健康里记原因，
-   不影响其他源。桌面版 Node 侧无跨域限制，全量直拉。 */
+   cfhub / LeilaoMi / bestcf.pages.dev 实测带 access-control-allow-origin: *，可直拉；
+   cleanip.io / ipdb.api / addressesapi 没有 ACAO 头，再兜一层公共中转（allorigins）；
+   仍失败就跳过该源、在源健康里记原因，不影响其他源。桌面版 Node 侧无跨域限制，全量直拉。 */
 function corsRelayUrl(url){
   return "https://api.allorigins.win/raw?url="+encodeURIComponent(url);
 }
@@ -3271,7 +3271,7 @@ function renderSrcPanel(){
       +'<div>实时源：BestCF 分运营商榜 (DustinWin) · 微测网 (wetest.vip) · CloudFlareYes (HostMonit) · VPS789 开放 API · cf.090227.xyz 三网端点 · 三网优选 liaowan001 · CF 优选 v6 yilovezy · LancelotRar top400 · LeilaoMi · 麒麟 uouin · vvHan · 辣子鸡 lzj · yuanxiawan · IPDB 官方优选 API · CMLiussss addressesapi · joname1 v6 · CleanIP · cfhub · NiREvil v4</div>'
       +'<div>· LeilaoMi（及上游 cmliu / lzj）有 ECH 1034 风险：约 10% 的 CF IP 带 ECH 访问 Free 站点会回 1034，点名 162.159.x 段——只当候选源。</div>'
       +'<div>· 辣子鸡 lzj 单源实测约 73.3% 真 CF，已过官方段过滤；CleanIP 只取电信 / 联通 / 移动 / IPv6 分列精选、跳过「全网」聚合；cfhub 的 median_ms 是多探针 ECH 中位值，只作跨线参考。</div>'
-      +'<div>· 网页版跨域：raw GitHub 走 jsDelivr 镜像；bestcf.pages.dev / cleanip.io / cfhub / ipdb.api / addressesapi 这些没有跨域头的再兜一层公共中转，仍失败就跳过该源（桌面版直拉无此限制）。</div></div>'
+      +'<div>· 网页版跨域：raw GitHub 走 jsDelivr 镜像；cfhub / LeilaoMi / bestcf.pages.dev 带 CORS 头可直拉；cleanip.io / ipdb.api / addressesapi 没带跨域头的再兜一层公共中转，仍失败就跳过该源（桌面版直拉无此限制）。</div></div>'
       +'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px">'
       +'<label for="prunePer24Sel" style="font-size:13px">按 /24 网段精简</label>'
       +'<select id="prunePer24Sel" style="width:auto"><option value="2">每段 2 个（默认）</option><option value="1">每段 1 个</option><option value="0">关闭（全量入池）</option></select>'
