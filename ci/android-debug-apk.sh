@@ -43,7 +43,9 @@ cd "$app_dir"
 npm ci --no-audit --no-fund
 
 # ---------- 3. 同步渲染器（与桌面版共用一份） ----------
-cp ../renderer/index.html ../renderer/desktop.js ../renderer/youxuan-native-android.js www/
+# 1.3.6 起不直接 cp：ci/sync-android-www.py 会删掉桌面专属的「去程路由」块再写入
+# www/ 与 android/app/src/main/assets/public/（锚点变了会报错，不会静默留半截）。
+python3 "$repo_root/ci/sync-android-www.py"
 if [ -d ../renderer/assets ]; then
   rm -rf www/assets
   cp -r ../renderer/assets www/assets

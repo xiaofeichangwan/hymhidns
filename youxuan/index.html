@@ -490,8 +490,8 @@
             <select id="lossCapSel"><option value="0">不限</option><option value="5">5%</option><option value="10">10%</option><option value="15" selected>15%</option><option value="25">25%</option><option value="50">50%</option><option value="100">100%</option></select></div>
           <div class="field"><label for="minDlKeep">保留最低下载（Mbps，空 = 不限）</label>
             <input type="text" id="minDlKeep" inputmode="decimal" placeholder="不限" /></div>
-          <div class="field"><label for="portFilterSel">测速端口过滤</label>
-            <select id="portFilterSel"><option value="0">不限</option><option value="443" selected>仅 443</option><option value="8443">仅 8443</option><option value="2053">仅 2053</option><option value="2083">仅 2083</option><option value="2087">仅 2087</option><option value="2096">仅 2096</option><option value="80">仅 80</option><option value="8880">仅 8880</option></select></div>
+          <div class="field"><label for="portFilterSel">探测端口（候选没自带端口时用）</label>
+            <select id="portFilterSel"><option value="0">不限（没写端口按 443）</option><option value="443" selected>443</option><option value="8443">8443</option><option value="2053">2053</option><option value="2083">2083</option><option value="2087">2087</option><option value="2096">2096</option><option value="80">80</option><option value="8880">8880</option></select></div>
           <div class="field"><label for="wJit">抖动权重（默认 0.5）</label>
             <input type="number" id="wJit" value="0.5" min="0" max="5" step="0.1" /></div>
           <div class="field"><label for="wLoss">丢包权重 ms/%（默认 8）</label>
@@ -503,7 +503,7 @@
           </div>
         </details>
         <p class="formerr hidden" id="formError" role="alert"></p>
-        <p class="paramsnote">测速走 HTTPS 在本机浏览器里跑；「测速端口过滤」默认只测 443 端口的候选（没写端口的按 443 算），端口同时用于导出格式。综合评分的三个权重（抖动、丢包、下载加分封顶）在设置页也能改，改回默认 0.5 / 8 / 80 即恢复 v25 的固定算法。浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」；命中三网普通骨干 ASN（电信 AS4134 / AS23764 / AS4812、联通 AS4837 / AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453 / AS56040）的标灰色线路标签。运营商按钮按整组 ASN 筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。「待测序号范围」填的是候选池里的序号（按加入池子的顺序，不是排名）：填 100 只测第 100 个，填 1-50,60 测第 1–50 与第 60 个；空着或填「全部」测全部；超出池子总数的序号会被跳过。</p>
+        <p class="paramsnote">测速走 HTTPS 在本机浏览器里跑：条目自带 :端口 就按该端口探，没写端口的按上面选的「探测端口」（默认 443），两者都没有按 443——非 443 端口不通只说明该端口，不代表这个 IP 的 443 不可用；端口同时用于导出格式。综合评分的三个权重（抖动、丢包、下载加分封顶）在设置页也能改，改回默认 0.5 / 8 / 80 即恢复 v25 的固定算法。浏览器读不到逐 IP 的落地节点和下载速度，地区来自来源标注，下载/上传速度看上面的线路测速。测速时别开代理/VPN。优选后地区识别会同时拿到 ASN / 运营商，命中移动 AS58807、联通 AS9929、电信 AS4809 的会在排名里标「优质线路」；命中三网普通骨干 ASN（电信 AS4134 / AS23764 / AS4812、联通 AS4837 / AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453 / AS56040）的标灰色线路标签。运营商按钮按整组 ASN 筛选；那是按 ASN 打的标签，不是路由追踪结果。浏览器测不了逐 IP 下载，这里的「下载测速数量」指深度复测（精测）每地区取前几名；逐 IP 下载速度取自反代榜单的服务器端实测值。「待测序号范围」填的是候选池里的序号（按加入池子的顺序，不是排名）：填 100 只测第 100 个，填 1-50,60 测第 1–50 与第 60 个；空着或填「全部」测全部；超出池子总数的序号会被跳过。</p>
       </section>
 
       <div class="stats">
@@ -529,6 +529,7 @@
         <section class="panel">
           <div class="minihead"><h2 id="progTitle">优选进度</h2><span class="pct" id="progPct">0%</span></div>
           <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+          <div id="yxFunnel" style="margin-top:10px;font-size:13px;color:var(--dim)">跑一次优选后显示「扫描 → 候选 → 通过 → 达标」漏斗与总耗时</div>
           <div id="progRegions"><p class="prog-empty">还没有结果。点「开始优选」时如果候选池是空的，会自动先拉一遍精选源（三网实时源 + 社区 Top 源）再开测，不用先去「IP 来源」手动拉。</p></div>
           <div class="prog-btns">
             <button type="button" class="btn" data-goto="ranking">看地区排名</button>
@@ -1604,6 +1605,9 @@ var phase = "idle"; /* idle | filtering | refining | done | stopped */
 var abortCtrl = null;
 var doneCount = 0, totalCount = 0;
 var runMeta = null;
+/* 1.3.6 阶段漏斗：本轮「扫描 → 候选 → 通过 → 达标」与总耗时；runTest 开始时建，
+   渲染时按当前 results 算后两段，done/stopped 时冻结结束时间。 */
+var runFunnel = null;
 var lineInfo = null;
 var sampleCount = 100;
 var assets = [];
@@ -2570,7 +2574,7 @@ function minDlKeepVal(){
   if(isNaN(v) || !(v>0)) return null;
   return v;
 }
-/* 测速端口过滤：只测指定端口的候选，没写端口的按 443 算；0 = 不限 */
+/* 探测端口：候选没自带端口时用哪个端口探（1.3.6 三分支见 resolveProbePort）；0 = 不限（按 443） */
 function portFilterVal(){
   var el=$("portFilterSel");
   if(!el) return 443;
@@ -2899,6 +2903,8 @@ function renderSrcPanel(){
     $("btnFetchUrl2").addEventListener("click", function(){
       var url=$("srcUrlInput").value.trim();
       if(!/^https?:\/\//i.test(url)){ srcNotice="链接要以 http:// 或 https:// 开头"; renderSources(); return; }
+      var badUrl=outboundUrlError(url);
+      if(badUrl){ srcNotice="这个链接不能拉："+badUrl; renderSources(); return; }
       fetchRemote(isUrl?"url":"github", isUrl?"网络链接":"GitHub Raw", url);
     });
   }
@@ -3058,7 +3064,45 @@ function renderSrcPanel(){
 }
 
 /* ================= IP 来源：拉取与合并 ================= */
+/* 出站端点安全校验（1.3.6，想法借鉴 CFST-GUI 的“出站端点校验”，代码原创）：
+   远端自定义 IP 来源链接在浏览器/桌面渲染器里都是“你想拉哪就去哪”，手滑填成
+   内网地址会去访问路由器后台、NAS，云上填成 169.254.169.254 就是元数据接口。
+   这里只放行公网 http/https，拦回环、内网、链路本地、CGNAT 与常见云元数据域名。
+   返回空串 = 通过；否则返回给用户看的中文原因（不抛错）。 */
+function outboundUrlError(u){
+  var raw = (typeof u==="string")? u.trim() : "";
+  if(!raw) return "链接是空的";
+  var p;
+  try{ p = new URL(raw); }catch(e){ return "链接格式不对，要以 http:// 或 https:// 开头"; }
+  if(p.protocol!=="http:" && p.protocol!=="https:") return "只允许 http / https 链接";
+  var host = String(p.hostname||"").toLowerCase().replace(/\.$/,"");
+  if(!host) return "链接里没有主机名";
+  if(host==="localhost" || /\.localhost$/.test(host) || /\.local$/.test(host)) return "不允许指向本机/局域网（localhost / .local）的地址";
+  if(host==="metadata" || /metadata\.google\.internal$/.test(host) || /instance-data/.test(host)) return "不允许指向云元数据接口的地址";
+  var ipv6 = null;
+  if(host.charAt(0)==="[" && host.charAt(host.length-1)==="]") ipv6 = host.slice(1,-1);
+  else if(host.indexOf(":")>=0) ipv6 = host;
+  if(ipv6){
+    var v6 = ipv6.toLowerCase();
+    if(v6==="::1" || v6==="::" || /^fe[89ab][0-9a-f]:/.test(v6) || /^f[cd][0-9a-f][0-9a-f]:/.test(v6) || /^::ffff:(127\.|10\.|192\.168\.|169\.254\.)/.test(v6)) return "不允许内网 / 回环 / 链路本地地址";
+    return "";
+  }
+  var m=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if(m){
+    var a=+m[1], b=+m[2], c=+m[3], d=+m[4];
+    if(a>255||b>255||c>255||d>255) return "链接里的 IP 不合法";
+    if(a===0||a===10||a===127) return "不允许内网 / 回环地址（0/8、10/8、127/8）";
+    if(a===169 && b===254) return "不允许链路本地 / 云元数据地址（169.254/16）";
+    if(a===172 && b>=16 && b<=31) return "不允许内网地址（172.16/12）";
+    if(a===192 && b===168) return "不允许内网地址（192.168/16）";
+    if(a===100 && b>=64 && b<=127) return "不允许运营商级 NAT 地址（100.64/10）";
+    if(a>=224) return "不允许组播 / 保留地址";
+  }
+  return "";
+}
 function fetchWithTimeout(url, ms){
+  var guard = outboundUrlError(url);
+  if(guard) return Promise.reject(new Error(guard));
   var ctrl=new AbortController(); var to=setTimeout(function(){ctrl.abort();}, ms||25000);
   return fetch(url,{signal:ctrl.signal, cache:"no-store"}).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); }).catch(function(e){ clearTimeout(to); throw e; });
 }
@@ -3492,6 +3536,7 @@ function renderProgress(){
   var pct=progressPct();
   $("progFill").style.width=pct+"%"; $("progPct").textContent=pct+"%";
   $("progTitle").textContent = phase==="done"? "优选完成" : (phase==="filtering"? "筛选中" : (phase==="refining"? "精测中" : "优选进度"));
+  renderFunnel();
   setRunBtn();
 }
 function publishResults(byIp){
@@ -3576,6 +3621,7 @@ function runTest(){
     });
     if(addedEdge) log("边缘池重测：强制加入 "+addedEdge+" 个待重测 IP", "info");
   }
+  funnelStart(scannedAll, targets.length);
   var fc=Math.min(200, Math.max(1, Math.round(+$("filterConc").value)||20));
   var rc=Math.min(100, Math.max(1, Math.round(+$("refineConc").value)||5));
   var top=Math.min(1000, Math.max(0, Math.round(+$("refineTop").value)||0));
@@ -3593,9 +3639,10 @@ function runTest(){
 
   var finished=0;
   runPool(targets, fc, ctrl.signal, function(entry){
-    return probeOnce(entry.ip, tmo, ctrl.signal).then(function(ms){
+    var ep=resolveProbePort(entry, pf);
+    return probeOnce(entry.ip, tmo, ctrl.signal, ep).then(function(ms){
       /* 首轮每 IP 探测 1 次：成功记 att=1/fail=0，失败记 att=1/fail=1，丢包率 = fail/att */
-      byIp.set(entry.ip, {ip:entry.ip, region:entry.region, carrier:entry.carrier||null, stack:stackFromIp(entry.ip), ok:ms!=null, avg:ms, samples:ms!=null?[ms]:[], att:1, fail:ms!=null?0:1});
+      byIp.set(entry.ip, {ip:entry.ip, port:ep, region:entry.region, carrier:entry.carrier||null, stack:stackFromIp(entry.ip), ok:ms!=null, avg:ms, samples:ms!=null?[ms]:[], att:1, fail:ms!=null?0:1});
       finished++; doneCount=finished; renderProgress();
       if(finished%25===0 || finished===targets.length) publishResults(byIp);
     });
@@ -3653,14 +3700,14 @@ function runTest(){
       for(var k=0;k<probeN;k++){
         (function(){
           chain=chain.then(function(){
-            return probeOnce(r.ip, tmo, ctrl.signal).then(function(ms){ if(ms!=null) samples.push(ms); else extraFails++; });
+            return probeOnce(r.ip, tmo, ctrl.signal, resolveProbePort(r, pf)).then(function(ms){ if(ms!=null) samples.push(ms); else extraFails++; });
           });
         })();
       }
       return chain.then(function(){
         var med=samples.length? Math.round(median(samples)) : null;
         /* 总探测次数 att=首轮 1 + 精测 probeN 次，失败次数累加，丢包率 = fail/att */
-        byIp.set(r.ip, {ip:r.ip, region:r.region, carrier:r.carrier||null, stack:(r.stack||stackFromIp(r.ip)), ok:med!=null, avg:med, samples:samples,
+        byIp.set(r.ip, {ip:r.ip, port:(typeof r.port==="number"? r.port : resolveProbePort(r, pf)), region:r.region, carrier:r.carrier||null, stack:(r.stack||stackFromIp(r.ip)), ok:med!=null, avg:med, samples:samples,
           att:(typeof r.att==="number"? r.att : 1)+probeN, fail:(typeof r.fail==="number"? r.fail : 0)+extraFails});
         refined++; doneCount=refined; renderProgress();
         if(refined%10===0){
@@ -3700,9 +3747,9 @@ function runTest(){
           r.edge=true;
           var found=false;
           edgePool.forEach(function(e){
-            if(e.ip===r.ip){ e.region=r.region||null; e.carrier=r.carrier||null; e.att=r.att; e.fail=r.fail; e.samples=(r.samples||[]).slice(); e.at=nowIso; found=true; }
+            if(e.ip===r.ip){ e.region=r.region||null; e.carrier=r.carrier||null; e.port=(typeof r.port==="number"? r.port : null); e.att=r.att; e.fail=r.fail; e.samples=(r.samples||[]).slice(); e.at=nowIso; found=true; }
           });
-          if(!found) edgePool.push({ip:r.ip, region:r.region||null, carrier:r.carrier||null, att:r.att, fail:r.fail, samples:(r.samples||[]).slice(), at:nowIso});
+          if(!found) edgePool.push({ip:r.ip, region:r.region||null, carrier:r.carrier||null, port:(typeof r.port==="number"? r.port : null), att:r.att, fail:r.fail, samples:(r.samples||[]).slice(), at:nowIso});
           edgeAdded++;
         }
       });
@@ -3736,6 +3783,7 @@ function runTest(){
       log("保留最低下载 "+mdV+" Mbps：筛掉 "+dlN2+" 个下载不达标的 IP（仅已启用地区，没有速度数据的保留）", "info");
     }
     phase="done";
+    funnelEnd();
     runMeta={total:targets.length, at:new Date().toISOString()};
     var pxSpeedByIp={};
     if(pxBoard && Array.isArray(pxBoard.nodes)){
@@ -4480,7 +4528,7 @@ function pxRunLocalTest(){
   renderProxy();
   var done=0;
   runPool(targets, conc, ctrl.signal, function(n){
-    return probeOnce(n.ip, tmo, ctrl.signal).then(function(ms){
+    return probeOnce(n.ip, tmo, ctrl.signal, resolveProbePort(n, portFilterVal())).then(function(ms){
       pxLocal[n.ip]=ms;
       done++; pxTestDone=done;
       if(done%25===0 || done===targets.length) renderProxy();
@@ -4503,12 +4551,54 @@ function pxAddAllToPool(){
   var res=addToPool(list.map(function(n){ return {ip:n.ip, region:n.cc, port:n.port}; }), "proxy");
   var st=srcStats.proxy;
   if(st){ st.pool_count+=res.added; st.fetched=list.length; st.added=res.added; st.dup=res.dup; st.invalid=0; st.status="ok"; st.updated=new Date(); st.lastOkAt=new Date(); st.lastError=null; }
-  pxNotice="已加入候选池：新增 "+res.added+" 个，重复 "+res.dup+" 个（端口随 IP 一起带入，测速端口过滤按此端口算）";
+  pxNotice="已加入候选池：新增 "+res.added+" 个，重复 "+res.dup+" 个（端口随 IP 一起带入，探测端口按此端口算）";
   log("反代 IP 加入候选池：新增 "+res.added+"，重复 "+res.dup, "ok");
   renderSources(); renderRegions(); renderProxy();
 }
 
 /* ================= 渲染：统计 / 图表 / 进度 ================= */
+/* ================= 1.3.6 阶段漏斗与总耗时 ================= */
+function fmtElapsed(ms){
+  var s=Math.max(0,Math.round((ms||0)/1000));
+  if(s<60) return s+" 秒";
+  var m=Math.floor(s/60), r=s%60;
+  return m+" 分"+(r? (" "+r+" 秒") : "");
+}
+function funnelStart(scanned, candidates){
+  runFunnel={startedAt:Date.now(), endedAt:null, scanned:Math.max(0, Math.round(+scanned)||0), candidates:Math.max(0, Math.round(+candidates)||0)};
+  renderFunnel();
+}
+function funnelEnd(){
+  if(runFunnel && !runFunnel.endedAt) runFunnel.endedAt=Date.now();
+  renderFunnel();
+}
+function funnelCounts(){
+  var passed=0, kept=0;
+  try{ passed=(results||[]).filter(function(r){ return r && r.ok; }).length; }catch(e){ passed=0; }
+  try{ kept=keptResults().length; }catch(e){ kept=0; }
+  return {passed:passed, kept:kept};
+}
+function renderFunnel(){
+  var el=document.getElementById("yxFunnel");
+  if(!el) return;
+  if(!runFunnel){
+    el.innerHTML='<span style="opacity:.75">跑一次优选后显示「扫描 → 候选 → 通过 → 达标」漏斗与总耗时</span>';
+    return;
+  }
+  if((phase==="done" || phase==="stopped") && !runFunnel.endedAt) runFunnel.endedAt=Date.now();
+  var c=funnelCounts();
+  var end=runFunnel.endedAt || Date.now();
+  var chip=function(label,n,color){
+    return '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--text);margin:2px 0">'+label+' <b style="color:'+color+'">'+n+'</b></span>';
+  };
+  var arrow='<span style="opacity:.6;margin:0 4px">→</span>';
+  el.innerHTML = chip("扫描", runFunnel.scanned, "var(--text)")
+    + arrow + chip("候选", runFunnel.candidates, "var(--text)")
+    + arrow + chip("通过", c.passed, "var(--good)")
+    + arrow + chip("达标", c.kept, "var(--good)")
+    + '<span style="margin-left:10px">本轮总耗时 <b style="color:var(--text)">'+fmtElapsed(end-runFunnel.startedAt)+'</b>'+(runFunnel.endedAt? "" : "（进行中）")+'</span>'
+    + '<span style="display:block;margin-top:4px;opacity:.75">扫描 = 开始时的候选池条目；候选 = 本轮实际进入探测的条目（过了序号范围/分线筛选）；通过 = 有响应；达标 = 按地区保留与丢包/下载/地区过滤后留下。</span>';
+}
 function renderStats(){
   var alive=aliveResults();
   if(runMeta){
@@ -4538,6 +4628,7 @@ function renderStats(){
   } else {
     $("stKept").textContent="—"; $("stKeptSub").textContent="优选完成后统计";
   }
+  renderFunnel();
 }
 function renderCharts(){
   var groups=computeGroups(results, selectedRegions, +$("keepPer").value, +$("latCap").value, "quality");
@@ -4682,12 +4773,21 @@ function qualTagsHtml(r, usableMed){
   if(r.edge) out+='<span class="qualtag edge" title="本轮 3 次探测里失败 1 次，已进边缘池，下一轮会自动补测">边缘·待重测</span>';
   return out;
 }
+/* 1.3.6：端口标签。非 443 的条目把探的端口写出来；失败时只说明这个端口直连失败，
+   不把「端口不通」当成「这个 IP 的 443 也不能用」——两个结论不能混。 */
+function portTagHtml(r){
+  var p=(typeof r.port==="number" && r.port>0)? r.port : 443;
+  if(p===443) return "";
+  var base='display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:12px;border:1px solid var(--border)';
+  if(r.ok) return '<span style="'+base+';color:var(--dim)" title="这个条目自带端口，本轮探的就是 ' + p + ' 端口；端口不是协议，443 之外也可能通">:'+p+'</span>';
+  return '<span style="'+base+';color:var(--bad);background:rgba(255,90,90,.08)" title="'+p+' 端口直连失败只说明这个端口不通，不代表该 IP 的 443 不可用；要验 443 请把该条目的端口去掉或改成 443 再测">端口 '+p+' 直连失败</span>';
+}
 function resultRow(r, i, dlHtml, showParts, usableMed){
   var samples = r.samples && r.samples.length ? ("样本 "+r.samples.map(function(s){return s+"ms";}).join(" · ")+(r.samples.length>1?(" · 抖动 "+jitterOf(r)+"ms"):"")) : "";
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
@@ -4731,6 +4831,7 @@ function renderRanking(){
   $("rankingSub").textContent="当前显示的是本轮优选结果。分组按来源标注（浏览器读不到真实落地节点）；未标注的 IP 在优选完成后会自动查归属地，查到的在行内以国旗加「识别」标记显示（来源为第三方 IP 归属库，国家级较可信、城市仅供参考，不代表实际机房，也不改变分组和名次），查不到的保持未知地区。行内 ↓ 是下载速度：该 IP 在反代榜单里有服务器端实测值的显示实测值，否则显示本次线路速度并标「线路速度」，都没有就显 —（浏览器测不了逐 IP 真实下载，不编造）。名次按所选方式在每个地区内排序，每地区保留前 "+keep+" 名"+(cap>0?("，延迟上限 "+cap+"ms"):"")+"。";
   $("rankingSub").textContent += " 行内绿色标签是按 ASN 命中的优质线路（移动 AS58807 / 联通 AS9929 / 电信 AS4809），灰色标签是已识别的三网普通骨干 ASN（电信 AS4134/AS23764/AS4812、联通 AS4837/AS10099/AS17621/AS17816、移动 AS9808/AS58453/AS56040）或其他 ASN；标签来自地区识别拿到的 ASN / 运营商字段，不是路由追踪结果。";
   $("rankingSub").textContent += " 来源自带的 #CTCC / #CUCC / #CMCC 分线标注会在行内标紫色「来源分线 · 电信/联通/移动」，命中任一个就算进该网筛选；那是来源方自己的分组，不是本地实测。";
+  $("rankingSub").textContent += " 1.3.6 起桌面版按候选自带端口逐条探测：条目带 :端口 就探该端口，没写端口的按「探测端口」选的值，两者都没有才探 443。非 443 端口失败只标注「该端口直连失败」，不代表这个 IP 的 443 不可用。";
   $("rankingSub").textContent += " 行内「丢包 x%」是本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次（边缘重测的再加 2 次）），只是本机本网络下的相对比较，不是标准 ICMP 丢包率；没有探测记录的显 —。";
   $("rankingSub").textContent += " 行内若出现「WS xxx」标签，那是历史快照里从桌面版带过来的 WS 握手返回码（网页版自己不发 WS 握手）：429 是限流、503/504 是隧道过载，都只作展示，不参与「可用」判定。";
   $("rankingSub").textContent += " 行内「推荐 / 可用」是 v30 两级标签：可用 = 3 次采样 0 失败且通过真 CF 校验（官方段前缀或机房标识）；推荐 = 可用且延迟不高于同地区可用组的中位数；没有通过真 CF 校验的标「未验证真 CF」，不进推荐榜；3 次里失败 1 次的进「边缘」池，下轮补测 2 次。WS 握手探测是桌面版专属（浏览器发不了指定 SNI 的握手），网页版的「可用」是弱校验，想看真资格线用桌面版。边缘池重测通过的 IP 会保留，但因 5 次里有 1 次失败，不标「可用」。";

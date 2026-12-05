@@ -279,10 +279,12 @@ function buildMenu() {
 
 function registerIpc() {
   // 一次原生探测：TCP 建连 + TLS 握手 + /cdn-cgi/trace
-  ipcMain.handle("native:probe", async (_e, ip, timeoutMs) => {
+  // 1.3.6：opts.port 透传给 probe.probeOnce（逐端口探测）；不传按 443
+  ipcMain.handle("native:probe", async (_e, ip, timeoutMs, opts) => {
     if (typeof ip !== "string" || !ip) return { ok: false, error: "bad-ip" };
     try {
-      return await probe.probeOnce(ip, { timeoutMs: timeoutMs || 3000 });
+      const o = opts || {};
+      return await probe.probeOnce(ip, { timeoutMs: timeoutMs || 3000, port: o.port });
     } catch (e) {
       return { ok: false, error: "probe-error:" + (e && e.message ? e.message : "unknown") };
     }
@@ -474,6 +476,12 @@ function registerIpc() {
     try {
       return await updater.downloadAndVerify(o.downloadUrl, o.sha256, path.join(destDir, fileName), {
         mirrorPrefix: typeof o.mirrorPrefix === "string" ? o.mirrorPrefix : "",
+        /* 1.3.6：下载进度回传渲染器（94MB exe 不该是黑盒等待）。只发数字，
+           不碰文件、不改校验逻辑；窗口已关就静默不发。 */
+        onProgress: (received, total) => {
+          if (!mainWindow || mainWindow.isDestroyed()) return;
+          mainWindow.webContents.send("native:updateProgress", { received, total: (typeof total === "number" ? total : null) });
+        },
       });
     } catch (e) {
       return { ok: false, error: "download-update-error:" + (e && e.message ? e.message : "unknown") };

@@ -220,6 +220,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   三网精品判定三层：已知网段（59.43.*=CN2、210.51.* / 218.105.*=CUII、223.120.*=CMIN2、
   202.97.*=163、219.158.*=169）→ ASN（AS4809/9929/58807/10099…）→ 运营商名称关键词；
   在线查询 ipwho.is（备用 ip-api.com），内存缓存 + 单条 2.5s + 整轮 6s 预算。口径一律「去程」。
+  （1.3.6 起备用源改成 HTTPS 的 ipapi.co，明文 HTTP 已删除；59.43 不再硬标 CN2 GIA，AS9808 标 CMNET，见下条。）
   IPC：native:routeTrace → probe.traceRoute；preload routeTrace；界面在地区排名页。
   **nexttrace 是 GPL-3.0：只调命令行、解析输出，不复制它的源码**（本文件第一章红线）。
 - 更新源：清单仍 https://hym.hidns.vip/youxuan-desktop/updates.json（GitHub Pages，仓库
@@ -272,3 +273,41 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - 2026-12-04 00:17 Lei 发了 Release youxuan-desktop-1.2.0（exe 附件名被截成 _1.2.0.exe，APK 正常）；清单已改指 Release 附件地址并推到仓库 youxuan-desktop/updates.json（提交 3c380404），三处地址实测全通：清单 HTTP 200，exe/APK 下载后 SHA256 与清单一致。桌面版 1.1.0 点检查更新可升 1.2.0；APK 1.1.0 已是最新，不会提示。
 - 2026-12-04 00:58 R2 接管完成：桶 youxuan-desktop（OLD 账号，r2.dev https://pub-1a1a588ca6824734bf8faef17ee15a7e.r2.dev）已上传 exe 1.2.0（94,478,395 字节，sha256 bb62c274…）与 APK 1.1.0（5,163,876 字节，sha256 de3afc46…），公开链接下载后 SHA256 与清单一致；清单已改指 R2 地址并推送（提交 a0443d6e），线上清单 HTTP 200 验证通过。以后发新版：构建 → r2.py put → 改清单版本号/SHA/URL → 推清单，全程不用 Lei 传文件。注意：API token 必须是账号级 Workers R2 Storage Edit（桶限定 + Bucket Item Write 会 403，实测三次才定位到）；S3 那对密钥（Object Read & Write）没用上，留在面板即可。helper 在 ~/workspace/custom-connectors/custom.cloudflare-r2/bin/r2.py（wrangler 4.170.0），连接器 custom.cloudflare-r2。
 - 2026-12-05 起改用 GitHub Pages（清单）+ GitHub Releases（安装包），R2 不再参与发版（上面 2026-12-04 00:58 那条的 R2 流程作废，桶里的旧对象留着无害）；发版步骤见上面「桌面版 1.3.5 追加」一节的发版清单。因为 GitHub 连接器规则不允许另起 gh auth / PAT / 在聊天里给 token，推 tag 与复制 workflow 正本这两步要 Lei 本人点/复制，其余（构建、Release、写清单）都由 CI 完成。
+
+
+### 桌面版 1.3.6 / 安卓追平（2026-12-05，见 handoff「推进 1.3.6 升级、逐端口探测、超越项与安卓 v31 追平」）
+
+- **netroute 评审三处硬伤（方案 A）**：AS9808 → CMNET（国内骨干；AS58453/AS56040 仍是国际出口 CMI、AS58807 是 CMIN2），
+  221.183/221.176/211.136 网段同步改 CMNET；删除 `http://ip-api.com` 明文备援，ASN 查询只走 HTTPS
+  （ipwho.is 主 + ipapi.co 备，`defaultHttpGetText` 直接拒绝非 https）；去掉 59.43.18x/19x 硬标 CN2 GIA，
+  59.43.* 统一保守标 CN2，与界面「仅凭 AS4809/网段不硬拆 GT/GIA」一致。test/netroute.test.js 同步改断言，
+  新增 AS9808 标签、HTTPS 双源、无明文 http 的用例。
+- **桌面版原生逐端口探测（三分支）**：渲染器新增 `normalizePort` / `resolveProbePort`：
+  ① 候选自带 `port` → 探该端口；② 否则 `portFilterVal()>0` → 探该端口；③ 都没有 → 443。
+  `portFilter` 从「预过滤掉别的候选」改成「没写端口时的默认探测端口」（0 = 按 443），总览/桌面版页文案同步。
+  `probeOnce(ip,timeoutMs,signal,port)` → `__yxNativeProbeOnce(...,port)` → preload `probe(ip,timeoutMs,opts)`
+  → main `native:probe` → `probe.probeOnce({port})`；浏览器分支把非 443 端口写进 URL。下载段也带 `r.port`
+  （probe.downloadOnce 早就支持 opts.port）。结果行加 `portTagHtml`：非 443 失败只标「端口 X 直连失败」，
+  不否决该 IP 的 443。安卓桥接与 YouxuanProbe.java（probe/download）同步收 `port`，默认 443。
+- **轻量超越项**（全部前端/桌面端，无后端）：
+  - 出站端点安全校验 `outboundUrlError`：网页版 + 桌面版渲染器共用的 `fetchWithTimeout` 入口拦截回环
+    （127/8、::1）、内网（10/8、172.16/12、192.168/16）、链路本地/云元数据（169.254/16、metadata.google.internal）、
+    CGNAT（100.64/10）、组播/保留地址与非 http(s)；手填来源链接时提前给中文提示。
+  - 阶段漏斗 `#yxFunnel`：扫描（开始时池子条目）→ 候选（本轮进入探测）→ 通过（有响应）→ 达标（保留），
+    加总耗时（进行中 / done / stopped 冻结）。三份渲染器都有。
+  - 更新下载进度：`updater.downloadAndVerify` 的 `onProgress` → main `native:updateProgress` →
+    preload `onUpdateProgress` → 桌面版页进度条（已下载 MB / 总量 / 百分比），解决 94MB exe 黑盒等待。
+  - 轻量金丝雀巡检：桌面版页「定时任务」加开关与每轮数量（默认 30）；到点若开且边缘池非空，只对边缘池
+    IP 各复测 3 次（失败 2 次淘汰、否则刷新样本），池子 <3 个时 `autoLoadDefaultSources()` 补货；池空则跑一次
+    全量补池。不弹窗、不写历史、不发通知、不自动推 DNS。
+- **安卓追平**：`android-app/www` 原本已是 v31/1.3.5 口径（徽标可证），本轮把 1.3.6 的端口/漏斗/出站校验同步进去。
+  新增 `ci/sync-android-www.py`：从 renderer 生成 www 并删掉桌面专属「去程路由」块（CSS/面板/按钮/绑定/ICONS.route
+  / desktop.js 整段），锚点不匹配即失败；`ci/android-debug-apk.sh` 改调它，不再盲 `cp`。WS 探测/代理识别/下载段
+  在 desktop.js 内有 `!NATIVE.xxx` 兜底，安卓不删也不报错（WS 段 1.3.6 补了 `!NATIVE.wsProbeBatch` 直接跳过）。
+- **版本与工作流**：package.json / package-lock 顶层 / 徽标升 1.3.6；`updates.json` 的 windows 条目**故意仍留 1.3.5**
+  （发版推 v1.3.6 标签时 release job 自动写真实 version/URL/SHA；提前写 1.3.6 会让线上 1.3.5 用户被提示下 404）。
+  `ci/workflow-ci-and-build.yml`：release `needs: [test, android, windows]`；test job 加「工作流正本一致性」步骤，
+  push 不一致只 warning，`refs/tags/v*` 不一致直接 exit 1（P0-2）。
+- **未来同步清单更新**：CFST-GUI 的「出站端点校验（v2.2.1）」「上传通知漏斗与阶段淘汰原因汇总（v2.2.0）」两项
+  已按想法自行实现（漏斗做了结果面板版，通知正文暂未加）；「三级金丝雀运维（v2.2.5）」的 1 级轻量巡检已在
+  1.3.6 落地（边缘池复测淘汰 + 补货），2/3 级（线上完整测速淘汰、全量补货）仍由常规全量流程承担。

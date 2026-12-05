@@ -334,6 +334,7 @@ function loadRenderer() {
     esc: (s) => String(s),
     fetch: async () => { throw new Error("fetch stub not set"); },
     AbortController, TextEncoder, TextDecoder, // vm 沙箱默认没有这些宿主全局，补进来
+    URL, /* 1.3.6 outboundUrlError 用 new URL 解析主机名 */
     setTimeout, clearTimeout, btoa, atob,
     console,
   };
@@ -379,6 +380,7 @@ function loadRenderer() {
     extractFunction(rendererScript, "stackOf"),
     extractFunction(rendererScript, "stackHtml"),
     extractFunction(rendererScript, "sleep"),
+    extractFunction(rendererScript, "outboundUrlError"),
     extractFunction(rendererScript, "fetchWithTimeout"),
     extractFunction(rendererScript, "fetchWithRetry"),
     extractFunction(rendererScript, "fetchChain"),
@@ -674,7 +676,7 @@ test("v28 exportText CSV: 下载列走 dlValueOf + download_src 列标明来源"
 });
 
 test("v28 renderer: 徽章 1.3.5 / 基于网页版 v31；社区 IPDB 源已换成 raw 列表", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.5 · 基于网页版 v31"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.6 · 基于网页版 v31"));
   assert.ok(!rendererHtml.includes("ipdb.api.030101.xyz"), "旧 IPDB API 必须已换掉");
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt"));
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy%26country.txt"));

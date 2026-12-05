@@ -68,7 +68,8 @@ test("1.3.1 总览面板 6 个输入与网页版 v28 逐字一致、顺序一致
   for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], "order wrong: " + order[i - 1] + " should precede " + order[i]);
   // 默认值：lossCap 15 选中、portFilter 443 选中、权重 0.5/8/80、minDlKeep 空（placeholder 不限）
   assert.ok(html.includes('<option value="15" selected>15%</option>'), "lossCap default 15% not selected");
-  assert.ok(html.includes('<option value="443" selected>仅 443</option>'), "portFilter default 443 not selected");
+  /* 1.3.6：端口从“预过滤”改成“逐条解析探测端口”，选项文案跟着改成“探测端口”口径 */
+  assert.ok(html.includes('<option value="443" selected>443</option>'), "portFilter default 443 not selected");
   assert.ok(html.includes('<input type="number" id="wJit" value="0.5"'), "wJit default 0.5");
   assert.ok(html.includes('<input type="number" id="wLoss" value="8"'), "wLoss default 8");
   assert.ok(html.includes('<input type="number" id="wDlCap" value="80"'), "wDlCap default 80");

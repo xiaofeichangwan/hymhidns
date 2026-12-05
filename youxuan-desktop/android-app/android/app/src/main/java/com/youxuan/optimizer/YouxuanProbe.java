@@ -129,12 +129,17 @@ public class YouxuanProbe extends Plugin {
         return ctx.getSocketFactory();
     }
 
-    /** 直连 ip:443，SNI=TRACE_HOST，返回已握手完成的 SSLSocket。 */
-    private static SSLSocket openTlsSocket(String ip, int timeoutMs) throws Exception {
+    /** 端口合法化（1.3.6 逐端口探测）：非法/未传按 443。 */
+    private static int clampPort(int p) {
+        return (p >= 1 && p <= 65535) ? p : 443;
+    }
+
+    /** 直连 ip:port，SNI=TRACE_HOST，返回已握手完成的 SSLSocket。 */
+    private static SSLSocket openTlsSocket(String ip, int port, int timeoutMs) throws Exception {
         Socket plain = new Socket();
-        plain.connect(new InetSocketAddress(ip, 443), timeoutMs);
+        plain.connect(new InetSocketAddress(ip, port), timeoutMs);
         plain.setSoTimeout(timeoutMs);
-        SSLSocket ssl = (SSLSocket) trustAllFactory().createSocket(plain, ip, 443, true);
+        SSLSocket ssl = (SSLSocket) trustAllFactory().createSocket(plain, ip, port, true);
         SSLParameters params = ssl.getSSLParameters();
         params.setServerNames(java.util.Collections.singletonList(
                 new javax.net.ssl.SNIHostName(TRACE_HOST)));
@@ -285,13 +290,14 @@ public class YouxuanProbe extends Plugin {
 
     /**
      * 单次探测：TCP 建连计时 + TLS 握手计时 + GET /cdn-cgi/trace 解析 colo/loc。
-     * 参数：{ ip, timeoutMs? }（默认 3000）
+     * 参数：{ ip, timeoutMs?（默认 3000）, port?（默认 443；1.3.6 逐端口探测） }
      */
     @PluginMethod
     public void probe(PluginCall call) {
         runAsync(() -> {
             String ip = call.getString("ip");
             int timeoutMs = call.getInt("timeoutMs", 3000);
+            int port = clampPort(call.getInt("port", 443));
             if (ip == null || ip.isEmpty()) {
                 call.resolve(err("missing ip"));
                 return;
@@ -301,11 +307,11 @@ public class YouxuanProbe extends Plugin {
             SSLSocket ssl = null;
             try {
                 plain = new Socket();
-                plain.connect(new InetSocketAddress(ip, 443), timeoutMs);
+                plain.connect(new InetSocketAddress(ip, port), timeoutMs);
                 double tcpMs = msSince(t0);
                 plain.setSoTimeout(timeoutMs);
 
-                ssl = (SSLSocket) trustAllFactory().createSocket(plain, ip, 443, true);
+                ssl = (SSLSocket) trustAllFactory().createSocket(plain, ip, port, true);
                 SSLParameters params = ssl.getSSLParameters();
                 params.setServerNames(java.util.Collections.singletonList(
                         new javax.net.ssl.SNIHostName(TRACE_HOST)));
@@ -355,7 +361,7 @@ public class YouxuanProbe extends Plugin {
 
     /**
      * 按 IP 下载测速：HTTP Range 分片并行 GET，不支持 Range 时回退单流 GET。
-     * 参数：{ ip, bytes? (默认 10MB), shards? (默认 4), timeoutMs? (默认 15000) }
+     * 参数：{ ip, bytes? (默认 10MB), shards? (默认 4), timeoutMs? (默认 15000), port? (默认 443) }
      * 测速地址：https://speed.cloudflare.com/__down?bytes=<总数>
      */
     @PluginMethod
@@ -365,6 +371,7 @@ public class YouxuanProbe extends Plugin {
             long totalBytes = call.getInt("bytes", 10 * 1024 * 1024);
             int shards = call.getInt("shards", 4);
             int timeoutMs = call.getInt("timeoutMs", 15000);
+            int port = clampPort(call.getInt("port", 443));
             if (ip == null || ip.isEmpty()) {
                 call.resolve(err("missing ip"));
                 return;
@@ -375,7 +382,7 @@ public class YouxuanProbe extends Plugin {
 
             long t0 = System.nanoTime();
             try {
-                long got = downloadSharded(ip, totalBytes, shards, timeoutMs);
+                long got = downloadSharded(ip, port, totalBytes, shards, timeoutMs);
                 if (got <= 0) throw new IOException("downloaded 0 bytes");
                 double secs = (System.nanoTime() - t0) / 1_000_000_000.0;
                 JSObject r = new JSObject();
@@ -392,10 +399,10 @@ public class YouxuanProbe extends Plugin {
     }
 
     /** 单分片：Range GET，返回实际读到的字节数；服务器不回 206 时抛错，由调用方回退。 */
-    private long downloadShard(String ip, long totalBytes, long start, long end, int timeoutMs) throws Exception {
+    private long downloadShard(String ip, int port, long totalBytes, long start, long end, int timeoutMs) throws Exception {
         SSLSocket ssl = null;
         try {
-            ssl = openTlsSocket(ip, timeoutMs);
+            ssl = openTlsSocket(ip, port, timeoutMs);
             OutputStream out = ssl.getOutputStream();
             String req = "GET " + DOWN_PATH + "?bytes=" + totalBytes + " HTTP/1.1\r\n"
                     + "Host: " + TRACE_HOST + "\r\n"
@@ -412,10 +419,10 @@ public class YouxuanProbe extends Plugin {
     }
 
     /** 单流回退：完整流式 GET，不用 Range。 */
-    private long downloadFull(String ip, long totalBytes, int timeoutMs) throws Exception {
+    private long downloadFull(String ip, int port, long totalBytes, int timeoutMs) throws Exception {
         SSLSocket ssl = null;
         try {
-            ssl = openTlsSocket(ip, timeoutMs);
+            ssl = openTlsSocket(ip, port, timeoutMs);
             OutputStream out = ssl.getOutputStream();
             String req = "GET " + DOWN_PATH + "?bytes=" + totalBytes + " HTTP/1.1\r\n"
                     + "Host: " + TRACE_HOST + "\r\n"
@@ -430,17 +437,17 @@ public class YouxuanProbe extends Plugin {
         }
     }
 
-    private long downloadSharded(String ip, long totalBytes, int shards, int timeoutMs) throws Exception {
+    private long downloadSharded(String ip, int port, long totalBytes, int shards, int timeoutMs) throws Exception {
         // 先用 1 个分片探路：确认服务器支持 Range（206），不支持直接走单流回退。
         long probeLen;
         try {
-            probeLen = downloadShard(ip, totalBytes, 0, Math.min(totalBytes, 1024 * 1024) - 1, timeoutMs);
+            probeLen = downloadShard(ip, port, totalBytes, 0, Math.min(totalBytes, 1024 * 1024) - 1, timeoutMs);
             if (probeLen <= 0) throw new IOException("empty range response");
         } catch (Exception rangeErr) {
             Log.i(TAG, "range unsupported for " + ip + ", falling back to streaming GET");
-            return downloadFull(ip, totalBytes, timeoutMs);
+            return downloadFull(ip, port, totalBytes, timeoutMs);
         }
-        if (shards == 1) return downloadFull(ip, totalBytes, timeoutMs);
+        if (shards == 1) return downloadFull(ip, port, totalBytes, timeoutMs);
 
         long shardSize = totalBytes / shards;
         ExecutorService pool = Executors.newFixedThreadPool(shards);
@@ -453,7 +460,7 @@ public class YouxuanProbe extends Plugin {
             final long end = (i == shards - 1) ? totalBytes - 1 : (start + shardSize - 1);
             pool.execute(() -> {
                 try {
-                    total.addAndGet(downloadShard(ip, totalBytes, start, end, timeoutMs));
+                    total.addAndGet(downloadShard(ip, port, totalBytes, start, end, timeoutMs));
                 } catch (Exception e) {
                     failures.incrementAndGet();
                     errors.add(e.getMessage());

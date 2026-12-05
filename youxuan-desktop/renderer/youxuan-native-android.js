@@ -46,18 +46,26 @@
   window.youxuanNative = {
     platform: 'android',
 
-    probe: function (ip, timeoutMs) {
-      return wrap(Native.probe({ ip: ip, timeoutMs: timeoutMs || 3000 }));
+    probe: function (ip, timeoutMs, opts) {
+      opts = opts || {};
+      var call = { ip: ip, timeoutMs: timeoutMs || 3000 };
+      /* 1.3.6 逐端口探测：端口合法才带给原生层（默认 443） */
+      var p = Math.round(+opts.port);
+      if (isFinite(p) && p >= 1 && p <= 65535) call.port = p;
+      return wrap(Native.probe(call));
     },
 
     download: function (ip, opts) {
       opts = opts || {};
-      return wrap(Native.download({
+      var call = {
         ip: ip,
         bytes: opts.bytes || 10 * 1024 * 1024,
         shards: opts.shards || 4,
         timeoutMs: opts.timeoutMs || 15000
-      }));
+      };
+      var p = Math.round(+opts.port);
+      if (isFinite(p) && p >= 1 && p <= 65535) call.port = p;
+      return wrap(Native.download(call));
     },
 
     resolve: function (host) {

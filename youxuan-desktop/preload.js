@@ -13,8 +13,9 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("youxuanNative", {
   platform: "electron",
 
-  /** 一次原生探测：{ok, ms, tcpMs, tlsMs, colo, loc} 或 {ok:false, error} */
-  probe: (ip, timeoutMs) => ipcRenderer.invoke("native:probe", ip, timeoutMs),
+  /** 一次原生探测：{ok, ms, tcpMs, tlsMs, colo, loc} 或 {ok:false, error}
+      opts.port：1.3.6 逐端口探测（不传按 443） */
+  probe: (ip, timeoutMs, opts) => ipcRenderer.invoke("native:probe", ip, timeoutMs, opts || {}),
 
   /** 逐 IP 下载测速：{ok, mbps, bytes, secs} 或 {ok:false, error} */
   download: (ip, opts) => ipcRenderer.invoke("native:download", ip, opts),
@@ -42,6 +43,14 @@ contextBridge.exposeInMainWorld("youxuanNative", {
 
   /** 下载更新：下载完先验 SHA256，对不上就删掉、绝不安装 */
   downloadUpdate: (opts) => ipcRenderer.invoke("native:downloadUpdate", opts),
+
+  /** 下载进度：主进程 native:updateProgress 事件；返回取消订阅函数（页面卸载/下载结束时调用） */
+  onUpdateProgress: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const listener = (_e, p) => cb(p || {});
+    ipcRenderer.on("native:updateProgress", listener);
+    return () => { try { ipcRenderer.removeListener("native:updateProgress", listener); } catch (e) { /* ignore */ } };
+  },
 
   /** 打开文件对话框读一个文本文件：{ok, name, text} / {ok:false, cancelled|error} */
   readTextFile: () => ipcRenderer.invoke("native:readTextFile"),
