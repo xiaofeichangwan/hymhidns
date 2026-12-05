@@ -219,7 +219,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   没有就 Windows `tracert -d -w 800 -h 18`、macOS/Linux `traceroute -n -w 1 -q 1 -m 18`。
   三网精品判定三层：已知网段（59.43.*=CN2、210.51.* / 218.105.*=CUII、223.120.*=CMIN2、
   202.97.*=163、219.158.*=169）→ ASN（AS4809/9929/58807/10099…）→ 运营商名称关键词；
-  在线查询 ipwho.is（备用 ip-api.com），内存缓存 + 单条 2.5s + 整轮 6s 预算。口径一律「去程」。
+  在线查询 ipwho.is（备用 ipapi.co，HTTPS），内存缓存 + 单条 2.5s + 整轮 6s 预算。口径一律「去程」。
   （1.3.6 起备用源改成 HTTPS 的 ipapi.co，明文 HTTP 已删除；59.43 不再硬标 CN2 GIA，AS9808 标 CMNET，见下条。）
   IPC：native:routeTrace → probe.traceRoute；preload routeTrace；界面在地区排名页。
   **nexttrace 是 GPL-3.0：只调命令行、解析输出，不复制它的源码**（本文件第一章红线）。
