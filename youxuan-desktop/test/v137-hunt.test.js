@@ -510,12 +510,12 @@ test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNote
 
 test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.10");
+  assert.equal(pkg.version, "1.3.11");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.10");
-  assert.equal(lock.packages[""].version, "1.3.10");
+  assert.equal(lock.version, "1.3.11");
+  assert.equal(lock.packages[""].version, "1.3.11");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
   assert.ok(web.includes("<title>在线优选静态版 v32</title>"), "网页版标题未升 v32");
@@ -529,11 +529,11 @@ test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -F
   assert.ok(ps.includes("Test-Path -LiteralPath $expected"));
 });
 
-test("工作流正本：setup-java 升到 v6，头部说明 1.3.10 的同步状态", () => {
+test("工作流正本：setup-java 升到 v6，头部说明当前版本的同步状态（1.3.11）", () => {
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("1.3.10 起：正本只改了这段头部说明"), "头部应说明 1.3.10 的状态");
+  assert.ok(y.includes("1.3.11 起：正本只改了这段头部说明"), "头部应说明 1.3.11 的状态");
   assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
   assert.ok(!y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "不该再留 1.3.8 的过时措辞");
   assert.match(y, /needs: \[test, android, windows\]/);

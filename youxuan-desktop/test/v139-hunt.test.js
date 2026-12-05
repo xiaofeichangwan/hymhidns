@@ -404,11 +404,11 @@ test("finishRouteRun：中途停止只清没轮到的行，旧值不许留（§�
 test("版本号：桌面 1.3.9 + 网页版 v32；package / lock / 两份 index.html / README / SYNC-RULES 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.10");
-  assert.equal(lock.version, "1.3.10");
-  assert.equal(lock.packages[""].version, "1.3.10");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
+  assert.equal(pkg.version, "1.3.11");
+  assert.equal(lock.version, "1.3.11");
+  assert.equal(lock.packages[""].version, "1.3.11");
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.9"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.9"));
   /* 网页版与安卓不跟着动 */

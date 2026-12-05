@@ -435,3 +435,35 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **版本**：桌面 1.3.9 → 1.3.10（package.json、package-lock 顶层、两份 index.html 徽标）；
   网页版仍 v32、安卓仍 1.2.0（未重建）。`updates.json` 的 windows 条目故意仍留 1.3.9。
 - **测试**：新增 `test/v1310-hunt.test.js`；旧的 11 列断言、版本断言与徽标断言同步改到 1.3.10。
+
+### 桌面版 1.3.11 / 网页版仍 v32（2026-12-05，见 handoff「接入 v5 新源（liaowan001/yilovezy）与 IPv6 方括号解析兼容」）
+
+- **全部原创**：本版没有同步任何上游新代码。两个新数据源是公开 GitHub raw 列表（只拉数据文件、不搬代码），
+  liaowan001/cf-best-ip 与 yilovezy/cf-best-ipv6 未登记进「借鉴项目登记」（不是借鉴功能想法，只是数据源，
+  与 IPDB 的数据文件同等对待）；若以后从这两个仓库借鉴功能，再按规矩登记。
+- **IPv6 解析（N7 的后续，原「完整 IPv6 解析 + 探测是另一项，不做」现已落地）**：
+  `parsePoolText` 认 `[v6]:端口#标注` / `[v6]#标注` / 裸 `v6#标注` / 裸 v6，方括号剥掉、端口只在
+  方括号后可带，按 RFC 5952 规范化（压缩小写）后去重；`[v4]:端口` 也认。写坏的 v6 仍记 `invalidV6`，
+  日志措辞从「暂不支持 IPv6 解析」改成「写法无法解析」。浏览器 fetch 回退探测与 vless/trojan 节点链接
+  用 `urlHostOf` 包方括号（`https://[2606:4700::1]:2053/...`），Node 侧（probe.js / WS 探测 / 下载）
+  本来就收裸字面量，不用改。资产、边缘池、手填 IP 读回改用 `normalizeIpAny`，不再只认 v4。
+- **真 CF 校验补 v6**：`CF_IPS6_CIDRS` 内置官方 ips-v6 的 2026-12-05 快照（v4 仍走实时拉取的
+  `cfState.cidrs`），新增 `ipv6InCidr` 按位比较；不加这层，优质库的段过滤会把 v6 候选整批筛掉。
+- **新源接入（优质 IP 库 → 实时源）**：`QUALITY_SOURCES` 5 → 7。
+  - `liaowan`：`liaowan001/cf-best-ip` 的 `三网优选.txt`（URL 里中文名做百分号编码），行格式
+    `IP:443#CleanIP优选 | 电信 | 48ms`，电信/联通/移动进来源分线标签。
+  - `yilovezy`：`yilovezy/cf-best-ipv6` 四个文件（`best_ips.txt` v4 行文本、`mobile_ips.txt` /
+    `cernet_ips.txt` v6 裸列表、`ip_pool.csv` 带表头 CSV），单文件失败只记日志，四个全失败才抛错。
+    新增 `parseIpPoolCsv`（BOM、引号字段、表头不当 IP、Colo→地区码、Network=mobile→CMCC）。
+  - 不纳入 countrymerge、BonXxe1 这类纯 CF 率过低的弱源。
+- **版本**：桌面 1.3.10 → 1.3.11（package.json、package-lock 顶层、两份 index.html 徽标）；
+  安卓 www 由 `ci/sync-android-www.py` 跟着渲染器同步（本版未重建 APK，安卓仍 1.2.0）；
+  `updates.json` 的 windows 条目故意仍留 1.3.9（不打标签、不发 Release）。
+- **网页版（v32）没同步的部分与原因**：网页版 `youxuan/index.html` 里有同一套 `parsePoolText`
+  与 5 个实时源，本轮按「桌面 + 安卓优先」只改共用渲染器；网页版要一起改的是同一批解析器与源列表，
+  另加浏览器探测的方括号 URL。留待网页版 v33 一轮做，避免半套（源接进来却把 v6 当无效丢掉）。
+- **测试**：新增 `test/v1311-sources.test.js`（22 个用例：四种 v6 写法、规范化去重、方括号 IPv4、
+  写坏 v6 计数、CSV 表头/引号/Colo/Network、两个源的真样本解析、单文件失败、全失败、未知源、
+  isTrueCfIp v6 与 /29 位比较、源列表与卡面文案、URL 占位、版本与 updates.json 不变量）。
+  旧用例相应更新：N7 的「v6 记无效」改成「v6 进池」、v29 的源列表 5→7 与 mock 补两个新源、
+  v135 的 parsePoolText 沙箱改用块首锚点、v31 的 parsePoolText 提取范围、各版本徽标断言。

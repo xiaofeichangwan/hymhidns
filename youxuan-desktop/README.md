@@ -50,6 +50,30 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.11 新增（2026-12-05，IPv6 方括号解析 + v5 两个新数据源）：
+
+- **IPv6 候选解析（解析器首次真正支持 v6）**：`parsePoolText` 认 `[2606:4700::1]:443#EDU-v6-HKG`、
+  `[2606:4700::1]#标注`、`2606:4700::1#标注`、裸 IPv6 四种写法（方括号会剥掉，端口只在方括号后可带），
+  按 RFC 5952 规范成压缩小写形式做去重与显示；`[104.18.39.241]:8443` 这种方括号 IPv4 也认。
+  写坏的 v6（半截方括号、缺组、v6 CIDR）仍记 `invalidV6`，不再静默吞掉。浏览器 fetch 回退探测与
+  vless/trojan 节点链接用 `urlHostOf` 给 v6 地址包方括号（`https://[2606:4700::1]:2053/...`），
+  否则 URL 非法、探测必失败。资产、边缘池、手填 IP 读回也不再按 `isIPv4` 一刀切。
+- **真 CF 校验补 IPv6**：`CF_IPS6_CIDRS` 内置 Cloudflare 官方 ips-v6 的 2026-12-05 快照
+  （2400:cb00::/32、2606:4700::/32、2803:f800::/32、2405:b500::/32、2405:8100::/32、
+  2a06:98c0::/29、2c0f:f248::/32），`isTrueCfIp` 加 v6 分支与按位比较的 `ipv6InCidr`；
+  不加这层，v6 候选会被「真 CF 段过滤」整批筛掉。
+- **v5 新源 ①（liaowan001/cf-best-ip）**：三网优选 `三网优选.txt`（`IP:443#CleanIP优选 | 电信 | 48ms`），
+  进「优质 IP 库 → 实时源并合并」，行里的电信/联通/移动进来源分线标签。
+- **v5 新源 ②（yilovezy/cf-best-ipv6）**：一次拉四个文件——`best_ips.txt`（v4 行文本）、
+  `mobile_ips.txt` / `cernet_ips.txt`（v6 裸列表）、`ip_pool.csv`（带表头 CSV，v4+v6 混排）；
+  新增 `parseIpPoolCsv`（BOM、引号字段、表头不当 IP、Colo→地区码、Network=mobile→CMCC），
+  单文件失败只记日志、其余照常合并，四个都失败才报错。
+- **不纳入**：countrymerge、BonXxe1 这类纯 CF 率过低的弱源。
+- **版本**：桌面 1.3.10 → 1.3.11（package.json、package-lock 顶层、两份 index.html 徽标）；
+  网页版仍 v32（同款解析器待 v33 同步）、安卓 www 跟着渲染器同步（未重建 APK）。
+  `updates.json` 的 windows 条目**故意仍留 1.3.9**，等推 v1.3.11 标签时由 release job 回写；
+  本版不打标签、不发 Release。
+
 v1.3.10 新增（2026-12-05，终点延迟止血 + TCP 路由 + 第 12 列 by_slot + 1.3.9 P3 收尾）：
 
 - **终点延迟严格校验（止血：手机流量线上数据污染）**：`tracehunt.js` 的 `lastHopMs(hops, targetIp)`

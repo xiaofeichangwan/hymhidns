@@ -104,6 +104,8 @@ function loadProbeOnce(extra) {
   vm.createContext(sandbox);
   vm.runInContext(extractFunction(script, "normalizePort"), sandbox);
   vm.runInContext(extractFunction(script, "resolveProbePort"), sandbox);
+  /* 1.3.11：浏览器分支用 urlHostOf 给 IPv6 地址包方括号（v4 原样返回） */
+  sandbox.urlHostOf = (ip) => (String(ip).indexOf(":") >= 0 ? "[" + String(ip).replace(/^\[|\]$/g, "") + "]" : String(ip));
   vm.runInContext(extractFunction(script, "probeOnce"), sandbox);
   return { probeOnce: sandbox.probeOnce, calls };
 }
@@ -317,12 +319,12 @@ test("工作流正本：release 需要 test，且 v* 标签时正本不一致直
 
 test("桌面版版本号跟随 package.json（当前 1.3.9）：package-lock 顶层与徽标一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.10");
+  assert.equal(pkg.version, "1.3.11");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.10");
-  assert.equal(lock.packages[""].version, "1.3.10");
+  assert.equal(lock.version, "1.3.11");
+  assert.equal(lock.packages[""].version, "1.3.11");
   for (const p of [RENDERER, ROOT_HTML, ANDROID_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"), p + " 徽标未升 1.3.9");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"), p + " 徽标未升 1.3.9");
   }
   assert.ok(pkg.scripts.test.includes("test/v136-upgrade.test.js"), "test 脚本未补 v136");
 });

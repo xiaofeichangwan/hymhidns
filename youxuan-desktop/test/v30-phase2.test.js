@@ -68,6 +68,8 @@ function loadProbeOnce(fetchStub, nowValues) {
   /* 1.3.6：probeOnce 会先 normalizePort 解析端口，沙箱里要把这两个纯函数一起带上 */
   vm.runInContext(extractFunction(rendererScript, "normalizePort"), sandbox);
   vm.runInContext(extractFunction(rendererScript, "resolveProbePort"), sandbox);
+  /* 1.3.11：浏览器分支用 urlHostOf 给 IPv6 地址包方括号 */
+  sandbox.urlHostOf = (ip) => (String(ip).indexOf(":") >= 0 ? "[" + String(ip).replace(/^\[|\]$/g, "") + "]" : String(ip));
   vm.runInContext(extractFunction(rendererScript, "probeOnce"), sandbox);
   return sandbox.probeOnce;
 }
@@ -110,16 +112,18 @@ function runEdgePoolLoad(d) {
     "if(Array.isArray(d.edgePool)){",
     endMark);
   const inner = block.slice(0, block.length - "\n  /* N5".length);
-  const fn = new Function("d", "isIPv4",
+  /* 1.3.11：边缘池过滤改成 normalizeIpAny（v4/v6 都收），注入只判地址形状的桩 */
+  const fn = new Function("d", "normalizeIpAny",
     "var edgePool=[];\n" + inner + "\nreturn edgePool;");
   const isIPv4Src = extractFunction(rendererScript, "isIPv4");
   const sb = { Date };
   vm.createContext(sb);
   vm.runInContext(isIPv4Src, sb);
-  return fn.call(null, d, sb.isIPv4);
+  const normalizeIpAny = (v) => (typeof v === "string" && (sb.isIPv4(v) || (/^[0-9a-f:]+$/i.test(v) && v.indexOf(":") >= 0)) ? v : null);
+  return fn.call(null, d, normalizeIpAny);
 }
 
-test("1.3.3 边缘池读回：只留合法 IPv4，超 30 天的删掉，无 at 的删掉", () => {
+test("1.3.3→1.3.11 边缘池读回：只留合法地址（v4/v6），超 30 天的删掉，无 at 的删掉", () => {
   const now = Date.now();
   const day = 24 * 3600 * 1000;
   const d = { edgePool: [
@@ -130,7 +134,8 @@ test("1.3.3 边缘池读回：只留合法 IPv4，超 30 天的删掉，无 at �
     { ip: "2001:db8::1", region: null, att: 3, fail: 1, samples: [], at: new Date(now).toISOString() },
   ] };
   const pool = runEdgePoolLoad(d);
-  assert.deepEqual(pool.map((e) => e.ip), ["1.1.1.1"]);
+  /* 1.3.11 起 IPv6 也是合法候选：2001:db8::1 保留，not-an-ip / 过期 / 无 at 的仍删 */
+  assert.deepEqual(pool.map((e) => e.ip), ["1.1.1.1", "2001:db8::1"]);
 });
 
 test("1.3.3 边缘池读回：超过 200 条只留前 200，att/fail 取整、samples 只留有限数", () => {
@@ -423,9 +428,9 @@ test("1.3.3 runTest 接入：WS 只测保留名单前 30（stage 内切片），
 /* ================= ⑤ 版本与渲染接线 ================= */
 
 test("版本号与徽标一致（当前 1.3.9 · 基于网页版 v32）；根副本逐字节相同", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.10");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.11");
   assert.equal(rendererHtml, fs.readFileSync(ROOT_HTML_PATH, "utf8")); /* 根目录是同款副本 */
 });
 

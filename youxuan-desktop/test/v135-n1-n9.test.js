@@ -167,13 +167,16 @@ function runEdgePoolLoad135(d) {
     "if(Array.isArray(d.edgePool)){",
     endMark);
   const body = block.slice(0, block.length - "\n  /* N5".length);
-  const fn = new Function("d", "isIPv4",
+  /* 1.3.11：loadState 的边缘池过滤从 isIPv4 改成 normalizeIpAny（v4/v6 都收），
+     这里注入一个只看地址族形状的桩，用例数据全是 v4，行为与真实现一致 */
+  const fn = new Function("d", "normalizeIpAny",
     "var edgePool=[];\n" + body + "\nreturn edgePool;");
   const isIPv4Src = extractFunction(rendererScript, "isIPv4");
   const sb = { Date };
   vm.createContext(sb);
   vm.runInContext(isIPv4Src, sb);
-  return fn.call(null, d, sb.isIPv4);
+  const normalizeIpAny = (v) => (typeof v === "string" && (sb.isIPv4(v) || (/^[0-9a-f:]+$/i.test(v) && v.indexOf(":") >= 0)) ? v : null);
+  return fn.call(null, d, normalizeIpAny);
 }
 
 test("N3 collectState：边缘池映射含 edgePromoted（两端一致）", () => {
@@ -455,58 +458,72 @@ function loadPoolText() {
     console,
     detectRegion: () => null,
     lineRegionHint: () => null,
-    carrierTagOf: () => null,
+    carrierTagOf: (v) => (String(v == null ? "" : v).indexOf("CMCC") >= 0 ? "CMCC" : null),
   };
   vm.createContext(sandbox);
   for (const n of ["isIPv4", "jsonPoolItems"]) {
     vm.runInContext(extractFunction(rendererScript, n), sandbox);
   }
-  /* parsePoolText 含正则 {1,3}，naive 大括号计数的 extractFunction 提不出来，改用显式块锚点 */
+  /* parsePoolText 含正则 {1,3}，naive 大括号计数的 extractFunction 提不出来，改用显式块锚点；
+     1.3.11 起块首多了 normalizeIpV6 / parseHostPortToken / normalizeIpAny 等 helper，
+     所以从块首注释起取整段 */
   const block = extractBlock(rendererScript,
-    "function parsePoolText(text){",
+    "/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名",
     "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6};\n}");
   vm.runInContext(block, sandbox);
   return sandbox;
 }
 
-test("N7 parsePoolText：IPv6 行计入无效并单记 invalidV6，时间串/测速尾巴不算", () => {
+test("N7→1.3.11 parsePoolText：合法 IPv6 进池（方括号 / 端口 / 标注），写坏的 v6 仍记 invalidV6", () => {
   const R = loadPoolText();
   const r = R.parsePoolText([
     "1.2.3.4#HK",
-    "[2400:cb00]#HK",
-    "2409:8c00:0:1::1",
-    "::1",
+    "[2606:4700::1]:443#EDU-v6-HKG",
+    "[2606:4700::2]#标注",
+    "2606:4700::3#CMCC",
+    "2606:4700::4",
     "12:30:45",
-    "1:2:3:4:5:6:7:8",
     "测速 100 Mbps",
+    "[2400:cb00]#HK",
+    "2606:4700::/32",
   ].join("\n"));
-  assert.equal(r.entries.length, 1);
-  assert.equal(r.entries[0].ip, "1.2.3.4");
-  assert.equal(r.invalid, 3); /* 3 行 IPv6；时间串、全数字完整形式、测速尾巴均不计 */
-  assert.equal(r.invalidV6, 3);
+  const v6 = r.entries.filter((e) => e.ip.indexOf(":") >= 0);
+  assert.equal(r.entries.length, 5); /* 1 个 v4 + 4 个 v6 */
+  assert.equal(v6.length, 4);
+  assert.equal(v6[0].ip, "2606:4700::1");
+  assert.equal(v6[0].port, 443);
+  assert.equal(v6[1].ip, "2606:4700::2");
+  assert.equal(v6[1].port, null);
+  assert.equal(v6[2].carrier, "CMCC"); /* 裸 IPv6#CMCC 也认分线 */
+  /* 时间串 / 测速尾巴不算；[2400:cb00] 缺组、v6 CIDR 不支持展开 → 都记 invalidV6 */
+  assert.equal(r.invalid, 2);
+  assert.equal(r.invalidV6, 2);
 });
 
-test("N7 parsePoolText：JSON 里的 IPv6 ip 也计入无效", () => {
+test("N7→1.3.11 parsePoolText：JSON / JSONL 里的 IPv6 ip 也进池（规范化后去重）", () => {
   const R = loadPoolText();
   const r = R.parsePoolText(JSON.stringify([
     { ip: "2409:8c00::1", country: "HK" },
+    { ip: "2409:8C00:0:0:0:0:0:1", country: "HK" },
     { ip: "1.2.3.4", country: "HK" },
   ]));
-  assert.equal(r.entries.length, 1);
-  assert.equal(r.invalid, 1);
-  assert.equal(r.invalidV6, 1);
+  assert.equal(r.entries.length, 2); /* 同一个地址的两种写法只算一条 */
+  assert.equal(r.entries.filter((e) => e.ip === "2409:8c00::1").length, 1);
+  assert.equal(r.invalid, 0);
+  assert.equal(r.invalidV6, 0);
 });
 
-test("N7 提示链：mergeEntries 与 IPDB/优质库日志带 IPv6 行数，两端一致", () => {
-  for (const [name, script] of [["桌面", rendererScript], ["网页", webScript]]) {
-    assert.ok(script.includes("function mergeEntries(key, label, entries, invalid, invalidV6)"),
-      name + " mergeEntries 未接 invalidV6 参数");
-    assert.ok(script.includes('其中 IPv6 行 "+invalidV6+" 个，暂不支持 IPv6 解析'),
-      name + " mergeEntries 日志缺 IPv6 行数");
-    assert.ok(script.includes("totalInvalidV6"), name + " 缺 totalInvalidV6 累计");
-    assert.ok(script.includes("invalidV6:parsed.invalidV6||0") || script.includes("invalidV6:invalidV6"),
-      name + " fetchQualitySource 返回缺 invalidV6");
-  }
+test("N7 提示链：mergeEntries 与 IPDB/优质库日志带 IPv6 行数（桌面 1.3.11 起改称「写法无法解析」）", () => {
+  assert.ok(rendererScript.includes("function mergeEntries(key, label, entries, invalid, invalidV6)"),
+    "桌面 mergeEntries 未接 invalidV6 参数");
+  assert.ok(rendererScript.includes('其中 IPv6 行 "+invalidV6+" 个写法无法解析'),
+    "桌面 mergeEntries 日志缺新的 IPv6 行数措辞");
+  assert.ok(rendererScript.includes("totalInvalidV6"), "桌面缺 totalInvalidV6 累计");
+  assert.ok(rendererScript.includes("invalidV6:parsed.invalidV6||0") || rendererScript.includes("invalidV6:invalidV6"),
+    "桌面 fetchQualitySource 返回缺 invalidV6");
+  /* 网页版仍是 v32 口径：不解 IPv6、只记 invalidV6，等网页版同步（v33）时一起改 */
+  assert.ok(webScript.includes('其中 IPv6 行 "+invalidV6+" 个，暂不支持 IPv6 解析'),
+    "网页版 v32 的旧措辞不该在这一轮被改动");
 });
 
 /* ================= N8: “恢复默认设置”改 toast + 分按钮 ================= */
@@ -729,12 +746,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.9 · 基于网页版 v32 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
   assert.ok(webHtml.includes("<title>在线优选静态版 v32</title>"));
   assert.ok(webHtml.includes(">v32</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.10");
+  assert.equal(pkg.version, "1.3.11");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

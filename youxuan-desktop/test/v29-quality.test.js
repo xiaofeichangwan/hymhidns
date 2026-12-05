@@ -140,8 +140,21 @@ function loadRenderer() {
     extractFunction(rendererScript, "mergeEntries"),
     extractTemplateVar(rendererScript, "QUALITY_POOL_TEXT"),
     extractArrayVar(rendererScript, "QUALITY_SOURCES"),
+    /* 1.3.11 两个新源的 URL 常量 */
+    ...["LIAOWAN_URL","Y6_BEST_URL","Y6_MOBILE_URL","Y6_CERNET_URL","Y6_POOL_URL"].map((n) => {
+      const m = rendererScript.match(new RegExp("var " + n + " = \"[^\"]*\";"));
+      assert.ok(m, "var " + n + " not found in renderer");
+      return m[0];
+    }),
+    extractFunction(rendererScript, "csvSplitLine"),
+    extractFunction(rendererScript, "parseIpPoolCsv"),
+    extractVar(rendererScript, "CSV_COLO_REGION"),
+    extractVar(rendererScript, "CSV_NET_CARRIER"),
     extractArrayVar(rendererScript, "CF_SPECTRUM_CIDRS"),
+    extractArrayVar(rendererScript, "CF_IPS6_CIDRS"),
     extractFunction(rendererScript, "ipInCidr"),
+    extractFunction(rendererScript, "ipv6ToHex"),
+    extractFunction(rendererScript, "ipv6InCidr"),
     extractFunction(rendererScript, "isTrueCfIp"),
     extractFunction(rendererScript, "fetchPostText"),
     extractFunction(rendererScript, "normalizeCf090227"),
@@ -354,6 +367,10 @@ function mockFetchAllSuccess() {
     if (url.includes("cf.090227.xyz/cmcc")) return { ok: true, text: async () => bodies.cf090227Cmcc };
     if (url.includes("cf.090227.xyz/cu")) return { ok: true, text: async () => bodies.cf090227Cu };
     if (url.includes("cf.090227.xyz/ct")) return { ok: true, text: async () => bodies.cf090227Ct };
+    /* 1.3.11 新增的两个源：这个用例只验原来 5 个源的合并/过滤口径，新源给空正文
+       （真解析在 test/v1311-sources.test.js 里单独测），空正文不影响计数与状态 */
+    if (url.includes("liaowan001/cf-best-ip")) return { ok: true, text: async () => "" };
+    if (url.includes("yilovezy/cf-best-ipv6")) return { ok: true, text: async () => "" };
     return { ok: false, status: 404, text: async () => "" };
   };
   impl.calls = calls;
@@ -479,16 +496,18 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
 test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.10");
-  // QUALITY_SOURCES：5 个源，key 与 label 按规约
+  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.11");
+  // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
-  assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227"]);
+  assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
   assert.equal(R.QUALITY_SOURCES[0].label, "BestCF 分运营商榜 (DustinWin)");
   assert.equal(R.QUALITY_SOURCES[1].label, "微测网 (wetest.vip)");
   assert.equal(R.QUALITY_SOURCES[2].label, "CloudFlareYes (HostMonit)");
   assert.equal(R.QUALITY_SOURCES[3].label, "VPS789 开放 API");
   assert.equal(R.QUALITY_SOURCES[4].label, "cf.090227.xyz 三网端点");
+  assert.equal(R.QUALITY_SOURCES[5].label, "三网优选 (liaowan001)");
+  assert.equal(R.QUALITY_SOURCES[6].label, "CF 优选 v6 (yilovezy)");
   assert.deepEqual(norm(R.CF_SPECTRUM_CIDRS), ["188.164.248.0/24"]);
   // PANEL_TABS / SRC_META / STAT_ROWS 接线
   assert.ok(rendererHtml.includes('{kind:"quality", label:"优质 IP 库"}'));
@@ -508,6 +527,6 @@ test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

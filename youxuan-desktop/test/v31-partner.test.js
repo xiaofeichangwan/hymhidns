@@ -179,7 +179,9 @@ function loadPool() {
     extractFunction(rendererScript, "jsonPoolItems"),
     extractFunction(rendererScript, "lineRegionHint"),
     extractFunction(rendererScript, "carrierTagOf"),
-    extractBlock(rendererScript, "function parsePoolText(text){",
+    /* 1.3.11：parsePoolText 依赖块内的 normalizeIpV6 / parseHostPortToken / normalizeIpAny，
+       所以从块首注释起取整段（含 helper），不再只取函数本体 */
+    extractBlock(rendererScript, "/* 解析列表文本：纯 IP、IP:端口#地区、CIDR 段、中文名",
       "  return {entries:entries, cidrs:cidrs, invalid:invalid, invalidV6:invalidV6};\n}"),
     extractFunction(rendererScript, "expandCidr"),
     extractFunction(rendererScript, "expandCidrList"),
@@ -628,8 +630,8 @@ test("红线：三网追踪工具引用在桌面代码里 0 处残留（不区�
 });
 
 test("红线：版本号跟随 package.json（当前 1.3.9）、网页 v32；N6 桌面 dlValueOf 保留线路兜底", () => {
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.10");
-  assert.ok(rendererHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"), "徽标版本不对");
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.11");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"), "徽标版本不对");
   const deskFn = extractFunction(rendererScript, "dlValueOf");
   assert.ok(deskFn.includes("lineInfo.down"), "N6：桌面版 dlValueOf 应保留线路兜底（伙伴的去兜底只改网页版，不合进来）");
 });

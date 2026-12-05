@@ -380,24 +380,24 @@ test("面板表格：12 列，第 12 列表头是「分时段命中」，空表 
   assert.ok(d.includes('colspan="12"'));
 });
 
-test("D5：ci/workflow-ci-and-build.yml 头部改到 1.3.10 口径，不再提 v1.3.8", () => {
+test("D5：ci/workflow-ci-and-build.yml 头部改到 1.3.11 口径，不再提 v1.3.8", () => {
   const w = fs.readFileSync(WORKFLOW_MIRROR, "utf8");
-  assert.ok(w.includes("1.3.10"));
+  assert.ok(w.includes("1.3.11"));
   assert.ok(!/1\.3\.8/.test(w.split("\n").slice(0, 12).join("\n")), "头部注释不应再出现 v1.3.8");
-  assert.ok(w.includes("v1.3.10 发版前"), "要写清发版前需覆盖到 .github/workflows");
+  assert.ok(w.includes("v1.3.11 发版前"), "要写清发版前需覆盖到 .github/workflows");
 });
 
-/* ================= ⑥ 版本 1.3.10 ================= */
+/* ================= ⑥ 版本（当前 1.3.11） ================ */
 
-test("版本号：桌面 1.3.10（package / lock / 两份 index.html / README / SYNC-RULES）", () => {
+test("版本号：桌面 1.3.11（package / lock / 两份 index.html / README / SYNC-RULES）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.10");
-  assert.equal(lock.version, "1.3.10");
-  assert.equal(lock.packages[""].version, "1.3.10");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.10"));
-  assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.10"));
+  assert.equal(pkg.version, "1.3.11");
+  assert.equal(lock.version, "1.3.11");
+  assert.equal(lock.packages[""].version, "1.3.11");
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.11"));
+  assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.11"));
   assert.ok(pkg.scripts.test.includes("test/v1310-hunt.test.js"));
 });
