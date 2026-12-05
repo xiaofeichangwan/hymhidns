@@ -1,10 +1,11 @@
 # ⚠️ 这份文件要放到 .github/workflows/ci-and-build.yml 才会生效。
 #
-# **1.3.7 起正本与仓库里生效的那份暂时不一致**：本轮只把 setup-java v4 升到了 v6，
-# 而 GitHub App 没有 workflows 权限，推不了 .github/workflows/。发版前请把本文件整份
-# 覆盖到 .github/workflows/ci-and-build.yml 再推 v1.3.7 标签（推标签时正本不一致会直接
-# 拦下发版，这是故意的）。不改也行，只是 android job 会继续报 setup-java 的 Node 20
-# 弃用警告。
+# **1.3.8 起：正本与仓库里生效的那份重新出现差异，原因只是本文件的头部注释**。
+# 1.3.7 发版时仓库所有者已把正本（含 setup-java v6）整份覆盖过生效文件；本轮
+# 只改了这段过时的「暂时不一致」说明，构建步骤一个字没动，所以生效文件的行为
+# 与正本相同。下次发版（v1.3.8）前仍请把本文件整份覆盖到
+# .github/workflows/ci-and-build.yml——推标签时一致性检查不一致会直接 exit 1
+# （这是故意的闸门）。不改也能跑，只是 main 分支的测试 job 会提示一句 warning。
 #
 # 为什么要手动放：仓库连接的 GitHub App（Pickle，app_id 5274876）只有
 # contents / actions / issues / pull_requests / statuses 权限，没有 workflows 权限，
