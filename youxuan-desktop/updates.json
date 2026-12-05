@@ -1,5 +1,5 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.7 + android 1.2.0（v1.3.7 已发版，Release 标记 Latest）。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.7 + android 1.2.0（v1.3.7 已发版，Release 标记 Latest）；1.3.8 开发已完成但未打标签，windows 条目仍指 1.3.7，推 v1.3.8 标签后由 release job 回写。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
@@ -12,7 +12,7 @@
   "windows": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.7-portable.exe",
     "minVersion": "1.1.0",
-    "releaseNotes": "1.3.7：路由追踪并发 1–5 路（默认 4，可随时停止，面板顺序按目标列表固定）；Rule C 判定出境跳后的 CN2/CUII/CMIN2，分高/中/低置信，全超时或全私网路径标「未判定」并写明原因；狩猎记录表九列（IP/线路/时段/跳数/出境跳/优质ASN/置信度/延迟/备注），可导出 CSV（UTF-8 BOM）或复制 Markdown；P0 预设 46 条「导入并验」直接开验、不被 Top N 抽走；Top N 上限 30→100；冻结 223.120.* 的 CMIN2 前缀映射，只认实查 ASN（AS58807 CMIN2 / AS58453 CMI）；安卓 1.2.0：应用内检查更新与下载桥接补齐（下载后校验 SHA256，对上才开系统安装器，不静默安装）；测试用自签证书改为运行时生成，仓库不再带私钥；网页版同步 v32。",
+    "releaseNotes": "1.3.8：狩猎记录表补「抖动」「命中次数」两列（共 11 列，对齐《三网精品狩猎方案》§3.4）——抖动 = 同一 (IP, 线路) 全部成功终点延迟的样本标准差（分母 n−1，1 位小数，不足 2 次显示「—」），命中次数跨时段累计；每次追踪都留一条明细（本机最多 1000 条），面板新增 11 列表格与「新一轮 / 清空记录」，CSV / Markdown 导出含全部历史明细。AS23764 按中国电信国际 CTGNet 归类，不再当国内普通段。应用内更新改走 Electron net 模块，自动读取 Windows 系统代理，国内开代理下载不再被 ECONNRESET；重定向 ≤5、超时、字节上限、SHA256 校验与失败删 .part 全部保留。收尾：同步抛错不再误标「未验」，私钥扫描改递归全仓。安卓 1.2.0、网页版 v32 不变。",
     "sha256": "f6696c75b315e2fbcde72e5563199732c94f30c80f30af9b118d0de78575cf0c",
     "version": "1.3.7"
   }
