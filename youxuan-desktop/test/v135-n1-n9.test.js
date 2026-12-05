@@ -726,15 +726,15 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
   assert.ok(!cs.includes("histRange"), "collectState 不应持久化筛选状态");
 });
 
-/* ================= 版本：桌面版 1.3.5 · 基于网页版 v31 ================= */
+/* ================= 版本：桌面版 1.3.8 · 基于网页版 v32 ================= */
 
-test("版本 1.3.5/v31：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.7 · 基于网页版 v32"));
+test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.8 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.8 · 基于网页版 v32"));
   assert.ok(webHtml.includes("<title>在线优选静态版 v32</title>"));
   assert.ok(webHtml.includes(">v32</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.7");
+  assert.equal(pkg.version, "1.3.8");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

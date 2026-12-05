@@ -52,7 +52,11 @@ const ASN_TABLE = {
   4809: { carrier: "ct", tier: "premium", label: "CN2" },
   4134: { carrier: "ct", tier: "backbone", label: "163" },
   4812: { carrier: "ct", tier: "backbone", label: "CTC" },
-  23764: { carrier: "ct", tier: "backbone", label: "CTG" },
+  /* AS23764 = China Telecom Global（CTGNet）的国际骨干 ASN，不是国内普通段。
+     2026-12-05 1.3.8 评审纠偏：以前错误标成 backbone「CTG」并被 rule C 当国内段跳过，
+     实际上它承载跨境流量，应是「出境跳」候选/境外段。tier 用 other（不是 premium：
+     CTGNet 不是 CN2/CUII/CMIN2 这类精品线路，不能给它加命中）。 */
+  23764: { carrier: "ct", tier: "other", label: "CTGNet（国际骨干）" },
   9929: { carrier: "cu", tier: "premium", label: "CUII" },
   10099: { carrier: "cu", tier: "premium", label: "CUG" },
   4837: { carrier: "cu", tier: "backbone", label: "169" },
@@ -98,6 +102,9 @@ const SEGMENT_RULES = [
 /* 在线查询只给 org/isp 时按关键词判运营商（顺序敏感） */
 const ORG_RULES = [
   { re: /next\s*carrying|cn2|4809/i, carrier: "ct", tier: "premium", label: "CN2" },
+  /* CTGNet（China Telecom Global，AS23764）的 org 常写成 China Telecom Global；
+     必须先于下面的「China Telecom」国内骨干规则匹配，否则只看 org 时会被误判成 163。 */
+  { re: /ctgnet|china\s*telecom\s*global|中国电信国际/i, carrier: "ct", tier: "other", label: "CTGNet（国际骨干）" },
   { re: /china\s*telecom|chinatelecom|chinanet|中国电信/i, carrier: "ct", tier: "backbone", label: "163" },
   { re: /china\s*unicom|chinaunicom|unicom|中国联通|中国网通/i, carrier: "cu", tier: "backbone", label: "169" },
   { re: /china\s*mobile\s*international|cmi/i, carrier: "cm", tier: "backbone", label: "CMI" },
@@ -450,13 +457,16 @@ function summarizeRoute(hops) {
      - `* * *`（超时跳）永远不算命中。
 
    「出境跳」怎么定（可解释、不依赖地理位置库）：从第 1 跳起跳过本机私网跳和
-   国内普通接入/骨干跳（163 / 169 / CMNET / CTC / CTG / CMI），第一个不是这些的
+   国内普通接入/骨干跳（163 / 169 / CMNET / CTC / CMI），第一个不是这些的
    公网跳就是出境跳。这样 202.97（163）之后紧跟的 59.43（CN2）本身就算「出境跳
    那一跳」，不会被当成国内段漏掉；纯 169 一路到 Cloudflare 的路径出境跳就是 CF
-   边缘，后面没有精品段，判不命中。 */
+   边缘，后面没有精品段，判不命中。
+   **AS23764（CTGNet，中国电信国际）不在这里**：它是国际骨干/境外段，跳过它
+   会把出境跳往后推错（1.3.8 修正）。CTGNet 只有 ASN/org 能认，网段不猜。 */
 
 const RULE_C_PREMIUM_LABELS = ["CN2", "CUII", "CMIN2"];
-const DOMESTIC_BACKBONE_LABELS = ["163", "169", "CMNET", "CTC", "CTG", "CMI"];
+/* 只有真正的国内接入/骨干 label。AS23764（CTGNet）是国际骨干，绝不列进来。 */
+const DOMESTIC_BACKBONE_LABELS = ["163", "169", "CMNET", "CTC", "CMI"];
 
 /** 这一跳是不是 rule C 认的优质段（CN2 / CUII / CMIN2，含前缀兜底判出来的） */
 function isRuleCPremiumHop(h) {

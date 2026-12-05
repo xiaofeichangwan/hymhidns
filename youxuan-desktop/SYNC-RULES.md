@@ -355,3 +355,35 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   没有 workflows 权限），发 v1.3.7 标签前要人手动把正本覆盖过去，否则一致性检查会拦下发版。
 - **测试**：`test/v137-hunt.test.js` 34 个（并发上限/顺序/取消/错误隔离、rule C 八种情形、223.120 冻结、
   P0 预设 46 条、记录表 CSV/MD、接线、安卓桥接与版本、发版脚本、无私钥）。全量 356 个（354 通过 + 2 跳过）。
+
+### 桌面版 1.3.8 / 网页版仍 v32（2026-12-05，见 handoff「开发 1.3.8：狩猎记录表抖动/命中列、CTG映射与更新器走系统代理」）
+
+- **全部原创**：本版没有同步任何上游新代码。四个上游项目（CFST-GUI、MIKASA、cfnb、IPDB）
+  2026-12-05 健康检查后无结构变化；nexttrace 仍只调命令行、解析输出，没有复制它的 GPL 源码。
+- **狩猎记录表 11 列（1.3.8）**：对齐《三网精品狩猎方案》§3.4，新增「抖动」「命中次数」：
+  - 每次追踪都写一条测量明细到 `DS.huntSamples`（最多 1000 条，最旧先丢），不再只有当前面板结果；
+    「新一轮」只换 `DS.huntSessionAt` 会话标记（历史样本保留），「清空记录」确认后清空明细。
+  - 抖动 = 同一 (ip, line) 下所有成功终点延迟的**样本标准差**（分母 n−1；`sampleStdDev`，
+    保留 1 位小数；样本 < 2 显示「—」）。命中次数 = 同一 (ip, line) 下 rule C 命中的累计次数，
+    跨时段累加；多轮时每行备注补「累计 N 次测量（P 个时段），命中 H 次」。
+  - 前端新增 11 列表格（最近 200 条）、聚合句统计；CSV / Markdown 导出含全部历史明细，
+    列顺序 `IP/前缀, 线路, 时段, 跳数, 出境跳, 优质ASN, 置信度, 终点延迟ms, 抖动, 命中次数, 备注`。
+- **AS23764 = CTGNet（中国电信国际）**：从国内普通段移出，`tier: "other"`、label「CTGNet（国际骨干）」，
+  `DOMESTIC_BACKBONE_LABELS` 删掉 `CTG`；只有 ASN/org（CTGNet / China Telecom Global）能认，
+  网段不猜。rule C 的出境跳因此不再越过它。
+- **更新器走系统代理（用户 2026-12-05 定）**：`updater.js` 新增 `resolveNetModule`，
+  Electron 主进程优先 `electron.net.request`（`redirect: "manual"` 自己数重定向，空闲超时、
+  `followRedirect`、`abort`），非 Electron / `deps.forceNode` 回退 Node `https/http`；
+  `deps.net` 可注入 mock。两条路径都保留重定向 ≤ 5、只收 200、字节上限、SHA256 严格校验、
+  失败删 `.part`。新增 `test/updater-net.test.js` 12 个用例。
+- **收尾**：`traceList` 里 worker 同步抛错（runPool 的 `{__error}`）不再被标「未验（已停止）」，
+  改标「追踪失败：trace-exception:…」并记测量；私钥扫描测试递归全仓（跳过 node_modules/.git/dist 等）；
+  `test/fixtures/README.md` 与 `tls.js` 注释里会触发 naive 扫描的字面标记已改写成描述；
+  `ci/workflow-ci-and-build.yml` 头部改为 1.3.8 口径；修正 v29/v30/v135/v136/v137 里滞后的测试名称与版本断言。
+- **版本**：桌面 1.3.7 → 1.3.8（package.json、package-lock 顶层、徽标）；网页版仍 v32、安卓仍 1.2.0（未重建）。
+  `updates.json` 的 windows 条目**故意仍留 1.3.7**，等推 v1.3.8 标签时由 release job 回写真实 version/URL/SHA。
+- **测试**：全量 385 个（383 通过 + 2 个环境跳过）、0 失败；新增 `test/v138-hunt.test.js` 12 个、
+  `test/updater-net.test.js` 12 个，`test/netroute.test.js` 加 CTGNet 两个用例。
+  本机缺 libnss3/libgtk-3/libasound 等系统库、也没有 apt/root，Electron 真实窗口 smoke 跑不起来，
+  以 `node --check`、V8 解析、HTML 结构测试与静态接线断言替代；Windows 上请复验表格、导出与
+  应用内更新（开系统代理下载 1.3.8）。

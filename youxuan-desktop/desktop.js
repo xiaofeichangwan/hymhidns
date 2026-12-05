@@ -76,6 +76,8 @@
     routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
     huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
     huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
+    huntSamples: [],       /* 1.3.8：狩猎记录表的测量明细（每次追踪一条，不合并；上限 tracehunt.HUNT_SAMPLE_MAX） */
+    huntSessionAt: 0,      /* 1.3.8：当前狩猎会话开始时间（「新一轮」只换这个标记，历史样本保留） */
     proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
   };
   var DS = {};
@@ -967,6 +969,8 @@
     set("yxRouteConc", DS.routeConcurrency || 4);
     set("yxHuntLine", DS.huntLine || "联通家宽");
     set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
+    /* 1.3.8：读回已保存的测量明细后刷新记录表（安卓没有这张表，typeof 兑底） */
+    try { if (typeof renderHuntTable === "function") renderHuntTable(); } catch (e) { /* ignore */ }
     var split = el("yxSplitRows");
     if (split) split.classList.toggle("hidden", !DS.dnsSplit);
     var st = el("yxScheduleState");
@@ -1246,8 +1250,10 @@
   function renderRouteOut() {
     var out = el("yxRouteOut");
     if (!out) return;
-    if (!routeOrder.length) { out.innerHTML = ""; return; }
+    if (!routeOrder.length) { out.innerHTML = ""; try { renderHuntTable(); } catch (e) { /* ignore */ } return; }
     out.innerHTML = routeOrder.map(routeCardHtml).join("");
+    /* 1.3.8：每验完一条就把记录表（含聚合的抖动 / 命中次数）刷新一次 */
+    try { renderHuntTable(); } catch (e) { /* ignore */ }
   }
   function upsertRoute(ip, value) {
     if (!routeResults[ip]) routeOrder.push(ip);
@@ -1258,11 +1264,15 @@
   function routeRequest(ip) {
     upsertRoute(ip, { loading: true });
     return NATIVE.routeTrace(ip, { maxHops: 18, lookupBudgetMs: 6000 }).then(function (res) {
-      upsertRoute(ip, res || { ok: false, error: "route-error" });
+      var r = res || { ok: false, error: "route-error" };
+      upsertRoute(ip, r);
+      /* 1.3.8：每条验完的足迹都记一条测量明细（含失败），抖动/命中次数从这里聚合 */
+      recordHuntSample(ip, r);
       return res;
     }).catch(function () {
       var r = { ok: false, error: "route-error" };
       upsertRoute(ip, r);
+      recordHuntSample(ip, r);
       return r;
     });
   }
@@ -1353,10 +1363,20 @@
       routeRunning = false;
       if (btn) btn.disabled = false;
       if (stopBtn) stopBtn.disabled = true;
-      /* 没轮到的条目显式标成「未验（已停止）」，不能停在「正在追踪…」 */
-      routeOrder.forEach(function (ip) {
+      /* 没轮到的条目显式标成「未验（已停止）」；但如果 worker 是同步抛错，
+         runPool 只在 results[i] 里放 {__error}，routeResults 里还停在 loading——
+         这种要标「追踪失败」，不能误标成用户停的「未验」。 */
+      routeOrder.forEach(function (ip, i) {
         var r = routeResults[ip];
-        if (!r || r.loading) routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+        if (r && !r.loading) return;
+        var raw = (res && Array.isArray(res.results)) ? res.results[i] : undefined;
+        if (raw && raw.__error) {
+          var failed = { ok: false, error: "trace-exception:" + (raw.message || "unknown") };
+          routeResults[ip] = failed;
+          recordHuntSample(ip, failed);
+        } else {
+          routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+        }
       });
       renderRouteOut();
       var completed = (res && typeof res.completed === "number") ? res.completed : total;
@@ -1374,7 +1394,81 @@
     return {
       line: val("yxHuntLine") || DS.huntLine || "联通家宽",
       period: val("yxHuntPeriod") || DS.huntPeriod || "晚高峰",
+      session: DS.huntSessionAt || 0,
     };
+  }
+
+  /* 1.3.8：本机持久化的测量明细（DS.huntSamples）。读回来时先清洗一遍，
+     避免旧版本/手改的设置文件里的坏条目把聚合弄崩。 */
+  function huntSamples() {
+    var H = huntModule();
+    var raw = Array.isArray(DS.huntSamples) ? DS.huntSamples : [];
+    return H ? H.normalizeSamples(raw) : raw;
+  }
+
+  /* 一条追踪完成后记样本；loading / 取消的不记（它们不是一次真实测量） */
+  function recordHuntSample(ip, result) {
+    if (!ip || !result || result.loading || result.cancelled) return;
+    var H = huntModule();
+    if (!H || typeof H.sampleFromResult !== "function") return;
+    var sample = H.sampleFromResult(ip, result, huntMeta());
+    DS.huntSamples = H.appendSample(huntSamples(), sample, H.HUNT_SAMPLE_MAX);
+    saveDS();
+  }
+
+  /* 「新一轮」：只换会话标记，历史样本不动——跨时段命中/抖动还靠这些样本 */
+  function startNewHuntRound() {
+    DS.huntSessionAt = Date.now();
+    saveDS();
+    renderHuntTable();
+    routeStatus("已开始新一轮狩猎（" + fmtTime(new Date(DS.huntSessionAt)) + "）：历史测量保留，抖动与命中次数继续累计");
+  }
+
+  /* 「清空记录」：真正删掉本机保存的全部测量明细；先让用户确认 */
+  function clearHuntRecords() {
+    var n = huntSamples().length;
+    if (!n) { toast("还没有测量记录可清"); return; }
+    var ok = true;
+    try { ok = window.confirm("清空本机保存的 " + n + " 条测量明细？抖动和命中次数会一起归零，已经导出的 CSV 不受影响。"); } catch (e) { /* 无 confirm 环境直接拒绝 */ ok = false; }
+    if (!ok) return;
+    DS.huntSamples = [];
+    DS.huntSessionAt = 0;
+    saveDS();
+    renderHuntTable();
+    log("狩猎记录已清空（原 " + n + " 条测量明细）", "warn");
+  }
+
+  /* 前端表格：按「测量明细」展示最近 200 条，抖动/命中次数已经按 (IP, 线路) 聚合好。
+     全量在 CSV / Markdown 导出里。 */
+  function renderHuntTable() {
+    var tbody = el("yxHuntTableBody");
+    var sum = el("yxHuntSummary");
+    if (!tbody) return;
+    var H = huntModule();
+    if (!H) { tbody.innerHTML = ""; return; }
+    var rows = H.rowsFromSamples(huntSamples());
+    var shown = rows.slice(-200);
+    tbody.innerHTML = shown.map(function (r) {
+      var cells = [
+        esc(r.ip), esc(r.line), esc(r.period), esc(String(r.hops)), esc(r.exitHop),
+        esc(r.premium), esc(r.confidence), esc(r.lastMs), esc(r.jitter),
+        esc(String(r.hitCount)), esc(r.note),
+      ];
+      return '<tr' + (r.hit ? ' class="hit"' : '') + '>' + cells.map(function (c, i) {
+        var cls = i === 10 ? ' class="note"' : (i >= 7 && i <= 9 ? ' class="num"' : '');
+        return "<td" + cls + ">" + c + "</td>";
+      }).join("") + "</tr>";
+    }).join("");
+    if (!shown.length) tbody.innerHTML = '<tr><td colspan="11" class="huntempty">还没有测量记录。验完路由后，每一次追踪都会进这张表。</td></tr>';
+    if (sum) {
+      var s = H.summarizeRows(rows);
+      var ips = {};
+      rows.forEach(function (r) { ips[r.ip] = true; });
+      sum.textContent = rows.length
+        ? ("共 " + rows.length + " 条测量（" + Object.keys(ips).length + " 个 IP）· rule C 命中 " + s.hit
+          + " 次（high " + s.high + "）· 追踪失败 " + s.failed + " 次 · 抖动按 (IP, 线路) 用全部成功样本算样本标准差；表格显示最近 200 条，导出含全部")
+        : "还没有测量记录。验完路由后，每一次追踪都会进这张表。";
+    }
   }
 
   function huntRows() {
@@ -1386,7 +1480,16 @@
       if (!r || r.loading) return;
       entries.push({ ip: ip, result: r });
     });
-    return H.buildRecordRows(entries, huntMeta());
+    return H.buildRecordRows(entries, huntMeta(), { samples: huntSamples() });
+  }
+
+  /* 导出用全量：本机保存的所有测量明细（含历史轮次），不是只看当前面板 */
+  function huntExportRows() {
+    var H = huntModule();
+    if (!H) return [];
+    var rows = H.rowsFromSamples(huntSamples());
+    if (!rows.length) rows = huntRows();
+    return rows;
   }
 
   function huntFileName(meta) {
@@ -1398,26 +1501,27 @@
   function exportHuntCsv() {
     var H = huntModule();
     if (!H) { toast("当前包缺狩猎辅助模块（tracehunt.js）"); return; }
-    var rows = huntRows();
+    var rows = huntExportRows();
     if (!rows.length) { toast("还没有路由结果，先验几个 IP"); return; }
     var meta = huntMeta();
     var name = huntFileName(meta);
     downloadTextFile(name, H.rowsToCsv(rows)).then(function (via) {
       var s = H.summarizeRows(rows);
-      toast("已导出 " + rows.length + " 行" + (via === "data" ? "（新窗口打开后另存）" : "") + "：命中 " + s.hit + " 行");
-      log("狩猎记录表 CSV：" + name + "（" + rows.length + " 行，命中 " + s.hit + "）", "ok");
+      toast("已导出 " + rows.length + " 行（含历史测量）" + (via === "data" ? "（新窗口打开后另存）" : "") + "：命中 " + s.hit + " 次");
+      log("狩猎记录表 CSV：" + name + "（" + rows.length + " 行，命中 " + s.hit + " 次）", "ok");
     });
   }
 
   function exportHuntMarkdown() {
     var H = huntModule();
     if (!H) { toast("当前包缺狩猎辅助模块（tracehunt.js）"); return; }
-    var rows = huntRows();
+    var rows = huntExportRows();
     if (!rows.length) { toast("还没有路由结果，先验几个 IP"); return; }
     var meta = huntMeta();
     var s = H.summarizeRows(rows);
     var head = "### 三网精品狩猎记录（" + meta.line + " · " + meta.period + "）\n\n"
-      + "共 " + s.total + " 条，rule C 命中 " + s.hit + " 条（high " + s.high + "），追踪失败 " + s.failed + " 条。\n\n";
+      + "共 " + s.total + " 条测量，rule C 命中 " + s.hit + " 次（high " + s.high + "），追踪失败 " + s.failed + " 次。"
+      + "抖动 = 同一 (IP, 线路) 下全部成功终点延迟的样本标准差（分母 n−1，<2 次显示 —）；命中次数跨时段累计。\n\n";
     copyText(head + H.rowsToMarkdown(rows)).then(function (ok) {
       if (ok) {
         toast("记录表 Markdown 已复制（" + rows.length + " 行）");
@@ -1523,6 +1627,11 @@
     if (csvBtn) csvBtn.addEventListener("click", exportHuntCsv);
     var mdBtn = el("yxHuntMdBtn");
     if (mdBtn) mdBtn.addEventListener("click", exportHuntMarkdown);
+    var newBtn = el("yxHuntNewBtn");
+    if (newBtn) newBtn.addEventListener("click", startNewHuntRound);
+    var clearBtn = el("yxHuntClearBtn");
+    if (clearBtn) clearBtn.addEventListener("click", clearHuntRecords);
+    renderHuntTable();
     routeStatus("装了 nexttrace 会用它（带每跳 ASN），没有就用系统 tracert/traceroute。并发默认 4 路（1–5 可调）。");
     /* 结果行里的「验路由」按钮按 window.__yxRouteReady 渲染；本文件比主脚本晚执行，
        所以这里补渲染一次排名，保证首屏就有按钮 */

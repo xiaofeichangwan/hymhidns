@@ -478,9 +478,9 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
-test("1.3.5 版本：徽标 1.3.5 · 基于网页版 v31；package.json 1.3.5；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.7");
+test("版本跟随：徽标 1.3.8 · 基于网页版 v32；package.json 1.3.8；接线齐全", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.8 · 基于网页版 v32"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.8");
   // QUALITY_SOURCES：5 个源，key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
   assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227"]);
@@ -508,6 +508,6 @@ test("1.3.5 版本：徽标 1.3.5 · 基于网页版 v31；package.json 1.3.5；
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.8 · 基于网页版 v32"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

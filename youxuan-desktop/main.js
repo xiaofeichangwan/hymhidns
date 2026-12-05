@@ -132,7 +132,9 @@ async function runSmokeCheck() {
         + "stop:!!document.getElementById('yxRouteStopBtn'), preset:!!document.getElementById('yxHuntPresetBtn'), "
         + "csv:!!document.getElementById('yxHuntCsvBtn'), md:!!document.getElementById('yxHuntMdBtn'), "
         + "line:(document.getElementById('yxHuntLine')||{}).value, period:(document.getElementById('yxHuntPeriod')||{}).value, "
-        + "ruleCBadge: typeof document.querySelector('.rulecbadge') })"
+        + "ruleCBadge: typeof document.querySelector('.rulecbadge'), huntTable:!!document.getElementById('yxHuntTable'), "
+        + "huntNew:!!document.getElementById('yxHuntNewBtn'), huntClear:!!document.getElementById('yxHuntClearBtn'), "
+        + "huntCols:(document.querySelectorAll('#yxHuntTable thead th')||[]).length })"
       );
       console.log("[youxuan] smoke route/hunt wiring: " + routeShape);
     } catch (e) {

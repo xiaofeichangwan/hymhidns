@@ -192,9 +192,103 @@ function parseManifestEntry(obj, platform) {
   };
 }
 
-/* ================= 联网（带重定向、超时、大小上限） ================= */
+/* ================= 联网（electron.net 优先，Node https/http 兜底） =================
+ *
+ * 为什么用 electron.net（1.3.8，Lei 在 Windows 实测）：Node 原生 https.get 不走
+ * 系统代理。国内用户开了 v2rayN / Clash 的系统代理，点「下载更新」时下载器仍然
+ * 直连 GitHub，于是 read ECONNRESET。Electron 的 net 模块走 Chromium 网络栈，
+ * 默认读系统代理（和窗口里的 fetch 一致），所以主进程里优先用它。
+ *
+ * 选择顺序：
+ *   1. deps.net 注入（单元测试的 mock；test/updater-net.test.js）
+ *   2. process.versions.electron 存在 → require("electron").net
+ *   3. 其余（纯 Node 测试 / 非 Electron）→ https/http
+ * 两条路径的规则完全一致：只跟随 ≤ 5 次重定向、只收 200、有超时、有字节上限。
+ * SHA256 校验在两条路径外面做，跟传输层无关。
+ */
 
-function fetchBuffer(url, timeoutMs, maxBytes) {
+const MAX_REDIRECTS = 5;
+
+function resolveNetModule(deps) {
+  if (deps && deps.forceNode) return null;
+  if (deps && deps.net) return deps.net;
+  if (process.versions && process.versions.electron) {
+    try {
+      const electron = require("electron");
+      if (electron && electron.net && typeof electron.net.request === "function") return electron.net;
+    } catch (e) { /* 非主进程 / 精简环境：回退 Node */ }
+  }
+  return null;
+}
+
+function headerValue(headers, name) {
+  if (!headers || typeof headers !== "object") return undefined;
+  const v = headers[name] !== undefined ? headers[name] : headers[String(name).toLowerCase()];
+  return Array.isArray(v) ? v[0] : v;
+}
+
+/** 把 Electron IncomingMessage / Node 响应里的一块数据统一成 Buffer */
+function toBufferChunk(d) {
+  return Buffer.isBuffer(d) ? d : Buffer.from(d);
+}
+
+/**
+ * electron.net 取整个响应体（清单用）。
+ * net.request 的 redirect:"manual" 会在每次重定向时发 redirect 事件，必须同步调
+ * followRedirect() 才会继续；这样重定向次数由我们数，不会被 Chromium 默认的 20 次
+ * 悄悄跟到底。超时是「空闲超时」：每收到数据重新计时（94MB 慢速下载不会被总时长误杀）。
+ */
+function netFetchBuffer(net, url, timeoutMs, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const ctx = { redirects: 0, settled: false, req: null, timer: null, timedOut: false };
+    const done = (err, val) => {
+      if (ctx.settled) return;
+      ctx.settled = true;
+      if (ctx.timer) { clearTimeout(ctx.timer); ctx.timer = null; }
+      if (err) { try { if (ctx.req) ctx.req.abort(); } catch (e) { /* ignore */ } reject(err); return; }
+      resolve(val);
+    };
+    const kick = () => {
+      if (ctx.timer) clearTimeout(ctx.timer);
+      ctx.timer = setTimeout(() => { ctx.timedOut = true; done(new Error("timeout")); }, timeoutMs);
+    };
+    try {
+      ctx.req = net.request({ url, method: "GET", redirect: "manual" });
+    } catch (e) {
+      done(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    const req = ctx.req;
+    kick();
+    req.on("redirect", () => {
+      ctx.redirects += 1;
+      if (ctx.redirects > MAX_REDIRECTS) { done(new Error("too-many-redirects")); return; }
+      try { req.followRedirect(); kick(); } catch (e) { done(e); }
+    });
+    req.on("response", (res) => {
+      if (res.statusCode !== 200) { done(new Error("http-" + res.statusCode)); return; }
+      kick();
+      const chunks = [];
+      let total = 0;
+      res.on("data", (d) => {
+        const buf = toBufferChunk(d);
+        total += buf.length;
+        if (total > maxBytes) { done(new Error("too-large")); return; }
+        chunks.push(buf);
+        kick();
+      });
+      res.on("end", () => done(null, Buffer.concat(chunks)));
+      res.on("aborted", () => done(new Error(ctx.timedOut ? "timeout" : "aborted")));
+      res.on("error", (e) => done(e));
+    });
+    req.on("error", (e) => done(e));
+    req.on("abort", () => done(new Error(ctx.timedOut ? "timeout" : "aborted")));
+    try { req.end(); } catch (e) { done(e); }
+  });
+}
+
+/** Node https/http 取整个响应体（非 Electron / 测试默认路径） */
+function nodeFetchBuffer(url, timeoutMs, maxBytes) {
   return new Promise((resolve, reject) => {
     let redirects = 0;
     const go = (u) => {
@@ -212,7 +306,7 @@ function fetchBuffer(url, timeoutMs, maxBytes) {
       }
       const req = lib.get(parsed, { timeout: timeoutMs }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-          if (++redirects > 5) {
+          if (++redirects > MAX_REDIRECTS) {
             req.destroy();
             reject(new Error("too-many-redirects"));
             return;
@@ -249,12 +343,22 @@ function fetchBuffer(url, timeoutMs, maxBytes) {
   });
 }
 
-async function fetchManifest(manifestUrl, timeoutMs) {
+/**
+ * 取整个响应体。deps.net 可注入 mock；不传时在 Electron 主进程用 electron.net，
+ * 其余环境用 Node https/http。
+ */
+function fetchBuffer(url, timeoutMs, maxBytes, deps) {
+  const net = resolveNetModule(deps);
+  if (net) return netFetchBuffer(net, url, timeoutMs, maxBytes);
+  return nodeFetchBuffer(url, timeoutMs, maxBytes);
+}
+
+async function fetchManifest(manifestUrl, timeoutMs, deps) {
   const url = manifestUrl || DEFAULT_MANIFEST_URL;
   if (!isAllowedUrl(url)) return { ok: false, error: "manifest-url-not-allowed" };
   let buf;
   try {
-    buf = await fetchBuffer(url, timeoutMs || MANIFEST_TIMEOUT_MS, MAX_MANIFEST_BYTES);
+    buf = await fetchBuffer(url, timeoutMs || MANIFEST_TIMEOUT_MS, MAX_MANIFEST_BYTES, deps);
   } catch (e) {
     return { ok: false, error: "manifest-fetch-failed:" + (e && e.message ? e.message : "unknown") };
   }
@@ -273,9 +377,9 @@ async function fetchManifest(manifestUrl, timeoutMs) {
  *   { ok:true, updateAvailable:true, currentVersion, latestVersion, downloadUrl, sha256, releaseNotes, minVersion }
  *   { ok:false, error }（清单拉不到、格式不对、当前版本低于 minVersion 时走这里）
  */
-async function checkForUpdate(manifestUrl, platform, currentVersion) {
+async function checkForUpdate(manifestUrl, platform, currentVersion, deps) {
   if (compareVersions(currentVersion, "0") === null) return { ok: false, error: "bad-current-version" };
-  const fetched = await fetchManifest(manifestUrl);
+  const fetched = await fetchManifest(manifestUrl, undefined, deps);
   if (!fetched.ok) return fetched;
   const parsed = parseManifestEntry(fetched.manifest, platform);
   if (!parsed.ok) return parsed;
@@ -339,6 +443,153 @@ function sha256File(filePath) {
 }
 
 /**
+ * Node https/http 下载到 tmpPath（旧路径，保留在非 Electron / 注入 forceNode 时用）。
+ * 返回 { received, total }。失败就抛错，由 downloadAndVerify 统一删 .part。
+ */
+function nodeDownloadToFile(url, tmpPath, hash, opts) {
+  let received = 0;
+  let total = null;
+  return new Promise((resolve, reject) => {
+    let redirects = 0;
+    const go = (u) => {
+      let parsed;
+      try {
+        parsed = new URL(u);
+      } catch (e) {
+        reject(new Error("bad-url"));
+        return;
+      }
+      const lib = parsed.protocol === "https:" ? https : parsed.protocol === "http:" ? http : null;
+      if (!lib) {
+        reject(new Error("bad-protocol"));
+        return;
+      }
+      const req = lib.get(parsed, { timeout: opts.timeoutMs || DOWNLOAD_TIMEOUT_MS }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          if (++redirects > MAX_REDIRECTS) {
+            req.destroy();
+            reject(new Error("too-many-redirects"));
+            return;
+          }
+          res.resume();
+          go(new URL(res.headers.location, parsed).toString());
+          return;
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error("http-" + res.statusCode));
+          return;
+        }
+        const len = Number(res.headers["content-length"]);
+        if (Number.isFinite(len) && len > 0) total = len;
+        const out = fs.createWriteStream(tmpPath);
+        out.on("error", (e) => {
+          req.destroy();
+          reject(e);
+        });
+        res.on("data", (d) => {
+          received += d.length;
+          if (received > MAX_DOWNLOAD_BYTES) {
+            req.destroy();
+            out.destroy();
+            reject(new Error("too-large"));
+            return;
+          }
+          hash.update(d);
+          out.write(d);
+          if (typeof opts.onProgress === "function") {
+            try { opts.onProgress(received, total); } catch (e) { /* 回调异常不中断下载 */ }
+          }
+        });
+        res.on("end", () => out.end(() => resolve({ received, total })));
+        res.on("error", (e) => {
+          out.destroy();
+          reject(e);
+        });
+      });
+      req.on("timeout", () => req.destroy(new Error("timeout")));
+      req.on("error", reject);
+    };
+    go(url);
+  });
+}
+
+/**
+ * electron.net 下载到 tmpPath（1.3.8：走系统代理，解决国内用户直连 GitHub 被重置）。
+ * 除了传输层，其余规则与 nodeDownloadToFile 完全一致：≤ 5 次重定向、只收 200、
+ * 字节上限、空闲超时（每收一块重计时）、进度回调。返回 { received, total }。
+ */
+function netDownloadToFile(net, url, tmpPath, hash, opts) {
+  let received = 0;
+  let total = null;
+  const timeoutMs = opts.timeoutMs || DOWNLOAD_TIMEOUT_MS;
+  return new Promise((resolve, reject) => {
+    const ctx = { redirects: 0, settled: false, req: null, timer: null, out: null, timedOut: false };
+    const done = (err, val) => {
+      if (ctx.settled) return;
+      ctx.settled = true;
+      if (ctx.timer) { clearTimeout(ctx.timer); ctx.timer = null; }
+      if (err) {
+        try { if (ctx.out) ctx.out.destroy(); } catch (e) { /* ignore */ }
+        try { if (ctx.req) ctx.req.abort(); } catch (e) { /* ignore */ }
+        reject(err);
+        return;
+      }
+      resolve(val);
+    };
+    const kick = () => {
+      if (ctx.timer) clearTimeout(ctx.timer);
+      ctx.timer = setTimeout(() => { ctx.timedOut = true; done(new Error("timeout")); }, timeoutMs);
+    };
+    try {
+      ctx.req = net.request({ url, method: "GET", redirect: "manual" });
+    } catch (e) {
+      done(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    const req = ctx.req;
+    kick();
+    req.on("redirect", () => {
+      ctx.redirects += 1;
+      if (ctx.redirects > MAX_REDIRECTS) { done(new Error("too-many-redirects")); return; }
+      try { req.followRedirect(); kick(); } catch (e) { done(e); }
+    });
+    req.on("response", (res) => {
+      if (res.statusCode !== 200) { done(new Error("http-" + res.statusCode)); return; }
+      const len = Number(headerValue(res.headers, "content-length"));
+      if (Number.isFinite(len) && len > 0) total = len;
+      let out;
+      try {
+        out = fs.createWriteStream(tmpPath);
+      } catch (e) {
+        done(e);
+        return;
+      }
+      ctx.out = out;
+      out.on("error", (e) => done(e));
+      kick();
+      res.on("data", (d) => {
+        const buf = toBufferChunk(d);
+        received += buf.length;
+        if (received > MAX_DOWNLOAD_BYTES) { done(new Error("too-large")); return; }
+        hash.update(buf);
+        out.write(buf);
+        if (typeof opts.onProgress === "function") {
+          try { opts.onProgress(received, total); } catch (e) { /* 回调异常不中断下载 */ }
+        }
+        kick();
+      });
+      res.on("end", () => { out.end(() => done(null, { received, total })); });
+      res.on("aborted", () => done(new Error(ctx.timedOut ? "timeout" : "aborted")));
+      res.on("error", (e) => done(e));
+    });
+    req.on("error", (e) => done(e));
+    req.on("abort", () => done(new Error(ctx.timedOut ? "timeout" : "aborted")));
+    try { req.end(); } catch (e) { done(e); }
+  });
+}
+
+/**
  * 下载文件并校验 SHA256。先写到 destPath + ".part"，校验通过才改名到 destPath；
  * 校验失败（或下载失败）时删掉临时文件，返回 { ok:false, error }，
  * 目标路径上不留任何文件——绝不安装未校验的文件。
@@ -372,69 +623,12 @@ async function downloadAndVerify(url, expectedSha256, destPath, opts) {
   let received = 0;
   let total = null;
   try {
-    await new Promise((resolve, reject) => {
-      let redirects = 0;
-      const go = (u) => {
-        let parsed;
-        try {
-          parsed = new URL(u);
-        } catch (e) {
-          reject(new Error("bad-url"));
-          return;
-        }
-        const lib = parsed.protocol === "https:" ? https : parsed.protocol === "http:" ? http : null;
-        if (!lib) {
-          reject(new Error("bad-protocol"));
-          return;
-        }
-        const req = lib.get(parsed, { timeout: opts.timeoutMs || DOWNLOAD_TIMEOUT_MS }, (res) => {
-          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-            if (++redirects > 5) {
-              req.destroy();
-              reject(new Error("too-many-redirects"));
-              return;
-            }
-            res.resume();
-            go(new URL(res.headers.location, parsed).toString());
-            return;
-          }
-          if (res.statusCode !== 200) {
-            res.resume();
-            reject(new Error("http-" + res.statusCode));
-            return;
-          }
-          const len = Number(res.headers["content-length"]);
-          if (Number.isFinite(len) && len > 0) total = len;
-          const out = fs.createWriteStream(tmpPath);
-          out.on("error", (e) => {
-            req.destroy();
-            reject(e);
-          });
-          res.on("data", (d) => {
-            received += d.length;
-            if (received > MAX_DOWNLOAD_BYTES) {
-              req.destroy();
-              out.destroy();
-              reject(new Error("too-large"));
-              return;
-            }
-            hash.update(d);
-            out.write(d);
-            if (typeof opts.onProgress === "function") {
-              try { opts.onProgress(received, total); } catch (e) { /* 回调异常不中断下载 */ }
-            }
-          });
-          res.on("end", () => out.end(() => resolve()));
-          res.on("error", (e) => {
-            out.destroy();
-            reject(e);
-          });
-        });
-        req.on("timeout", () => req.destroy(new Error("timeout")));
-        req.on("error", reject);
-      };
-      go(fetchUrl);
-    });
+    const net = resolveNetModule(opts);
+    const r = net
+      ? await netDownloadToFile(net, fetchUrl, tmpPath, hash, opts)
+      : await nodeDownloadToFile(fetchUrl, tmpPath, hash, opts);
+    received = r.received;
+    total = r.total;
   } catch (e) {
     try { fs.unlinkSync(tmpPath); } catch (e2) { /* ignore */ }
     return { ok: false, error: "download-failed:" + (e && e.message ? e.message : "unknown") };
@@ -467,4 +661,6 @@ module.exports = {
   isAllowedUrl,
   isSha256Hex,
   applyMirrorPrefix,
+  fetchBuffer,
+  resolveNetModule,
 };

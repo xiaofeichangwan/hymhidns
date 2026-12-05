@@ -627,9 +627,9 @@ test("红线：三网追踪工具引用在桌面代码里 0 处残留（不区�
   }
 });
 
-test("红线：版本号写法不动——桌面 1.3.5、网页 v31；N6 桌面 dlValueOf 保留线路兜底", () => {
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.7");
-  assert.ok(rendererHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"), "徽标版本不对");
+test("红线：版本号跟随 package.json（当前 1.3.8）、网页 v32；N6 桌面 dlValueOf 保留线路兜底", () => {
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.8");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.8 · 基于网页版 v32"), "徽标版本不对");
   const deskFn = extractFunction(rendererScript, "dlValueOf");
   assert.ok(deskFn.includes("lineInfo.down"), "N6：桌面版 dlValueOf 应保留线路兜底（伙伴的去兜底只改网页版，不合进来）");
 });

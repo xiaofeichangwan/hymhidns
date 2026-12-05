@@ -13,6 +13,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const nr = require("../netroute");
 
@@ -203,6 +205,55 @@ test("classifyHop: 210.51.* 与 218.105.* 是联通 CUII；223.120.* 不再按�
   assert.equal(nr.classifyHop("223.120.128.1", null), null);
   assert.equal(nr.classifyHop("223.120.128.1", { asn: 58807 }).label, "CMIN2");
   assert.equal(nr.classifyHop("223.120.128.1", { asn: 58453 }).label, "CMI");
+});
+
+test("classifyHop: AS23764 是 CTGNet 国际骨干，不是国内普通段（1.3.8 纠偏）", () => {
+  const byAsn = nr.classifyHop("203.0.113.7", { asn: 23764 });
+  assert.equal(byAsn.carrier, "ct");
+  assert.equal(byAsn.label, "CTGNet（国际骨干）");
+  assert.notEqual(byAsn.tier, "backbone", "不能再标成国内骨干");
+  assert.notEqual(byAsn.tier, "premium", "CTGNet 不是 CN2/CUII/CMIN2，不能算精品命中");
+  assert.equal(byAsn.source, "asn");
+
+  /* 在线查询只给 org 时也要认出来：China Telecom Global 不能落到下面的 163 规则 */
+  const byOrg = nr.classifyHop("203.0.113.8", { asn: null, org: "China Telecom Global Limited" });
+  assert.equal(byOrg.label, "CTGNet（国际骨干）");
+  assert.equal(byOrg.source, "org");
+
+  /* 不带 Global 的普通电信 org 仍按国内 163 */
+  const domestic = nr.classifyHop("203.0.113.9", { asn: null, org: "CHINANET CHINA TELECOM" });
+  assert.equal(domestic.label, "163");
+  assert.equal(domestic.tier, "backbone");
+
+  /* 代码里的国内段 label 列表不得再包含 CTG */
+  const src = fs.readFileSync(path.join(__dirname, "..", "netroute.js"), "utf8");
+  assert.ok(!/DOMESTIC_BACKBONE_LABELS = \[[^\]]*"CTG"/.test(src), "CTG 不能留在国内骨干列表里");
+});
+
+test("rule C: CTGNet（AS23764）本身可以作为出境跳，不被当国内段跳过", () => {
+  const hop = (idx, ip, extra) => Object.assign({ idx, ip, private: false, ms: 10, timeout: false, asn: null, tier: null, label: "", carrier: null }, extra || {});
+  const rc = nr.evaluateRuleC([
+    hop(1, "192.168.1.1", { private: true }),
+    hop(2, "202.97.1.1", { carrier: "ct", tier: "backbone", label: "163" }),
+    hop(3, "203.0.113.7", { carrier: "ct", tier: "other", label: "CTGNet（国际骨干）", asn: 23764 }),
+    hop(4, "59.43.16.166", { carrier: "ct", tier: "premium", label: "CN2" }),
+    hop(5, "59.43.182.73", { carrier: "ct", tier: "premium", label: "CN2" }),
+    hop(6, "1.2.3.4", { tier: "other", label: "AS15830", asn: 15830 }),
+  ]);
+  assert.equal(rc.exitHop, 3, "出境跳应是 CTGNet 那一跳，不是跳到 CN2 才发现");
+  assert.equal(rc.hit, true);
+  assert.equal(rc.confidence, "high");
+  assert.equal(rc.consecutive, 2);
+
+  /* 只有 CTGNet、后面没有精品段：不算命中，但也不该说「整条路径都是国内普通」 */
+  const noHit = nr.evaluateRuleC([
+    hop(1, "202.97.1.1", { carrier: "ct", tier: "backbone", label: "163" }),
+    hop(2, "203.0.113.7", { carrier: "ct", tier: "other", label: "CTGNet（国际骨干）", asn: 23764 }),
+    hop(3, "104.16.0.1", { tier: "cdn", label: "Cloudflare" }),
+  ]);
+  assert.equal(noHit.exitHop, 2);
+  assert.equal(noHit.hit, false);
+  assert.ok(!noHit.reasons.join("").includes("没找到出境跳"));
 });
 
 test("classifyHop: 普通骨干段不算精品——202.97=163、219.158=169、221.183=CMNET", () => {

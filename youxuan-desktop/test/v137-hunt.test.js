@@ -355,8 +355,10 @@ test("记录表：字段与《狩猎方案》§3.4 对齐，59.43 前缀跳单�
   assert.match(r.premium, /59\.43\.\*前缀\(CN2\)@4/);
   assert.match(r.confidence, /^high/);
   assert.equal(r.lastMs, "205.4");
+  assert.equal(r.jitter, "—", "单次测量抖动无定义");
+  assert.equal(r.hitCount, 1, "单次命中计数为 1");
   assert.deepEqual(HUNT.RECORD_COLUMNS, [
-    "IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN(含59.43标注)", "置信度", "终点延迟ms", "备注",
+    "IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN(含59.43标注)", "置信度", "终点延迟ms", "抖动", "命中次数", "备注",
   ]);
 });
 
@@ -367,7 +369,7 @@ test("记录表：失败的追踪也出一行（不能从表里消失），备�
   assert.match(rows[0].note, /trace-failed/);
 });
 
-test("记录表 CSV：带 BOM、表头九列、逗号引号换行都正确转义", () => {
+test("记录表 CSV：带 BOM、表头 11 列、逗号引号换行都正确转义", () => {
   const rows = HUNT.buildRecordRows([
     { ip: "1.1.1.1", result: SAMPLE_RESULT },
     { ip: "2.2.2.2", result: { ok: false, error: 'bad, "quoted"' } },
@@ -376,7 +378,7 @@ test("记录表 CSV：带 BOM、表头九列、逗号引号换行都正确转义
   assert.ok(csv.startsWith("\ufeff"), "CSV 应以 UTF-8 BOM 开头（Excel 双击不乱码）");
   const lines = csv.slice(1).trim().split("\r\n");
   assert.equal(lines.length, 3);
-  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,备注");
+  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,抖动,命中次数,备注");
   assert.ok(lines[1].indexOf("162.159.128.34") === 0 || lines[1].indexOf("1.1.1.1") === 0);
   assert.match(csv, /"晚高峰\n第二行"/);
   assert.match(csv, /"失败：bad, ""quoted"""/);
@@ -504,14 +506,14 @@ test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNote
 
 /* ================= 8. 版本号与发版链路 ================= */
 
-test("版本号：桌面 1.3.7 + 网页版 v32，徽标与 package / lock 一致", () => {
+test("版本号：桌面 1.3.8 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.7");
+  assert.equal(pkg.version, "1.3.8");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.7");
-  assert.equal(lock.packages[""].version, "1.3.7");
+  assert.equal(lock.version, "1.3.8");
+  assert.equal(lock.packages[""].version, "1.3.8");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.7 · 基于网页版 v32"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.8 · 基于网页版 v32"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
   assert.ok(web.includes("<title>在线优选静态版 v32</title>"), "网页版标题未升 v32");
@@ -525,11 +527,12 @@ test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -F
   assert.ok(ps.includes("Test-Path -LiteralPath $expected"));
 });
 
-test("工作流正本：setup-java 升到 v6，且头部写清与生效文件暂时不一致", () => {
+test("工作流正本：setup-java 升到 v6，头部说明 1.3.8 的同步状态", () => {
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"));
+  assert.ok(y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "头部应说明 1.3.8 的状态");
+  assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
   assert.match(y, /needs: \[test, android, windows\]/);
 });
 
@@ -542,15 +545,28 @@ test("仓库里不再有真私钥：key.pem / cert.pem 已删，测试改用 ope
     assert.ok(s.includes('require("./fixtures/tls").selfSignedPair()'), f + " 没用运行时证书");
     assert.ok(!s.includes('"key.pem"'), f + " 还在读 key.pem");
   }
-  /* 整个仓库（排除 node_modules / build 产物）不该再有 PRIVATE KEY 文本 */
-  const dirs = [path.join(ROOT, "test"), path.join(ROOT, "renderer"), ROOT];
-  for (const dir of dirs) {
-    for (const name of fs.readdirSync(dir)) {
+  /* 1.3.8：私钥扫描改成递归全仓（以前只看 test / renderer / 根目录的一层，
+     子目录里的 test/fixtures、android-app 等会漏）。跳过依赖/构建产物/版本库。 */
+  const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "out", "build", ".gradle", ".cache", "www"]);
+  const SCAN_EXT = /\.(pem|key|js|json|md|java|html|yml|yaml|py|sh|ps1|txt)$/;
+  const offenders = [];
+  const marker = "BEGIN PRIVATE" + " KEY";
+  const walk = (dir, depth) => {
+    if (depth > 8) return;
+    let names;
+    try { names = fs.readdirSync(dir); } catch (e) { return; }
+    for (const name of names) {
+      if (SKIP_DIRS.has(name)) continue;
       const p = path.join(dir, name);
-      if (!fs.statSync(p).isFile()) continue;
-      if (!/\.(pem|key|js|json|md|java|html)$/.test(name)) continue;
-      const text = fs.readFileSync(p, "utf8");
-      assert.ok(text.indexOf("BEGIN PRIVATE" + " KEY") < 0, p + " 里还有私钥");
+      let st;
+      try { st = fs.statSync(p); } catch (e) { continue; }
+      if (st.isDirectory()) { walk(p, depth + 1); continue; }
+      if (!SCAN_EXT.test(name)) continue;
+      let text;
+      try { text = fs.readFileSync(p, "utf8"); } catch (e) { continue; }
+      if (text.indexOf(marker) >= 0) offenders.push(path.relative(ROOT, p));
     }
-  }
+  };
+  walk(path.join(ROOT, ".."), 0); /* 仓库根（ci/、youxuan/、.github/ 一并扫） */
+  assert.deepEqual(offenders, [], "这些文件里还有私钥标记：" + offenders.join(", "));
 });

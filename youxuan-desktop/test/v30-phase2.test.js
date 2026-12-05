@@ -422,10 +422,10 @@ test("1.3.3 runTest 接入：WS 只测保留名单前 30（stage 内切片），
 
 /* ================= ⑤ 版本与渲染接线 ================= */
 
-test("1.3.5 版本：徽标 1.3.5 · 基于网页版 v31；package.json 1.3.5；根副本一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.7 · 基于网页版 v32"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.7");
+test("版本号与徽标一致（当前 1.3.8 · 基于网页版 v32）；根副本逐字节相同", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.8 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.8 · 基于网页版 v32"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.8");
   assert.equal(rendererHtml, fs.readFileSync(ROOT_HTML_PATH, "utf8")); /* 根目录是同款副本 */
 });
 

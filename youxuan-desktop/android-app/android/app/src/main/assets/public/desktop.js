@@ -76,6 +76,8 @@
     routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
     huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
     huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
+    huntSamples: [],       /* 1.3.8：狩猎记录表的测量明细（每次追踪一条，不合并；上限 tracehunt.HUNT_SAMPLE_MAX） */
+    huntSessionAt: 0,      /* 1.3.8：当前狩猎会话开始时间（「新一轮」只换这个标记，历史样本保留） */
     proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
   };
   var DS = {};
@@ -967,6 +969,8 @@
     set("yxRouteConc", DS.routeConcurrency || 4);
     set("yxHuntLine", DS.huntLine || "联通家宽");
     set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
+    /* 1.3.8：读回已保存的测量明细后刷新记录表（安卓没有这张表，typeof 兑底） */
+    try { if (typeof renderHuntTable === "function") renderHuntTable(); } catch (e) { /* ignore */ }
     var split = el("yxSplitRows");
     if (split) split.classList.toggle("hidden", !DS.dnsSplit);
     var st = el("yxScheduleState");
