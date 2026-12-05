@@ -506,14 +506,14 @@ test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNote
 
 /* ================= 8. 版本号与发版链路 ================= */
 
-test("版本号：桌面 1.3.8 + 网页版 v32，徽标与 package / lock 一致", () => {
+test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.8");
+  assert.equal(pkg.version, "1.3.9");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.8");
-  assert.equal(lock.packages[""].version, "1.3.8");
+  assert.equal(lock.version, "1.3.9");
+  assert.equal(lock.packages[""].version, "1.3.9");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.8 · 基于网页版 v32"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.9 · 基于网页版 v32"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
   assert.ok(web.includes("<title>在线优选静态版 v32</title>"), "网页版标题未升 v32");

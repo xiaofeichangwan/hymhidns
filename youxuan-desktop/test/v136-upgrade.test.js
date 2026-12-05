@@ -315,14 +315,14 @@ test("工作流正本：release 需要 test，且 v* 标签时正本不一致直
 
 /* ================= 9. 版本号与清单 ================= */
 
-test("桌面版版本号跟随 package.json（当前 1.3.8）：package-lock 顶层与徽标一致", () => {
+test("桌面版版本号跟随 package.json（当前 1.3.9）：package-lock 顶层与徽标一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.8");
+  assert.equal(pkg.version, "1.3.9");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.8");
-  assert.equal(lock.packages[""].version, "1.3.8");
+  assert.equal(lock.version, "1.3.9");
+  assert.equal(lock.packages[""].version, "1.3.9");
   for (const p of [RENDERER, ROOT_HTML, ANDROID_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.8 · 基于网页版 v32"), p + " 徽标未升 1.3.8");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.9 · 基于网页版 v32"), p + " 徽标未升 1.3.9");
   }
   assert.ok(pkg.scripts.test.includes("test/v136-upgrade.test.js"), "test 脚本未补 v136");
 });

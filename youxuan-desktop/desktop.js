@@ -1363,39 +1363,24 @@
       routeRunning = false;
       if (btn) btn.disabled = false;
       if (stopBtn) stopBtn.disabled = true;
-      /* 没轮到的条目显式标成「未验（已停止）」；但如果 worker 是同步抛错，
-         runPool 只在 results[i] 里放 {__error}，routeResults 里还停在 loading——
-         这种要标「追踪失败」，不能误标成用户停的「未验」。
-         1.3.8 评审修复（§九 9.4）：中途停止时，本轮没轮到的行不能留上一轮旧值——
-         没开跑的条目在 results 里是 undefined（runPool 注释），开跑后立刻因取消
-         短路的条目是 {cancelled:true}，串行退路用 completed 序号判断；没轮到的
-         统一标「未验（已停止）」，不要只改还停在 loading 的行。 */
-      routeOrder.forEach(function (ip, i) {
-        var r = routeResults[ip];
-        var raw = (res && Array.isArray(res.results)) ? res.results[i] : undefined;
-        if (routeCancel) {
-          var started;
-          if (raw !== undefined) {
-            started = !raw.cancelled;
-          } else if (res && typeof res.completed === "number") {
-            started = i < res.completed;
-          } else {
-            started = true;
-          }
-          if (!started) {
-            routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
-            return;
-          }
-        }
-        if (r && !r.loading) return;
-        if (raw && raw.__error) {
-          var failed = { ok: false, error: "trace-exception:" + (raw.message || "unknown") };
-          routeResults[ip] = failed;
-          recordHuntSample(ip, failed);
-        } else {
+      /* 收尾对齐（1.3.9 抽到 tracehunt.js 的 finishRouteRun，行为级可测）：
+         没轮到的条目显式标成「未验（已停止）」；worker 同步抛错时 runPool 只在
+         results[i] 里放 {__error}，这种要标成「追踪失败」并补记一条样本，不能
+         误标成用户停的「未验」（1.3.8 终审 P3）；中途停止时本轮没轮到的行不能
+         留上一轮旧值（§九 9.4：没开跑的条目在 results 里是 undefined，开跑后立刻
+         因取消短路的条目是 {cancelled:true}，串行退路用 completed 序号判断）。 */
+      if (H && typeof H.finishRouteRun === "function") {
+        var fin = H.finishRouteRun(routeOrder, routeResults, res, { cancelled: routeCancel });
+        routeResults = fin.results;
+        fin.samples.forEach(function (x) { recordHuntSample(x.ip, x.result); });
+      } else {
+        /* 没加载 tracehunt.js（旧包/手改）时的兜底：至少不能把没验的留在 loading */
+        routeOrder.forEach(function (ip) {
+          var rr = routeResults[ip];
+          if (rr && !rr.loading) return;
           routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
-        }
-      });
+        });
+      }
       renderRouteOut();
       var completed = (res && typeof res.completed === "number") ? res.completed : total;
       var failed = routeOrder.filter(function (ip) { return routeResults[ip] && routeResults[ip].ok === false && !routeResults[ip].cancelled; }).length;
@@ -1456,7 +1441,8 @@
     log("狩猎记录已清空（原 " + n + " 条测量明细）", "warn");
   }
 
-  /* 前端表格：按「测量明细」展示最近 200 条，抖动/命中次数已经按 (IP, 线路) 聚合好。
+  /* 前端表格：按「测量明细」展示最近 200 条。抖动 = 同一 (IP, 线路, 时段) 最近 10 次
+     成功样本的样本标准差；命中次数 = 同一 (IP, 线路) 跨时段累计，备注里带分时段分布。
      全量在 CSV / Markdown 导出里。 */
   function renderHuntTable() {
     var tbody = el("yxHuntTableBody");
@@ -1467,10 +1453,15 @@
     var rows = H.rowsFromSamples(huntSamples());
     var shown = rows.slice(-200);
     tbody.innerHTML = shown.map(function (r) {
+      var hitCell = esc(String(r.hitCount));
+      if (r.hitSummary && r.hitSummary.total && typeof H.hitSummaryText === "function") {
+        var tip = H.hitSummaryText(r.hitSummary);
+        if (tip) hitCell = '<span title="' + esc(tip) + '">' + hitCell + (r.crossSlotHit ? " ⇄" : "") + "</span>";
+      }
       var cells = [
         esc(r.ip), esc(r.line), esc(r.period), esc(String(r.hops)), esc(r.exitHop),
         esc(r.premium), esc(r.confidence), esc(r.lastMs), esc(r.jitter),
-        esc(String(r.hitCount)), esc(r.note),
+        hitCell, esc(r.note),
       ];
       return '<tr' + (r.hit ? ' class="hit"' : '') + '>' + cells.map(function (c, i) {
         var cls = i === 10 ? ' class="note"' : (i >= 7 && i <= 9 ? ' class="num"' : '');
@@ -1481,10 +1472,16 @@
     if (sum) {
       var s = H.summarizeRows(rows);
       var ips = {};
-      rows.forEach(function (r) { ips[r.ip] = true; });
+      var cross = {};
+      rows.forEach(function (r) {
+        ips[r.ip] = true;
+        if (r.crossSlotHit) cross[r.ip + "\u0000" + r.line] = true;
+      });
       sum.textContent = rows.length
         ? ("共 " + rows.length + " 条测量（" + Object.keys(ips).length + " 个 IP）· rule C 命中 " + s.hit
-          + " 次（high " + s.high + "）· 追踪失败 " + s.failed + " 次 · 抖动按 (IP, 线路) 用全部成功样本算样本标准差；表格显示最近 200 条，导出含全部")
+          + " 次（high " + s.high + "）· 追踪失败 " + s.failed + " 次"
+          + (Object.keys(cross).length ? " · 跨时段命中 IP " + Object.keys(cross).length + " 个" : "")
+          + " · 抖动 = 同一 (IP, 线路, 时段) 最近 " + (H.HUNT_JITTER_WINDOW || 10) + " 次成功样本的样本标准差（<2 次为 —）；命中次数跨时段累计，备注里带分时段分布；表格显示最近 200 条，导出含全部")
         : "还没有测量记录。验完路由后，每一次追踪都会进这张表。";
     }
   }
@@ -1537,9 +1534,18 @@
     if (!rows.length) { toast("还没有路由结果，先验几个 IP"); return; }
     var meta = huntMeta();
     var s = H.summarizeRows(rows);
+    var cross = {};
+    rows.forEach(function (r) { if (r.crossSlotHit) cross[r.ip + " · " + r.line] = true; });
+    var crossKeys = Object.keys(cross);
     var head = "### 三网精品狩猎记录（" + meta.line + " · " + meta.period + "）\n\n"
       + "共 " + s.total + " 条测量，rule C 命中 " + s.hit + " 次（high " + s.high + "），追踪失败 " + s.failed + " 次。"
-      + "抖动 = 同一 (IP, 线路) 下全部成功终点延迟的样本标准差（分母 n−1，<2 次显示 —）；命中次数跨时段累计。\n\n";
+      + "抖动 = 同一 (IP, 线路, 时段) 最近 10 次成功终点延迟的样本标准差（分母 n−1，<2 次显示 —，跨时段不混算）；"
+      + "命中次数 = 同一 (IP, 线路) 跨时段累计，备注里的「分时段：…」就是 by_slot。"
+      + (crossKeys.length
+        ? "\n\n跨时段命中（≥2 个时段各有命中且命中 ≥2 次）：" + crossKeys.slice(0, 20).join("；")
+          + (crossKeys.length > 20 ? " 等 " + crossKeys.length + " 个" : "") + "。"
+        : "")
+      + "\n\n";
     copyText(head + H.rowsToMarkdown(rows)).then(function (ok) {
       if (ok) {
         toast("记录表 Markdown 已复制（" + rows.length + " 行）");

@@ -130,6 +130,57 @@
     });
   }
 
+  /* ================= 一轮「验路由」的收尾（1.3.9：抽出来能测） ================= */
+
+  /**
+   * 把 runPool 的 job 结果对齐回面板的 routeResults，并指出哪些条目要补记一条
+   * 「追踪失败」样本。desktop.js 的 traceList 收尾调它（纯函数，node 直接测）。
+   *
+   * 规则（与 1.3.8 面板行为逐条一致，1.3.8 终审 9.4 / P3 两项都在这里）：
+   *   - 点了停止时，本轮没开跑的条目（results[i] === undefined）与开跑即被取消
+   *     短路的条目（{cancelled:true}）一律标 { ok:false, error:"cancelled", cancelled:true }，
+   *     **不留上一轮的旧值**，也不记样本；
+   *   - 已经验完的条目（记录里有值且不是 loading）原样保留；
+   *   - worker 同步抛错时 runPool 只在 results[i] 放 { __error, message }，
+   *     这里标 { ok:false, error:"trace-exception:…" } 并回一条 sample，
+   *     绝不能标成用户停的「未验（已停止）」；
+   *   - 其余还停在 loading 的条目按「取消」处理（正常跑完不会出现）。
+   *
+   * 返回 { results: { ip: value }, samples: [{ ip, result }] }。
+   */
+  function finishRouteRun(ips, prevResults, jobRes, opts) {
+    var list = Array.isArray(ips) ? ips : [];
+    var prev = prevResults || {};
+    var res = jobRes || {};
+    var cancelled = !!(opts && opts.cancelled);
+    var rawList = Array.isArray(res.results) ? res.results : [];
+    var out = {};
+    var samples = [];
+    list.forEach(function (ip, i) {
+      var cur = prev[ip];
+      var raw = rawList[i];
+      if (cancelled) {
+        var started;
+        if (raw !== undefined) started = !raw.cancelled;
+        else if (typeof res.completed === "number") started = i < res.completed;
+        else started = true;
+        if (!started) {
+          out[ip] = { ok: false, error: "cancelled", cancelled: true };
+          return;
+        }
+      }
+      if (cur && !cur.loading) { out[ip] = cur; return; }
+      if (raw && raw.__error) {
+        var failed = { ok: false, error: "trace-exception:" + (raw.message || "unknown") };
+        out[ip] = failed;
+        samples.push({ ip: ip, result: failed });
+        return;
+      }
+      out[ip] = { ok: false, error: "cancelled", cancelled: true };
+    });
+    return { results: out, samples: samples };
+  }
+
   /* ================= P0 狩猎测试集 ================= */
 
   /* 两档源重叠的 6 个（研究员 grep 核实：5 个移动+联通、1 个电信+联通，没有三档全重叠） */
@@ -270,11 +321,13 @@
   }
 
   /* ================= 实验记录表 =================
-     1.3.8：对齐《三网精品狩猎方案》§3.4 的 11 列。新增两列都是按 (ip, line)
-     维度、对「所有已记录的测量样本」聚合出来的：
-       - 抖动 ms：同一 (ip, line) 下所有成功测得有效终点延迟的**样本标准差**
-         （分母 n−1；见 sampleStdDev 注释）。样本数 < 2 显示「—」。
-       - 命中次数：同一 (ip, line) 下 hit === true 的累计次数（跨时段也算）。
+     1.3.8：对齐《三网精品狩猎方案》§3.4 的 11 列（抖动 / 命中次数两列由历史样本聚合）。
+     1.3.9（1.3.8 终审日志 P1/P2）：两列的聚合口径改成
+       - 抖动 ms：按 (IP, 线路, 时段) 三元组分组、只取该组**最近 10 次**有效成功样本的
+         **样本标准差**（分母 n−1；见 sampleStdDev 注释），跨时段绝不混算；
+         窗口内样本数 < 2 显示「—」。
+       - 命中次数：同一 (ip, line) 下 hit === true 的累计次数（跨时段也算），并带
+         结构化明细 { total, by_slot, last_hit_slot }，备注里写出分时段命中分布。
      单次测量本身的每一行都保留，不因为聚合而合并/覆盖。 */
 
   var RECORD_COLUMNS = [
@@ -399,12 +452,36 @@
     return out;
   }
 
-  /* ================= 抖动 / 命中次数（1.3.8，按 (ip, line) 聚合） ================= */
+  /* ================= 抖动 / 命中次数（1.3.9：三元组 + 滚动窗口 + by_slot） =================
 
-  /** 聚合键：同一个 IP 在不同线路上是两套数据，不能混算 */
-  function huntKey(ip, line) {
+     1.3.8 的抖动按 (ip, line) 把不同时段的终点延迟混在一起算，而晚高峰与深夜的基线
+     通常差 50–100ms，混算出来的值会把正常 IP 判成「不稳定」（评审实算：晚高峰
+     [290,300,310] 与深夜 [190,200,210] 各自 sd=10，六数混算 sd≈55.5，差 5.5 倍；
+     n=2 时跨时段 [300,200] 混算 70.7，同时段 [300,310] 只有 7.07）。1.3.9 起：
+       - 抖动只按 (IP, 线路, 时段) 三元组分组，跨时段绝不混算；
+       - 每组只取最近 HUNT_JITTER_WINDOW(=10) 次有效成功样本（lastMs 是数字的样本，
+         按追加/时间顺序取最后 10 条），更早的样本退出窗口；
+       - 窗口内样本数 < 2 → 抖动无定义，显示「—」。
+     命中次数仍按 (ip, line) 跨时段累计，但补上结构化明细：
+       - total           命中总次数（只数 hit === true 的样本，不是测量次数）；
+       - by_slot         分时段命中次数映射，如 { "晚高峰": 2, "深夜": 1 }；
+       - last_hit_slot   最近一次命中的时段名（一次都没命中过是 ""）。
+     这样「同一时段 2 命中 + 另一时段 1 未命中」与「跨 2 个时段各 1 命中」不会再
+     输出同一句备注（1.3.8 评审的碰撞对子 A / B）。
+  */
+
+  /** 抖动聚合同键：(IP, 线路, 时段) 三元组——不带时段会把不同基线混算 */
+  function huntKey(ip, line, period) {
+    return String(ip || "") + "\u0000" + String(line || "") + "\u0000" + String(period || "");
+  }
+
+  /** 命中汇总键：(IP, 线路)——命中次数本来就是跨时段累计的 */
+  function huntLineKey(ip, line) {
     return String(ip || "") + "\u0000" + String(line || "");
   }
+
+  /** 抖动滚动窗口：每组只取最近这么多次有效成功样本 */
+  var HUNT_JITTER_WINDOW = 10;
 
   /**
    * 样本标准差（分母 n−1）——这是「抖动」的公式，写死在这里并保持测试一致：
@@ -431,6 +508,57 @@
     var sd = sampleStdDev(values);
     if (sd == null) return "—";
     return sd.toFixed(1);
+  }
+
+  /** 滚动窗口：只留最后 HUNT_JITTER_WINDOW 个值（调用方给的是追加/时间顺序） */
+  function jitterWindow(values) {
+    var xs = Array.isArray(values) ? values : [];
+    return xs.length > HUNT_JITTER_WINDOW ? xs.slice(xs.length - HUNT_JITTER_WINDOW) : xs.slice();
+  }
+
+  /* ---------- 命中汇总：{ total, by_slot, last_hit_slot } ---------- */
+
+  function emptyHitSummary() {
+    return { total: 0, by_slot: {}, last_hit_slot: "" };
+  }
+
+  /** 复制一份命中汇总，调用方改不到聚合内部状态 */
+  function cloneHitSummary(s) {
+    var src = s || emptyHitSummary();
+    var by = {};
+    Object.keys(src.by_slot || {}).forEach(function (k) { by[k] = src.by_slot[k]; });
+    return {
+      total: Number(src.total) || 0,
+      by_slot: by,
+      last_hit_slot: src.last_hit_slot || "",
+    };
+  }
+
+  /**
+   * 跨时段命中：至少 2 个时段各自有命中，且命中总数 ≥ 2。
+   * 时段为空串（没选时段的老样本）不算一个时段，免得把同一次计时错算成两个时段。
+   */
+  function isCrossSlotHit(s) {
+    if (!s) return false;
+    var slots = Object.keys(s.by_slot || {}).filter(function (k) { return k !== ""; });
+    return slots.length >= 2 && (Number(s.total) || 0) >= 2;
+  }
+
+  /** 分时段命中的文字（按首次命中的先后）：「晚高峰 2、深夜 1」 */
+  function hitSlotText(by_slot) {
+    var o = (by_slot && typeof by_slot === "object") ? by_slot : {};
+    var parts = [];
+    Object.keys(o).forEach(function (k) {
+      parts.push((k || "未标时段") + " " + o[k]);
+    });
+    return parts.join("、");
+  }
+
+  /** 命中汇总的一句话（面板 / 备注 / Markdown 共用，保证 A、B 两种情形文字不同） */
+  function hitSummaryText(s) {
+    var sum = s || emptyHitSummary();
+    if (!(Number(sum.total) || 0)) return "";
+    return "分时段：" + hitSlotText(sum.by_slot) + (isCrossSlotHit(sum) ? "；跨时段命中" : "");
   }
 
   /**
@@ -502,57 +630,107 @@
   }
 
   /**
-   * 按 (ip, line) 聚合：
-   *   { latencies:[有效终点延迟…], hits, rounds, periods:[非空时段], hitPeriods:[命中时段] }
-   * 只有成功追踪且终点延迟有效（lastMs 是数字）的样本进 latencies；
-   * 失败的追踪不参与抖动，但计入 rounds（它确实测过一次）。
+   * 聚合：
+   *   triples[(ip, line, period)] = { ip, line, period, latencies:[最近 10 次有效延迟],
+   *                                   sampleCount, rounds, hits, jitter }
+   *   lines[(ip, line)]            = { ip, line, rounds, periods, total, by_slot,
+   *                                   last_hit_slot, hitSummary, crossSlotHit, hitPeriodCount }
+   * 只有成功追踪且终点延迟有效（lastMs 是数字）的样本进 latencies；失败的追踪
+   * 不参与抖动，但计入 rounds（它确实测过一次）。抖动窗口只保留最近 10 个有效样本。
    */
   function aggregateSamples(samples) {
-    var map = {};
+    var triples = {};
+    var lines = {};
+    var order = [];
     var list = Array.isArray(samples) ? samples : [];
     for (var i = 0; i < list.length; i++) {
       var s = list[i];
       if (!s || typeof s !== "object" || !s.ip) continue;
-      var k = huntKey(s.ip, s.line);
-      var a = map[k];
-      if (!a) {
-        a = map[k] = { ip: s.ip, line: s.line || "", latencies: [], hits: 0, rounds: 0, periods: [], hitPeriods: [] };
+      var line = typeof s.line === "string" ? s.line : "";
+      var period = typeof s.period === "string" ? s.period : "";
+
+      /* 命中汇总：(ip, line)，跨时段累计；by_slot 是分时段命中次数 */
+      var lk = huntLineKey(s.ip, line);
+      var lin = lines[lk];
+      if (!lin) {
+        lin = lines[lk] = {
+          ip: s.ip, line: line, rounds: 0, periods: [],
+          total: 0, by_slot: {}, last_hit_slot: "",
+        };
       }
-      a.rounds += 1;
-      if (typeof s.lastMs === "number" && isFinite(s.lastMs)) a.latencies.push(s.lastMs);
+      lin.rounds += 1;
+      if (period && lin.periods.indexOf(period) < 0) lin.periods.push(period);
       if (s.hit) {
-        a.hits += 1;
-        if (s.period && a.hitPeriods.indexOf(s.period) < 0) a.hitPeriods.push(s.period);
+        lin.total += 1;
+        lin.by_slot[period] = (lin.by_slot[period] || 0) + 1;
+        lin.last_hit_slot = period;
       }
-      if (s.period && a.periods.indexOf(s.period) < 0) a.periods.push(s.period);
+
+      /* 抖动：(ip, line, period) 三元组，只留最近 10 次有效样本 */
+      var tk = huntKey(s.ip, line, period);
+      var t = triples[tk];
+      if (!t) {
+        t = triples[tk] = {
+          ip: s.ip, line: line, period: period,
+          latencies: [], rounds: 0, hits: 0,
+        };
+        order.push(tk);
+      }
+      t.rounds += 1;
+      if (s.hit) t.hits += 1;
+      if (typeof s.lastMs === "number" && isFinite(s.lastMs)) {
+        t.latencies.push(s.lastMs);
+        if (t.latencies.length > HUNT_JITTER_WINDOW) t.latencies.shift();
+      }
     }
-    Object.keys(map).forEach(function (k) {
-      var a = map[k];
-      a.jitter = jitterText(a.latencies);
-      a.hitCount = a.hits;
-      a.periodCount = a.periods.length;
-      a.hitPeriodCount = a.hitPeriods.length;
+    order.forEach(function (tk) {
+      var t = triples[tk];
+      t.sampleCount = t.latencies.length;
+      t.jitter = jitterText(t.latencies);
     });
-    return map;
+    Object.keys(lines).forEach(function (lk) {
+      var lin = lines[lk];
+      lin.crossSlotHit = isCrossSlotHit(lin);
+      lin.hitPeriodCount = Object.keys(lin.by_slot).filter(function (k) { return k !== ""; }).length;
+      lin.hitSummary = cloneHitSummary(lin);
+    });
+    return {
+      keys: order,
+      triples: triples,
+      lines: lines,
+      /** 按 (ip, line) 取命中汇总 { total, by_slot, last_hit_slot } */
+      hitSummary: function (ip, line) {
+        var lin = lines[huntLineKey(ip, line)];
+        return lin ? cloneHitSummary(lin) : emptyHitSummary();
+      },
+    };
   }
 
-  /** 把聚合结果填进行里（抖动 / 命中次数；多轮时在备注末尾补一句累计） */
+  /** 把聚合结果填进行里（抖动 / 命中次数 / hitSummary；多轮时在备注末尾补累计句）
+   *  抖动取该行 (IP, 线路, 时段) 三元组的滚动窗口值；命中汇总取 (IP, 线路)。 */
   function applyAggregates(rows, samples) {
     var list = Array.isArray(rows) ? rows : [];
     var agg = aggregateSamples(samples);
     list.forEach(function (row) {
       if (!row) return;
-      var a = agg[huntKey(row.ip, row.line)];
-      if (!a) return;
-      row.jitter = a.jitter;
-      row.hitCount = a.hitCount;
-      row.rounds = a.rounds;
-      row.periodCount = a.periodCount;
-      row.hitPeriodCount = a.hitPeriodCount;
-      if (a.rounds > 1) {
-        var extra = "累计 " + a.rounds + " 次测量"
-          + (a.periodCount > 1 ? "（" + a.periodCount + " 个时段）" : "")
-          + "，命中 " + a.hits + " 次";
+      var t = agg.triples[huntKey(row.ip, row.line, row.period)];
+      if (t) {
+        row.jitter = t.jitter;
+        row.jitterSamples = t.sampleCount;
+      }
+      var lin = agg.lines[huntLineKey(row.ip, row.line)];
+      if (!lin) return;
+      row.hitCount = lin.total;
+      row.rounds = lin.rounds;
+      row.periodCount = lin.periods.length;
+      row.hitSummary = cloneHitSummary(lin);
+      row.crossSlotHit = lin.crossSlotHit;
+      row.hitPeriodCount = lin.hitPeriodCount;
+      if (lin.rounds > 1) {
+        var extra = "累计 " + lin.rounds + " 次测量"
+          + (lin.periods.length > 1 ? "（" + lin.periods.length + " 个时段）" : "")
+          + "，命中 " + lin.total + " 次"
+          + (lin.total ? "（" + hitSummaryText(lin) + "）" : "");
         row.note = row.note ? (row.note + "；" + extra) : extra;
       }
     });
@@ -680,8 +858,17 @@
     summarizeRows: summarizeRows,
     premiumHopText: premiumHopText,
     huntKey: huntKey,
+    huntLineKey: huntLineKey,
+    HUNT_JITTER_WINDOW: HUNT_JITTER_WINDOW,
     sampleStdDev: sampleStdDev,
     jitterText: jitterText,
+    jitterWindow: jitterWindow,
+    emptyHitSummary: emptyHitSummary,
+    cloneHitSummary: cloneHitSummary,
+    isCrossSlotHit: isCrossSlotHit,
+    hitSlotText: hitSlotText,
+    hitSummaryText: hitSummaryText,
+    finishRouteRun: finishRouteRun,
     sampleFromResult: sampleFromResult,
     appendSample: appendSample,
     normalizeSamples: normalizeSamples,

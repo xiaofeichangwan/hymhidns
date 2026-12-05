@@ -430,7 +430,7 @@
   .rulecbadge.single{background:rgba(47,212,138,.08);color:var(--good);border-color:var(--border)}
   .rulecbadge.low{background:rgba(245,184,76,.16);color:var(--warn);border-color:var(--warn)}
   .rulecbadge.none{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
-  /* 1.3.8 狩猎记录表：11 列（多出来的是按 (IP,线路) 聚合的抖动 / 命中次数） */
+  /* 1.3.9 狩猎记录表：11 列（抖动 = (IP,线路,时段) 最近 10 次成功样本；命中次数 = (IP,线路) 跨时段累计） */
   .huntwrap{margin-top:10px}
   .hunttablebox{max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:6px}
   .hunttable{border-collapse:collapse;width:100%;font-size:11.5px;font-family:ui-monospace,Menlo,Consolas,monospace}
@@ -469,7 +469,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.8 · 基于网页版 v32</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.9 · 基于网页版 v32</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -763,10 +763,10 @@
           <button type="button" class="btn" id="yxHuntCsvBtn">导出记录表 CSV</button>
           <button type="button" class="btn" id="yxHuntMdBtn">复制记录表 Markdown</button>
           <span class="rsep"></span>
-          <button type="button" class="btn" id="yxHuntNewBtn" title="只换一个会话标记：历史测量样本全部保留，抖动与命中次数继续按 (IP, 线路) 累计">新一轮</button>
+          <button type="button" class="btn" id="yxHuntNewBtn" title="只换一个会话标记：历史测量样本全部保留，抖动与命中次数继续累计（抖动按 IP+线路+时段 的滚动窗口）">新一轮</button>
           <button type="button" class="btn" id="yxHuntClearBtn" title="清空本机保存的全部测量明细（抖动 / 命中次数一起归零），导出前先导出一次 CSV">清空记录</button>
         </div>
-        <p class="routehint" id="yxHuntHint" style="margin-top:6px">记录表 11 列：IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 · 优质ASN（59.43.* 前缀跳单独注明）· 置信度 · 终点延迟ms · 抖动 · 命中次数 · 备注。抖动 = 同一 (IP, 线路) 下所有成功终点延迟的样本标准差（分母 n−1，保留 1 位小数；样本少于 2 次显示「—」）；命中次数 = 同一 (IP, 线路) 下 rule C 命中的累计次数（跨时段也累加）。每次测量都单独留一行、不合并覆盖；「新一轮」只换会话标记，「清空记录」才删明细。</p>
+        <p class="routehint" id="yxHuntHint" style="margin-top:6px">记录表 11 列：IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 · 优质ASN（59.43.* 前缀跳单独注明）· 置信度 · 终点延迟ms · 抖动 · 命中次数 · 备注。抖动 = 同一 (IP, 线路, 时段) 下最近 10 次成功终点延迟的样本标准差（分母 n−1，保留 1 位小数；窗口内少于 2 次显示「—」，跨时段绝不混算）；命中次数 = 同一 (IP, 线路) 下 rule C 命中的累计次数（跨时段也累加），备注里带「分时段：晚高峰 2、深夜 1」这样的分时段分布，跨时段命中的行在命中次数后标 ⇄。每次测量都单独留一行、不合并覆盖；「新一轮」只换会话标记，「清空记录」才删明细。</p>
         <div class="huntwrap" id="yxHuntTableWrap">
           <p class="routehint" id="yxHuntSummary">还没有测量记录。验完路由后，每一跳结果都会进这张表。</p>
           <div class="hunttablebox">

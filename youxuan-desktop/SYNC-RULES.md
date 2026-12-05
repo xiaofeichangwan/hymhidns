@@ -356,6 +356,32 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **测试**：`test/v137-hunt.test.js` 34 个（并发上限/顺序/取消/错误隔离、rule C 八种情形、223.120 冻结、
   P0 预设 46 条、记录表 CSV/MD、接线、安卓桥接与版本、发版脚本、无私钥）。全量 356 个（354 通过 + 2 跳过）。
 
+### 桌面版 1.3.9 / 网页版仍 v32（2026-12-05，见 handoff「开发 1.3.9：抖动三元组与滚动窗口、命中次数 by_slot 及测试补齐」）
+
+- **依据**：《1.3.8 评审终审日志》的条件项——「抖动列分组键必须改成（IP、线路、时段）+ 最近 10 次
+  滚动窗口（P1），命中次数补结构化 by_slot（P2），修好之前抖动列不可用于稳定性判定」。
+- **抖动（P1）**：`tracehunt.js` 的 `huntKey(ip, line, period)` 改成三元组（另加 `huntLineKey`
+  给命中汇总）；`aggregateSamples` 返回 `{ keys, triples, lines, hitSummary() }`，每个三元组只保留
+  `HUNT_JITTER_WINDOW = 10` 个最近有效延迟（`lastMs` 为数字的；失败样本不进窗口也不占名额），
+  样本标准差（分母 n−1）仍是 `sampleStdDev`，窗口内 < 2 个显示「—」。1.3.8 按 (ip, line) 混算
+  的值（评审实算 141.4 / 70.7 / 55.5）不再出现。
+- **命中次数（P2）**：每个 (ip, line) 出 `{ total, by_slot, last_hit_slot }`（`total` = 命中次数，
+  不是测量次数），行上带 `hitSummary` / `crossSlotHit` / `hitPeriodCount`；备注累计句改为
+  「累计 N 次测量（P 个时段），命中 H 次（分时段：…；跨时段命中）」——碰撞对子 A（晚高峰 2 命中
+  + 深夜 1 未命中）与 B（晚高峰 1 命中 1 未命中 + 深夜 1 命中）备注不同、`by_slot` 不同
+  （`{晚高峰:2}` vs `{晚高峰:1,深夜:1}`）、`crossSlotHit` 不同（false vs true）。
+  **`RECORD_COLUMNS` 仍是 11 列**，by_slot 走「备注」列（面板、CSV、Markdown 三处一致）。
+- **收尾对齐抽函数**：`desktop.js::traceList` 原来的收尾 forEach 搬进 `tracehunt.finishRouteRun`
+  （纯函数，`{ results, samples }`），行为不变：停止时没轮到的行标「未验（已停止）」不留旧值、
+  `{__error}` 标「追踪失败：trace-exception:…」并回一条样本。`desktop.js` 只负责把
+  `fin.samples` 交给 `recordHuntSample`。
+- **测试**：新增 `test/v139-hunt.test.js`（14 个用例：三元组不混算、10 次窗口与失败不占名额、
+  n<2、`total` 语义、A/B 碰撞对比含 CSV/Markdown、`__error` 行为级两例、正常/停止/串行退路、
+  版本与发版纪律）；`test/v138-hunt.test.js` 里把旧混算写成期望的三个用例按新口径改写，
+  `updates.json` 那条从「仍指 1.3.7」改成「已发版 1.3.8、不提前写 1.3.9」。
+- **版本**：桌面 1.3.8 → 1.3.9（package.json、package-lock 顶层、两份 index.html 徽标）；
+  网页版 v32、安卓 1.2.0 不动；`updates.json` 仍指 1.3.8（不打标签、不发 Release）。
+
 ### 桌面版 1.3.8 / 网页版仍 v32（2026-12-05，见 handoff「开发 1.3.8：狩猎记录表抖动/命中列、CTG映射与更新器走系统代理」）
 
 - **全部原创**：本版没有同步任何上游新代码。四个上游项目（CFST-GUI、MIKASA、cfnb、IPDB）

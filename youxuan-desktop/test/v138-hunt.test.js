@@ -126,59 +126,79 @@ test("appendSample / normalizeSamples：上限丢最旧、坏条目清洗掉", (
 
 /* ================= ③ 按 (ip, line) 聚合 ================= */
 
-test("聚合：同线路跨时段命中累加，抖动用全部成功样本；不同线路完全隔离", () => {
+test("聚合：抖动只按 (IP, 线路, 时段) 三元组算、跨时段绝不混算；命中按 (ip, line) 跨时段累加", () => {
   const samples = [
     mkSample({ period: "晚高峰", hit: true, lastMs: 205.4 }),
-    mkSample({ period: "深夜", hit: true, lastMs: 210.4 }),
-    mkSample({ period: "深夜", hit: false, lastMs: 300 }),          /* 未命中但延迟有效，进抖动样本 */
+    mkSample({ period: "晚高峰", hit: true, lastMs: 210.4 }),
+    mkSample({ period: "深夜", hit: false, lastMs: 300 }),          /* 未命中但延迟有效，进本时段抖动窗口 */
     mkSample({ line: "电信公司", period: "晚高峰", hit: false, lastMs: 100 }),
     mkSample({ ip: "2.2.2.2", line: "联通家宽", hit: false, lastMs: null, confidence: "追踪失败" }),
   ];
   const agg = HUNT.aggregateSamples(samples);
-  const a = agg[HUNT.huntKey("162.159.128.34", "联通家宽")];
-  assert.equal(a.rounds, 3);
-  assert.equal(a.hits, 2, "命中次数跨时段累加");
-  assert.deepEqual(a.periods, ["晚高峰", "深夜"]);
-  assert.deepEqual(a.hitPeriods, ["晚高峰", "深夜"]);
-  assert.equal(a.jitter, HUNT.jitterText([205.4, 210.4, 300]));
-  const b = agg[HUNT.huntKey("162.159.128.34", "电信公司")];
-  assert.equal(b.rounds, 1);
-  assert.equal(b.hits, 0);
-  assert.equal(b.jitter, "—");
-  const c = agg[HUNT.huntKey("2.2.2.2", "联通家宽")];
-  assert.equal(c.rounds, 1);
-  assert.equal(c.jitter, "—", "失败样本不进抖动");
+  const peak = agg.triples[HUNT.huntKey("162.159.128.34", "联通家宽", "晚高峰")];
+  assert.equal(peak.rounds, 2);
+  assert.equal(peak.jitter, "3.5", "同三元组 [205.4,210.4] 样本标准差 3.5");
+  assert.equal(peak.jitter, HUNT.jitterText([205.4, 210.4]));
+  assert.notEqual(peak.jitter, HUNT.jitterText([205.4, 210.4, 300]), "不能把深夜的 300ms 混进来");
+  const deep = agg.triples[HUNT.huntKey("162.159.128.34", "联通家宽", "深夜")];
+  assert.equal(deep.jitter, "—", "深夜只有 1 个样本，不能拿晚高峰的样本凑数");
+  assert.equal(deep.sampleCount, 1);
+  /* 命中次数：(ip, line) 跨时段累计，带 by_slot */
+  const lin = agg.lines[HUNT.huntLineKey("162.159.128.34", "联通家宽")];
+  assert.equal(lin.rounds, 3);
+  assert.equal(lin.total, 2, "命中次数跨时段累加");
+  assert.deepEqual(lin.by_slot, { 晚高峰: 2 });
+  assert.equal(lin.last_hit_slot, "晚高峰");
+  assert.equal(lin.crossSlotHit, false, "深夜只有未命中，不算跨时段命中");
+  assert.deepEqual(agg.hitSummary("162.159.128.34", "联通家宽"), { total: 2, by_slot: { 晚高峰: 2 }, last_hit_slot: "晚高峰" });
+  const tel = agg.lines[HUNT.huntLineKey("162.159.128.34", "电信公司")];
+  assert.equal(tel.rounds, 1);
+  assert.equal(tel.total, 0);
+  assert.equal(agg.triples[HUNT.huntKey("162.159.128.34", "电信公司", "晚高峰")].jitter, "—");
+  const fail = agg.lines[HUNT.huntLineKey("2.2.2.2", "联通家宽")];
+  assert.equal(fail.rounds, 1);
+  assert.equal(agg.triples[HUNT.huntKey("2.2.2.2", "联通家宽", "晚高峰")].jitter, "—", "失败样本不进抖动");
 });
 
-test("buildRecordRows 传 samples：每一行都填上聚合值，备注补累计句；不传时单次结果抖动「—」、命中 1", () => {
+test("buildRecordRows 传 samples：抖动取本行 (IP,线路,时段) 的窗口值，备注带分时段命中", () => {
   const samples = [
     mkSample({ period: "晚高峰", hit: true, lastMs: 205.4 }),
-    mkSample({ period: "深夜", hit: true, lastMs: 210.4 }),
+    mkSample({ period: "晚高峰", hit: true, lastMs: 210.4 }),
   ];
-  const rows = HUNT.buildRecordRows([{ ip: "162.159.128.34", result: SAMPLE_RESULT }], { line: "联通家宽", period: "深夜" }, { samples });
+  const rows = HUNT.buildRecordRows([{ ip: "162.159.128.34", result: SAMPLE_RESULT }], { line: "联通家宽", period: "晚高峰" }, { samples });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].jitter, "3.5");
   assert.equal(rows[0].hitCount, 2);
-  assert.match(rows[0].note, /累计 2 次测量（2 个时段），命中 2 次/);
+  assert.deepEqual(rows[0].hitSummary, { total: 2, by_slot: { 晚高峰: 2 }, last_hit_slot: "晚高峰" });
+  assert.match(rows[0].note, /累计 2 次测量，命中 2 次（分时段：晚高峰 2）/);
+
+  /* 同一 IP 换成深夜：样本里没有深夜，抖动必须是「—」，不能拿晚高峰凑 */
+  const other = HUNT.buildRecordRows([{ ip: "162.159.128.34", result: SAMPLE_RESULT }], { line: "联通家宽", period: "深夜" }, { samples });
+  assert.equal(other[0].jitter, "—");
 
   const single = HUNT.buildRecordRows([{ ip: "162.159.128.34", result: SAMPLE_RESULT }], { line: "联通家宽", period: "晚高峰" });
   assert.equal(single[0].jitter, "—", "单次测量抖动无定义");
   assert.equal(single[0].hitCount, 1);
 });
 
-test("rowsFromSamples：历史明细逐条保留（不合并），附带聚合值，顺序按记录时间", () => {
+test("rowsFromSamples：历史明细逐条保留（不合并），抖动只看同三元组的样本，顺序按记录时间", () => {
   const samples = [
     mkSample({ period: "晚高峰", at: "2026-12-05T20:00:00.000Z", hit: true, lastMs: 205.4 }),
-    mkSample({ period: "深夜", at: "2026-12-05T23:30:00.000Z", hit: false, lastMs: 215.4 }),
+    mkSample({ period: "晚高峰", at: "2026-12-05T20:20:00.000Z", hit: false, lastMs: 215.4 }),
+    mkSample({ period: "深夜", at: "2026-12-05T23:30:00.000Z", hit: true, lastMs: 300 }),
   ];
   const rows = HUNT.rowsFromSamples(samples);
-  assert.equal(rows.length, 2, "两条测量必须两条明细");
-  assert.deepEqual(rows.map((r) => r.period), ["晚高峰", "深夜"]);
-  rows.forEach((r) => {
+  assert.equal(rows.length, 3, "三条测量必须三条明细");
+  assert.deepEqual(rows.map((r) => r.period), ["晚高峰", "晚高峰", "深夜"]);
+  rows.slice(0, 2).forEach((r) => {
     assert.equal(r.jitter, "7.1"); /* [205.4,215.4] 样本标准差 sqrt(50)=7.071 → 7.1 */
-    assert.equal(r.hitCount, 1);
-    assert.match(r.note, /累计 2 次测量/);
+    assert.equal(r.hitCount, 2);
   });
+  assert.equal(rows[2].jitter, "—", "深夜只有 1 个样本");
+  assert.equal(rows[2].hitCount, 2);
+  assert.deepEqual(rows[2].hitSummary.by_slot, { 晚高峰: 1, 深夜: 1 });
+  assert.equal(rows[2].crossSlotHit, true, "晚高峰 + 深夜各 1 次命中 = 跨时段命中");
+  assert.match(rows[2].note, /累计 3 次测量（2 个时段），命中 2 次（分时段：晚高峰 1、深夜 1；跨时段命中）/);
 });
 
 /* ================= ④ CSV / Markdown 11 列 ================= */
@@ -186,7 +206,7 @@ test("rowsFromSamples：历史明细逐条保留（不合并），附带聚合�
 test("CSV：11 列顺序对齐 §3.4，BOM + CRLF；抖动/命中次数是可直接筛选的值", () => {
   const samples = [
     mkSample({ period: "晚高峰", hit: true, lastMs: 205.4 }),
-    mkSample({ period: "深夜", hit: true, lastMs: 210.4 }),
+    mkSample({ period: "晚高峰", hit: true, lastMs: 210.4 }),
   ];
   const csv = HUNT.rowsToCsv(HUNT.rowsFromSamples(samples));
   assert.ok(csv.startsWith("\ufeff"), "CSV 必须带 UTF-8 BOM");
@@ -229,9 +249,11 @@ test("接线：每条追踪结果都记样本并持久化，导出走全部历�
   assert.ok(d.includes("function renderHuntTable()"));
   assert.ok(d.includes("startNewHuntRound"));
   assert.ok(d.includes("clearHuntRecords"));
-  /* 同步抛错不能再被标成「未验（已停止）」 */
-  assert.ok(d.includes('"trace-exception:"'), "同步抛错应标成追踪失败");
-  assert.ok(d.includes("raw.__error"), "应识别 runPool 的 __error 结果");
+  /* 同步抛错不能再被标成「未验（已停止）」：判定在 tracehunt.finishRouteRun，样本由它回传 */
+  const h = fs.readFileSync(HUNT_JS, "utf8");
+  assert.ok(h.includes('"trace-exception:"'), "同步抛错应标成追踪失败");
+  assert.ok(h.includes("__error"), "应识别 runPool 的 __error 结果");
+  assert.ok(d.includes("fin.samples.forEach"), "finishRouteRun 回传的失败样本要写进 huntSamples");
   assert.equal(fs.readFileSync(DESKTOP_JS, "utf8"), fs.readFileSync(RENDERER_JS, "utf8"));
   assert.equal(fs.readFileSync(HUNT_JS, "utf8"), fs.readFileSync(HUNT_RENDERER_JS, "utf8"));
 });
@@ -278,11 +300,12 @@ test("AS23764 已从国内普通段移出：label 是 CTGNet，rule C 不再跳�
   assert.ok(!/DOMESTIC_BACKBONE_LABELS = \[[^\]]*"CTG"/.test(src));
 });
 
-test("发版纪律：updates.json 的 windows 仍指已发版的 1.3.7，不提前写 1.3.8", () => {
+test("发版纪律：updates.json 的 windows 指已发版的 1.3.8，不提前写 1.3.9", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
-  assert.equal(m.windows.version, "1.3.7", "1.3.8 未发版前不能改清单，否则线上 1.3.7 用户会下 404");
-  assert.ok(m.windows.downloadUrl.includes("1.3.7"), "下载地址必须与清单版本一致");
-  assert.ok(m._note.includes("1.3.7"));
+  assert.equal(m.windows.version, "1.3.8", "清单只能指已经发出去的版本");
+  assert.ok(m.windows.downloadUrl.includes("1.3.8"), "下载地址必须与清单版本一致");
+  assert.ok(!String(m.windows.downloadUrl).includes("1.3.9"), "1.3.9 还没发版，不能提前写，否则用户下 404");
+  assert.ok(m._note.includes("1.3.8"));
 });
 
 /* ================= ⑧ 1.3.8 评审直接修复 ================= */
@@ -295,11 +318,15 @@ test("评审修复 9.5：CUG 备注措辞已改成「未计入三网命中」", 
   assert.equal(hr, h, "两份 tracehunt.js 须一致");
 });
 
-test("评审修复 9.4：中途停止时没轮到的行标「未验（已停止）」，不留上一轮旧值", () => {
+test("评审修复 9.4：中途停止时没轮到的行标「未验（已停止）」，不留上一轮旧值（1.3.9 移进 tracehunt.finishRouteRun）", () => {
+  const h = fs.readFileSync(HUNT_JS, "utf8");
+  assert.ok(h.includes("function finishRouteRun("), "收尾对齐应抽成可测的纯函数");
+  assert.ok(h.includes("started = !raw.cancelled"), "取消短路的伪结果不算真正验过");
+  assert.ok(h.includes('{ ok: false, error: "cancelled", cancelled: true }'), "没轮到的行要标取消");
   const d = fs.readFileSync(DESKTOP_JS, "utf8");
-  assert.ok(d.includes("没开跑的条目在 results 里是 undefined"), "应按 results 判没轮到");
-  assert.ok(d.includes("started = !raw.cancelled"), "取消短路的伪结果不算真正验过");
-  assert.ok(d.includes("if (routeCancel) {"), "只在取消时清旧值，正常跑完不受影响");
+  assert.ok(d.includes("H.finishRouteRun(routeOrder, routeResults, res, { cancelled: routeCancel })"), "traceList 收尾应调 finishRouteRun");
+  assert.ok(d.includes("没开跑的条目在 results 里是 undefined"), "注释应写清为什么用 results 判没轮到");
+  assert.ok(d.includes("if (routeCancel) {") || d.includes("cancelled: routeCancel"), "取消标记要传下去");
   const r = fs.readFileSync(RENDERER_JS, "utf8");
   assert.equal(r, d, "两份 desktop.js 须一致");
 });
