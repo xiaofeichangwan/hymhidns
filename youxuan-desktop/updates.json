@@ -1,5 +1,5 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json，2026-12-05 已核实 Pages 直接可访问）。安装包改由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名由 ci/workflow-ci-and-build.yml 的 release job 决定：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk；推 v* 标签触发 Release 后这两条链接才可用（没有对应 Release 之前会 404，属预期）。CF R2 的 pub-*.r2.dev 已不再使用。sha256 是 2026-12-05 v1.3.5 发版 CI 构建（提交 27d52a9）实测值（windows 94,287,487 字节，android 4,273,486 字节，均已从 Release 下载核对）；electron-builder 每次重新打包都可能不同（实测两次差 1 字节），所以发版推 v* 标签后由 release job 自动用 ci/update-manifest.py 覆盖成本次构建的真实值；万一 .github/workflows/ci-and-build.yml 还没换成最新正本，就看 CI 日志里那行 SHA256（ci/windows-portable-exe.ps1、ci/android-debug-apk.sh 会打印）手工改，别沿用旧值。应用设置里还能填自定义清单地址和下载镜像前缀，换域名/套反代不用重新编包。android 条目版本仍是 1.1.0（APK 版本号与 windows 不同步是正常的）。 1.3.6 开发中（2026-12-05）：package.json / 徽标已升到 1.3.6，但这里的 windows 条目仍指向可用的 1.3.5——按既定发版流程，推 v1.3.6 标签时由 release job 的 ci/update-manifest.py 自动把 version / downloadUrl / sha256 改成本次构建的真实值。在那之前不能先写 1.3.6：线上 1.3.5 用户会被提示下载一个还不存在的安装包（404），填假哈希又会卡在校验。安卓条目仍 1.1.0。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（2026-12-05 v1.3.6 已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。万一 .github/workflows/ci-and-build.yml 没换成最新正本，可从 CI 日志的 UPDATES-JSON 行取实测值手工改。releaseNotes 目前仍靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。android 条目版本仍是 1.1.0（APK 版本号与 windows 不同步是正常的）。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.1.0-debug.apk",
     "minVersion": "1.0.0",
@@ -10,10 +10,10 @@
   "app": "youxuan-desktop",
   "updatedAt": "2026-12-05T11:03:12+08:00",
   "windows": {
-    "version": "1.3.6",
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.6-portable.exe",
-    "sha256": "aac5e7fbcba3e55bdcd7ae627bda1a74c14e5a0373d09b171234f5a4e97ef726",
     "minVersion": "1.1.0",
-    "releaseNotes": "BUG 复盘 N1–N9：WS 429/503/504 不再误杀并显示返回码、待测序号文案、晋升 IP 持久化、历史快照补 WS/机房、源健康面板、网页版下载口径统一、IPv6 无效计数、恢复默认分按钮、历史对比+时间筛选；代理徽章卡死修复（10 秒超时自愈）；伙伴 v31 合并：三网分线筛选与直出、jsDelivr 镜像、归属地缓存、空池自动拉源、参数折叠、反代快捷筛选、FOFA 接入、出口归属指示（降级模式）；新增原生去程路由追踪（nexttrace / 系统 tracert-traceroute，自动标出 CN2 / CUII / CMIN2，明确标注是去程）；更新清单改 GitHub Pages + 安装包改 GitHub Releases，并支持自定义清单地址与下载镜像前缀。安卓版仍 1.1.0（未重建版本号）。"
+    "releaseNotes": "1.3.6：逐端口探测（条目自带端口 > 探测端口 > 443，非 443 写进 URL、直连失败不否决 443）；扫描→候选→通过→达标 阶段漏斗与总耗时；出站端点校验（回环/内网/链路本地/云元数据/CGNAT/非 http(s) 一律拦下）；更新下载进度条；轻量金丝雀巡检（到点只复测边缘池，池空自动补货，不弹窗不写历史）。安卓 1.1.0 与桌面渲染器同步（端口透传、www 由 ci/sync-android-www.py 生成）。网页版同步端口解析 / 漏斗 / 出站校验。",
+    "sha256": "aac5e7fbcba3e55bdcd7ae627bda1a74c14e5a0373d09b171234f5a4e97ef726",
+    "version": "1.3.6"
   }
 }
