@@ -3678,7 +3678,7 @@ function fetchQualityFiles(urls, label){
         entries=entries.concat(parsed.entries); invalid+=parsed.invalid; invalidV6+=parsed.invalidV6||0; netZero+=parsed.netZero||0; ok++;
       }).catch(function(e){
         failed++;
-        log("优质 "+label+" 拉取失败："+(e && e.message? e.message : e), "err");
+        log("优质 IP 库 "+label+" 拉取失败："+(e && e.message? e.message : e), "warn");
       });
     });
   });
@@ -3754,7 +3754,7 @@ function fetchQualitySource(key){
           var parsed=parsePoolText(lines.join("\n"));
           all=all.concat(parsed.entries); invalid+=parsed.invalid; invalidV6+=parsed.invalidV6||0; got2++;
         }).catch(function(e){
-          log("优质 IP 库 cf.090227.xyz "+ep.path+" 端点拉取失败："+(e && e.message? e.message : e), "warn");
+          log("优质 IP 库 cf.090227.xyz /"+ep.path+" 拉取失败："+(e && e.message? e.message : e), "warn");
         });
       });
     });
@@ -3835,7 +3835,7 @@ function fetchQualitySource(key){
           entries4=entries4.concat(parsed.entries); invalid4+=parsed.invalid; invalid4V6+=parsed.invalidV6||0; netZero4+=parsed.netZero||0;
         }).catch(function(e){
           failed4++;
-          log("优质 IP 库 CMLiussss addressesapi /"+pair[0]+" 拉取失败（网页版可能被跨域拦）："+(e && e.message? e.message : e), "err");
+          log("优质 IP 库 CMLiussss addressesapi /"+pair[0]+" 拉取失败（网页版可能被跨域拦）："+(e && e.message? e.message : e), "warn");
         });
       });
     });

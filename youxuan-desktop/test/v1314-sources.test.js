@@ -312,6 +312,7 @@ test("1.3.14 B5：两侧日志统一「优质 IP 库 <源名>」前缀与「段�
     assert.ok(src.includes("段过滤掉 "), name + " 缺「段过滤掉」措辞");
     assert.ok(!src.includes("过滤非 CF 段"), name + " 还留着旧措辞「过滤非 CF 段」");
     assert.ok(!/"优质 "\+src\.label/.test(src), name + " 还有旧的「优质 <源名>」短前缀");
+    assert.ok(!/log\("优质 "\+/.test(src), name + " 还有不带「IP 库」的优质 <源名> 前缀");
   }
   assert.ok(webScript.includes('var entries=parsed.entries, filtered=0, got=entries.length;'),
     "网页版「获得 N 个」的 N 应该是段过滤前的条数（与桌面同口径）");
@@ -320,6 +321,11 @@ test("1.3.14 B5：两侧日志统一「优质 IP 库 <源名>」前缀与「段�
 test("1.3.14 B5：单源拉取失败统一 warn，整批失败才 err", () => {
   for (const [name, src] of [["桌面", rendererScript], ["网页版", webScript]]) {
     assert.ok(src.includes('" 拉取失败："+(e && e.message? e.message : e), "warn");'), name + " 单源失败不是 warn");
+    /* 逐源 / 逐文件 / 逐端点的失败都走 warn：优质库这一段里记 err 的只允许「整批失败」那一行 */
+    const errLines = (src.match(/log\("优质 IP 库[^\n]*"err"\)/g) || [])
+      .filter((l) => l.includes("拉取失败"));
+    assert.deepEqual(errLines, ['log("优质 IP 库实时源拉取失败", "err")'],
+      name + " 优质库里有单源失败记 err：" + errLines.join(" | "));
   }
   for (const src of [rendererScript, webScript]) {
     assert.ok(src.includes('log("优质 IP 库实时源拉取失败", "err")'), "整批失败应为 err");
