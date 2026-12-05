@@ -25,6 +25,16 @@
   }
 
   var PLATFORM = NATIVE.platform || "electron";
+  /* 桌面专属桥接能力探测：没有就不渲染入口（安卓桥接没有代理识别 / WS 探测）。
+     1.3.6：路由面板在生成安卓副本时整段删掉；这里管左下角代理徽章与桌面版页里的分区。 */
+  var HAS_PROXY = !!(NATIVE.getProxyStatus && NATIVE.confirmProxyRun);
+  var HAS_WS = !!NATIVE.wsProbeBatch;
+  if (!HAS_PROXY) {
+    ["yxProxyBadge", "yxProxySub"].forEach(function (id) {
+      var e = document.getElementById(id);
+      if (e) e.style.display = "none";
+    });
+  }
 
   /* ================= 桌面版设置（存在主进程 userData / Android SharedPreferences） ================= */
   var DS_DEFAULTS = {
@@ -841,7 +851,7 @@
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载分片数</span><span class="b" style="display:block">Range 分片并行数，不支持 Range 时自动回退完整 GET</span></span><input type="number" id="yxDlStageShards" min="1" max="8" /></div>'
       + '</section>'
 
-      + '<section class="panel"><h2>WS 握手探测（桌面版专属）</h2>'
+      + '<section class="panel" id="yxWsSection"><h2>WS 握手探测（桌面版专属）</h2>'
       + '<p class="desc">只对保留名单前 30 个做 WS 握手探测：SNI 用隧道域名、发空 VLESS 头（不发真实 UUID），看 101 或源站 400 判定可用；502/521 是隧道问题，不记 IP 不可用。浏览器做不了这个探测，所以只在桌面版有。</p>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WS 探测 SNI（隧道域名）</span><span class="b" style="display:block">默认 aws.zupi.eu.cc；改成你自己的隧道域名</span></span><input type="text" id="yxWsSni" placeholder="aws.zupi.eu.cc" style="width:220px" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WS 探测路径</span><span class="b" style="display:block">默认 /vless-argo（活着的 Argo VLESS 路径；旧的 /vless-ws 已死）</span></span><input type="text" id="yxWsPath" placeholder="/vless-argo" style="width:220px" /></div>'
@@ -901,6 +911,9 @@
 
       + '<section class="panel principle"><h2>桌面版测速说明</h2>'
       + '<p>桌面版的延迟是真实 TCP 建连耗时（不是浏览器 fetch 计时），丢包率是 TCP 尝试失败次数 / 总尝试次数，下载速度是逐 IP 原生实测（Range 分片拉 speed.cloudflare.com 的文件），落地节点（colo）是追踪探测 /cdn-cgi/trace 直接读到的。同一批 IP 在不同网络上结果不同，测的时候别开代理/VPN。历史保留 30 天、最多 100 次。</p></section>';
+    /* 1.3.6：没有对应原生桥接的分区不渲染入口（安卓：代理识别、WS 握手探测） */
+    if (!HAS_PROXY) { var ps = el("yxProxySection"); if (ps) ps.style.display = "none"; }
+    if (!HAS_WS) { var ws = el("yxWsSection"); if (ws) ws.style.display = "none"; }
     bindDesktopTab();
     syncDesktopInputs();
   }
