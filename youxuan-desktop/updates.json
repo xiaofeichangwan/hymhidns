@@ -4,16 +4,16 @@
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
     "releaseNotes": "安卓 1.1.0：原生 TCP/TLS 测延迟、真实单 IP 下载测速、真实丢包率、四阶段测试、丢包上限、地区黑白名单、下载阈值、定时自动跑、Telegram 通知。注意：1.1.0 设置页的「检查更新」用不了（当时应用内更新桥接没接上，只升版本号修不好），请到 GitHub Releases 手动下载新 APK 覆盖安装；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
-    "sha256": "9f679433f161bf03f80fb1c70589c805b6e83802068763c7c57c4acf969a9550",
+    "sha256": "8238e5e87e9388f81d80fd1af6539fccc84290f602e811a150ce3089628c824c",
     "version": "1.2.0"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-05T14:03:52+08:00",
+  "updatedAt": "2026-12-05T16:21:02+08:00",
   "windows": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.7-portable.exe",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.8-portable.exe",
     "minVersion": "1.1.0",
     "releaseNotes": "1.3.8：狩猎记录表补「抖动」「命中次数」两列（共 11 列，对齐《三网精品狩猎方案》§3.4）——抖动 = 同一 (IP, 线路) 全部成功终点延迟的样本标准差（分母 n−1，1 位小数，不足 2 次显示「—」），命中次数跨时段累计；每次追踪都留一条明细（本机最多 1000 条），面板新增 11 列表格与「新一轮 / 清空记录」，CSV / Markdown 导出含全部历史明细。AS23764 按中国电信国际 CTGNet 归类，不再当国内普通段。应用内更新改走 Electron net 模块，自动读取 Windows 系统代理，国内开代理下载不再被 ECONNRESET；重定向 ≤5、超时、字节上限、SHA256 校验与失败删 .part 全部保留。收尾：同步抛错不再误标「未验」，私钥扫描改递归全仓。安卓 1.2.0、网页版 v32 不变。",
-    "sha256": "f6696c75b315e2fbcde72e5563199732c94f30c80f30af9b118d0de78575cf0c",
-    "version": "1.3.7"
+    "sha256": "d50706927c47bda81d4eb278e49a801d2647423971225f48b978e1b196c357e4",
+    "version": "1.3.8"
   }
 }
