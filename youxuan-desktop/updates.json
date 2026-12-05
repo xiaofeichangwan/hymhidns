@@ -1,5 +1,5 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.9 + android 1.2.0（v1.3.9 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes（1.3.9 这轮是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9、v1.3.11 均已实测自动回写成功；1.3.10 未单独发版，改动并入 1.3.11；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.11 + android 1.2.0（v1.3.11 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes（1.3.9、1.3.11 这两轮都是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
@@ -12,7 +12,7 @@
   "windows": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.11-portable.exe",
     "minVersion": "1.1.0",
-    "releaseNotes": "1.3.9：抖动改按 (IP, 线路, 时段) 三元组算，每组只取最近 10 次有效成功样本（滚动窗口，失败样本不进窗口也不占名额），跨时段不再混算，窗口内不足 2 次显示「—」；命中次数改为结构化汇总——同一 (IP, 线路) 的累计命中次数 + 分时段次数 by_slot + 上次命中时段，备注写出「分时段：晚高峰 2、深夜 1」这样的分布，跨时段命中的行在命中次数后标 ⇄，修掉「同时段 2 次命中」与「跨时段各 1 次」备注相同的碰撞（记录表仍 11 列）；追踪收尾统一走 finishRouteRun，停止时没轮到的行不留旧值、同步抛错回一条「追踪失败」样本；新增 1.3.9 行为级测试，旧的 1.3.8 用例按新口径改写。安卓 1.2.0、网页版 v32 不变。",
+    "releaseNotes": "1.3.11（含 1.3.10，1.3.10 未单独发版）：IPv6 全面接入——pool 文本认 [v6]:端口#标注 / [v6]#标注 / 裸 v6#标注 / 裸 v6（方括号剥掉，按 RFC 5952 规范化去重，方括号 IPv4 也认，写坏的 v6 记 invalidV6）；探测与节点链接自动给 v6 加方括号，资产 / 边缘池 / 手填 IP 与 FOFA 接入统一走 normalizeIpAny；CF 官方 IPv6 段快照（7 段）+ ipv6InCidr 按位比较，v6 候选不再被段过滤整批筛掉；优质 IP 库实时源 5 → 7，新增 liaowan001/cf-best-ip（三网优选）与 yilovezy/cf-best-ipv6（best_ips / mobile_ips / cernet_ips / ip_pool.csv）。1.3.10：终点延迟只认目标 IP 自己那一跳，目标不回应时显示「—」并标「未达终点」，不写 latencies、不参与抖动与优势计算（热点网关 / 中途跳不再冒充终点延迟）；去程路由新增探测协议 icmp（默认）/ tcp（nexttrace --tcp），缺 nexttrace 报 tcp-needs-nexttrace、解析不出跳报 tcp-no-output，不静默降级；狩猎记录 CSV 新增第 12 列「分时段命中」（by_slot 紧凑 JSON，前 11 列不变，面板同步 12 列）；修 finishRouteRun 判定顺序与 jobRes 回写、无 tracehunt 兜底取消时按 completed 清旧值。安卓 1.2.0、网页版 v32 不变。",
     "sha256": "3322942187ebf8ce8bd406081a2449c7793bc2b8be22400c2c7848d9e7512653",
     "version": "1.3.11"
   }
