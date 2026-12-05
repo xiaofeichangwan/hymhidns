@@ -10,7 +10,7 @@
  *  ④ isTrueCfIp 的 IPv6 分支（官方 ips-v6 快照：2606:4700/32 真、2001:4860/32 假、
  *     /29 前缀的位比较边界）；
  *  ⑤ 接线：优质源列表 7 个、卡片文案、IPv6 拼 URL 带方括号（probe / 节点链接）；
- *  ⑥ 版本与发版纪律：1.3.11、updates.json 的 windows 版本仍是不变量（1.3.9）。
+ *  ⑥ 版本与发版纪律：1.3.11、updates.json 的 windows 版本只断言不变量（不锁死版本）。
  * 渲染器函数从交付文件原样抽出（与 v26v27 / v29 同一套路），全离线。
  */
 "use strict";
@@ -428,9 +428,24 @@ test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SY
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });
 
-test("1.3.11 发版纪律：updates.json 的 windows 版本不被提前改写（仍 1.3.9），不打标签", () => {
+/* 与 v138/v139 同款不变量断言（不锁死具体版本）：清单版本不得超前于桌面版 package.json，
+   否则就是提前写了未发版的版本；发版后 release job 回写清单时本用例保持绿，不用再改测试。
+   1.3.9 评审曾修过同款写死 "1.3.8" 的断言（D1，b9055766）；本文件初版又写死了 "1.3.9"，
+   推 v1.3.11 标签、清单回写后会在 main 上变红，评审直接改成不变量。 */
+test("1.3.11 发版纪律：updates.json 的 windows 版本不超前于桌面版（只断言不变量，不锁死版本）", () => {
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
-  assert.equal(up.windows.version, "1.3.9");
+  const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
+  const v = up.windows.version;
+  assert.match(v, /^\d+\.\d+\.\d+$/, "清单版本应为合法 semver");
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number);
+    const pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmp(v, pkg.version) <= 0, "清单版本不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
+  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载地址必须与清单版本一致");
+  assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
   assert.equal(up.android.version, "1.2.0");
 });
 
