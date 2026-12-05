@@ -507,16 +507,22 @@ function evaluateRuleC(hops) {
 
   let confidence = "undetermined";
   if (hits.length && consecutive >= 2) confidence = "high";
+  else if (!publicHops.length) confidence = "undetermined"; /* 全超时/全私网：没有数据，不标低置信 */
   else if (unknownRatio > 0.4) confidence = "low_confidence";
   else if (hits.length >= 1) confidence = "transit_single_hop";
 
   const reasons = [];
-  if (exitHop == null) reasons.push("整条路径都是本机私网 / 国内普通骨干，没找到出境跳");
-  else reasons.push("第 " + exitHop + " 跳之后按出境段判定");
+  if (!publicHops.length) {
+    reasons.push("没有收到任何公网跳的应答（目标可能禁 ICMP / traceroute），无法判定");
+  } else if (exitHop == null) {
+    reasons.push("整条路径都是本机私网 / 国内普通骨干，没找到出境跳");
+  } else {
+    reasons.push("第 " + exitHop + " 跳之后按出境段判定");
+  }
   if (hits.length) {
     reasons.push("出境跳后命中 " + hits.map((h) => h.label + "@" + h.idx).join("、")
       + (consecutive >= 2 ? "（连续 " + consecutive + " 跳）" : "（不连续 / 单跳）"));
-  } else {
+  } else if (publicHops.length) {
     reasons.push("出境跳后未见 CN2 / CUII / CMIN2");
   }
   if (publicHops.length && unknownRatio > 0.4) {
