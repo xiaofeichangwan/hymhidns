@@ -1,9 +1,10 @@
 # ⚠️ 这份文件要放到 .github/workflows/ci-and-build.yml 才会生效。
 #
-# **1.3.11 起：正本只改了这段头部说明，构建步骤一个字没动**。上一次整份覆盖
-# 发生在 1.3.7 发版（含 setup-java v6）；**v1.3.11 发版前**仍请把本文件整份覆盖到
+# **正本只是这段头部说明在跟着版本走，构建步骤自 1.3.7 发版（含 setup-java v6）
+# 起就没动过**。头部保持「通用 + 当前版本」口径：推 v* 标签前，请把本文件整份覆盖到
 # .github/workflows/ci-and-build.yml——推标签时一致性检查不一致会直接 exit 1
 # （这是故意的闸门）。不改也能跑，只是 main 分支的测试 job 会提示一句 warning。
+# 当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）。
 #
 # 为什么要手动放：仓库连接的 GitHub App（Pickle，app_id 5274876）只有
 # contents / actions / issues / pull_requests / statuses 权限，没有 workflows 权限，
