@@ -38,6 +38,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # 工作流正本一致性（P0-2，2026-12-05）：仓库连接的 GitHub App 没有 workflows
+      # 权限，.github/workflows/ci-and-build.yml 只能由人手动粘贴。平时 push 不一致只
+      # 警告；推 v* 标签发版时不一致就直接失败，拦住 release（避免用一个过期的
+      # workflow 打出来的包去发版，尤其避免清单 SHA256 回写步骤缺失）。
+      - name: 工作流正本一致性（v* 标签强制）
+        run: |
+          set -euo pipefail
+          if cmp -s ci/workflow-ci-and-build.yml .github/workflows/ci-and-build.yml; then
+            echo "工作流正本一致"
+          else
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error title=工作流正本未同步::推 v* 标签时 ci/workflow-ci-and-build.yml 与 .github/workflows/ci-and-build.yml 不一致，已拦截发版。请把正本内容覆盖到后者再重推标签。"
+              exit 1
+            fi
+            echo "::warning title=工作流正本未同步::ci/workflow-ci-and-build.yml 与 .github/workflows/ci-and-build.yml 不一致，请把正本内容覆盖到后者（推 v* 标签时这里会直接失败）"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -102,7 +118,8 @@ jobs:
   release:
     name: 附到 Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, windows]
+    # P0-2：测试必须通过才发版（不为等待测试而阻塞 android / windows 并行构建）
+    needs: [test, android, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
