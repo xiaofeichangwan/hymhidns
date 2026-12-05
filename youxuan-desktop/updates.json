@@ -1,5 +1,5 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.8 + android 1.2.0（v1.3.8 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.9 + android 1.2.0（v1.3.9 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes（1.3.9 这轮是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
@@ -12,7 +12,7 @@
   "windows": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.9-portable.exe",
     "minVersion": "1.1.0",
-    "releaseNotes": "1.3.8：狩猎记录表补「抖动」「命中次数」两列（共 11 列，对齐《三网精品狩猎方案》§3.4）——抖动 = 同一 (IP, 线路) 全部成功终点延迟的样本标准差（分母 n−1，1 位小数，不足 2 次显示「—」），命中次数跨时段累计；每次追踪都留一条明细（本机最多 1000 条），面板新增 11 列表格与「新一轮 / 清空记录」，CSV / Markdown 导出含全部历史明细。AS23764 按中国电信国际 CTGNet 归类，不再当国内普通段。应用内更新改走 Electron net 模块，自动读取 Windows 系统代理，国内开代理下载不再被 ECONNRESET；重定向 ≤5、超时、字节上限、SHA256 校验与失败删 .part 全部保留。收尾：同步抛错不再误标「未验」，私钥扫描改递归全仓。安卓 1.2.0、网页版 v32 不变。",
+    "releaseNotes": "1.3.9：抖动改按 (IP, 线路, 时段) 三元组算，每组只取最近 10 次有效成功样本（滚动窗口，失败样本不进窗口也不占名额），跨时段不再混算，窗口内不足 2 次显示「—」；命中次数改为结构化汇总——同一 (IP, 线路) 的累计命中次数 + 分时段次数 by_slot + 上次命中时段，备注写出「分时段：晚高峰 2、深夜 1」这样的分布，跨时段命中的行在命中次数后标 ⇄，修掉「同时段 2 次命中」与「跨时段各 1 次」备注相同的碰撞（记录表仍 11 列）；追踪收尾统一走 finishRouteRun，停止时没轮到的行不留旧值、同步抛错回一条「追踪失败」样本；新增 1.3.9 行为级测试，旧的 1.3.8 用例按新口径改写。安卓 1.2.0、网页版 v32 不变。",
     "sha256": "9be39573247ef3454432a7d30fd149bd573090d3cb8f7b814e38a390cee4bb77",
     "version": "1.3.9"
   }
