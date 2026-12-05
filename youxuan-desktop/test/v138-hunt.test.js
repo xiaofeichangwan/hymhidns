@@ -300,12 +300,24 @@ test("AS23764 已从国内普通段移出：label 是 CTGNet，rule C 不再跳�
   assert.ok(!/DOMESTIC_BACKBONE_LABELS = \[[^\]]*"CTG"/.test(src));
 });
 
-test("发版纪律：updates.json 的 windows 指已发版的 1.3.8，不提前写 1.3.9", () => {
+/* updates.json 由发布流程改（不要手改版本号）：这里只断言不变量，不锁死具体版本——
+   1.3.4、1.3.8 两次都是发版后清单被 release job 回写、写死版本的断言变红，才改的测试；
+   1.3.9 起改成不变量：清单版本不得超前于桌面版 package.json（超前即提前写了未发版的版本），
+   其余自洽性（下载地址含该版本、SHA256 为 64 位十六进制）与 v25-sync.test.js 同源。 */
+test("发版纪律：updates.json 的 windows 版本不超前于桌面版（只断言不变量，不锁死版本）", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
-  assert.equal(m.windows.version, "1.3.8", "清单只能指已经发出去的版本");
-  assert.ok(m.windows.downloadUrl.includes("1.3.8"), "下载地址必须与清单版本一致");
-  assert.ok(!String(m.windows.downloadUrl).includes("1.3.9"), "1.3.9 还没发版，不能提前写，否则用户下 404");
-  assert.ok(m._note.includes("1.3.8"));
+  const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
+  const v = m.windows.version;
+  assert.match(v, /^\d+\.\d+\.\d+$/, "清单版本应为合法 semver");
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number);
+    const pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmp(v, pkg.version) <= 0, "清单版本不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
+  assert.ok(m.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载地址必须与清单版本一致");
+  assert.match(m.windows.sha256, /^[0-9a-f]{64}$/);
 });
 
 /* ================= ⑧ 1.3.8 评审直接修复 ================= */

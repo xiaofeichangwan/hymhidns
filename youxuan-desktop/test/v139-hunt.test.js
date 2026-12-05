@@ -388,11 +388,22 @@ test("版本号：桌面 1.3.9 + 网页版 v32；package / lock / 两份 index.h
   assert.ok(fs.readFileSync(path.join(ROOT, "android-app", "android", "app", "build.gradle"), "utf8").includes("versionName \"1.2.0\""));
 });
 
-test("发版纪律：1.3.9 未发版，updates.json 仍指 1.3.8（不提前写，免得 404）", () => {
+/* 与 v138 同款不变量断言（不锁死具体版本）：清单版本不得超前于桌面版 package.json，
+   否则就是提前写了未发版的版本；发版后 release job 回写清单时本用例保持绿，不用再改测试。 */
+test("发版纪律：updates.json 的 windows 版本不超前于桌面版（只断言不变量，不锁死版本）", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
-  assert.equal(m.windows.version, "1.3.8");
-  assert.ok(m.windows.downloadUrl.includes("1.3.8"));
-  assert.ok(!JSON.stringify(m).includes("1.3.9"));
+  const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
+  const v = m.windows.version;
+  assert.match(v, /^\d+\.\d+\.\d+$/, "清单版本应为合法 semver");
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number);
+    const pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmp(v, pkg.version) <= 0, "清单版本不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
+  assert.ok(m.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载地址必须与清单版本一致");
+  assert.match(m.windows.sha256, /^[0-9a-f]{64}$/);
 });
 
 test("测试清单：package.json 的 test 脚本包含 v139-hunt.test.js", () => {
