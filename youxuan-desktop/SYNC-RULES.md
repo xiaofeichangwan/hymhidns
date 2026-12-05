@@ -527,3 +527,42 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   网页版 v33 → v34、安卓 1.3.0 → 1.3.1；`updates.json` 的 windows（1.3.11）与 android（1.2.0）
   条目**保持已发版版本不变**，本版不打标签、不发 Release、不动 `.github/workflows/`。
 - **测试**：新增 `test/v1313-sources-prune.test.js`；旧用例的版本 / 徽标 / 源列表断言同步跟进。
+
+### 桌面版 1.3.14 / 网页版 v35 / 安卓 1.3.2（2026-12-06，清理 COMMUNITY_SOURCES 与双端对齐）
+
+- **全部原创**：本版没有同步任何上游新代码；四个上游项目（CFST-GUI、MIKASA、IPDB、cfnb）无结构变化。
+- **社区聚合源 7 → 5（Lei 2026-12-06 03:10 定，A1）**：`COMMUNITY_SOURCES` 移除 `svip`（`svip-s/cloudflare_ip`，
+  实测 0/382 真 CF，全是反代）与 `joname`（`joname1/BestCFip` 的 `ipv4.txt`，是 LeilaoMi top200 的真子集）。
+  桌面端（两份 index.html）、网页版、安卓 www 同步移除；`SRC_META.community` 副标题改成「五个社区公开源聚合」。
+  新增测试断言这两个地址与源键在全仓生产代码中不再出现（`test/v1314-sources.test.js`）。
+- **`8.6.112.47` 不放宽、不加白名单（Lei 定，A2，无逻辑改动）**：RIPEstat 2026-12-06 查 `8.6.112.0/24` 为
+  **AS13335 CLOUDFLARENET**，但该段不在 Cloudflare 已发布的 `ips-v4` 列表里，所以 `isTrueCfIp` 继续按段过滤拦截。
+  理由记在两侧 `isTrueCfIp` 上方的注释：未列举的地址不适合当优选端点，自己加白名单只会把它当可用端点推上去。
+- **网页版对齐桌面（B3–B5）**：
+  - `fetchQualitySource` 的 `cfyes` / `vps789` 分支在 0 条时不再抛错，改与桌面一致返回空 entries（日志照常记
+    「获得 0 个」）；`cfyesEntries` / `vps789Entries` 两个具名归一化函数补进网页版，两边同一套。
+  - `wetest` 的 0 行报错两侧文案统一（「微测网：未解析到任何优选地址（表格解析到 0 行，页面结构可能已变）」）；
+    复核时发现原评审说「桌面 wetest 不抛」与代码不符——桌面 `parseWettestHtml` 本来就抛，真正不一致的是
+    cfyes / vps789 与报错文案。
+  - 网页版 `isTrueCfIp` 接受 `{cidr:"…"}` 对象（以前只接字符串，传对象进来会静默全 false）。
+  - 日志统一：前缀 `优质 IP 库 <源名>`（桌面原来是 `优质 <源名>`）、单源拉取失败统一 `warn`（整批失败仍 `err`）、
+    段过滤数字统一「获得（过滤前）N 个，段过滤掉 M 个」（网页版原来报的是过滤后条数、措辞「过滤非 CF 段」）。
+- **C7：joname1 v6 与 LeilaoMi v6 完全重叠**：2026-12-06 实拉 `joname1/BestCFip/main/ipv6.txt` 39 条，
+  `bestip.leilaomi.cc.cd/sub?top=200&family=v6` 39 条，**交集 39，前者是后者的真子集**（评审当时的「32 vs 32」
+  是更早一份快照，行数会随上游更新）。处理：源保留（LeilaoMi 挂了还有冗余），但 `QUALITY_SOURCES` 给
+  `jonamev6` 标 `upstream:"leilaomi"`，`pruneEntriesBySlash24` 的「多源交叉 ×10」按 `e.srcUpstream || e.src`
+  数上游，同一个上游不会被两个源键撑成两分。IPv6 本来不参与 `/24` 精简，这条改动对当前保留数没有影响，
+  是为以后 v6 也精简时不虚高。
+- **C8：CleanIP「全网」不是四列并集**（实拉核实 2026-12-06）：页面 189 张卡 = 全网 118 + 电信 21 + 联通 20 +
+  移动 20 + IPv6 10；**全网与四列交集 0**，是另起一份的聚合榜。全网 118 个里 84 个在官方 `ips-v4` 内、
+  34 个不在（含 `8.6.112.77/.234/.243` 这三个 AS13335 段外地址 + 30 个云厂商 VPS IP）；四列 66 个里只有
+  联通列 2 个段外。继续严格跳过「全网」，代码注释与 README 的「29 条云厂商非 CF」改成这次实测口径。
+- **C9：辣子鸡「约 73.3%」出处确认**：`33/45 = 73.3%`，来自 `v6 池核验（第 1、2 份）`（2026-12-05 23:45 CST
+  实拉，头行时间戳 `12-05 23:33`，HTTP 200、52 行 → 45 去重 v4 里 33 个真 CF + 6 行 v6 5 个 IP）。
+  面板措辞不改；这是单次抽测，不是长期统计。
+- **B6**：`test/v1312-review.test.js` 里「工作流正本头部：通用 + 当前 1.3.12 口径」的过期标题改成不带版本号的写法。
+- **版本**：桌面 1.3.13 → 1.3.14（package.json / package-lock 顶层 / 两份 index.html 徽标 / README）、
+  网页版 v34 → v35、安卓 1.3.1 → 1.3.2（versionCode 6）；`updates.json` 的 windows（1.3.13）与 android（1.3.1）
+  条目**保持已发版版本不变**，本版不打标签、不发 Release。`ci/workflow-ci-and-build.yml` 与其
+  `.github/workflows/` 副本本版**都不动**（两份当前逐字节一致，改头部反而会再次造成不一致）。
+- **测试**：新增 `test/v1314-sources.test.js`；旧用例的版本 / 徽标 / 安卓版本断言同步跟进。

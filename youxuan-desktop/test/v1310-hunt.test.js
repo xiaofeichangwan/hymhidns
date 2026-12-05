@@ -425,11 +425,11 @@ test("D5：ci/workflow-ci-and-build.yml 头部是「通用 + 当前版本」口�
 test("版本号：桌面 1.3.12（package / lock / 两份 index.html / README / SYNC-RULES）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.13");
-  assert.equal(lock.version, "1.3.13");
-  assert.equal(lock.packages[""].version, "1.3.13");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.equal(pkg.version, "1.3.14");
+  assert.equal(lock.version, "1.3.14");
+  assert.equal(lock.packages[""].version, "1.3.14");
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.11"));
   assert.ok(pkg.scripts.test.includes("test/v1310-hunt.test.js"));

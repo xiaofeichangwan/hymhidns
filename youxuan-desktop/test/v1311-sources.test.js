@@ -425,11 +425,11 @@ test("1.3.11 结果读回 / 资产 / 边缘池接受 IPv6（不再按 isIPv4 一
 test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SYNC-RULES", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.13");
-  assert.equal(lock.version, "1.3.13");
-  assert.equal(lock.packages[""].version, "1.3.13");
-  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.equal(pkg.version, "1.3.14");
+  assert.equal(lock.version, "1.3.14");
+  assert.equal(lock.packages[""].version, "1.3.14");
+  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });
@@ -452,7 +452,13 @@ test("1.3.11 发版纪律：updates.json 的 windows 版本不超前于桌面版
   assert.ok(cmp(v, pkg.version) <= 0, "清单版本不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
   assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载地址必须与清单版本一致");
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(up.android.version, "1.2.0");
+  /* 1.3.14：android 清单版本同样只断言不变量（已发版的 1.3.1 之后，写死 1.2.0 会变红）：
+     合法 semver、与下载地址一致、不超前于 android-app/package.json */
+  const av = up.android.version;
+  assert.match(av, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
+  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + av + "-debug.apk"), "android 下载地址必须与清单版本一致");
+  const apkg = JSON.parse(fs.readFileSync(path.join(ROOT, "android-app", "package.json"), "utf8")).version;
+  assert.ok(cmp(av, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
 });
 
 test("1.3.11 两份 index.html 逐字节一致（SYNC-RULES 的副本要求）", () => {

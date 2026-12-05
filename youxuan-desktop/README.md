@@ -50,6 +50,23 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.14 新增（2026-12-06，清理 COMMUNITY_SOURCES + 双端对齐 + 实拉核实）：
+
+- **社区聚合移除两个源（Lei 2026-12-06 03:10 定）**：`svip-s/cloudflare_ip` 实测 0/382 真 CF（全是反代），
+  `joname1/BestCFip` 的 `ipv4.txt` 是 LeilaoMi top200 的真子集——两者从桌面端与网页版的
+  `COMMUNITY_SOURCES` 同步移除，卡片副标题从「七个社区公开源聚合」改为「五个」。
+- **`8.6.112.47` 不放宽、不加白名单**：它属 AS13335（`8.6.112.0/24`，RIPEstat 2026-12-06 核实）
+  但不在已发布的 `ips-v4` 列表里，`isTrueCfIp` 维持段过滤拦截，代码注释与 SYNC-RULES 都记一笔。
+- **网页版与桌面端对齐**：`fetchQualitySource` 的 `cfyes` / `vps789` 分支在 0 条时不再抛错（记「获得 0 个」），
+  `wetest` 的 0 行报错文案两侧统一；两种 `isTrueCfIp` 输入形态（字符串 CIDR 与 `{cidr}` 对象）都接；
+  优质库日志统一 `优质 IP 库 <源名>…` 前缀、单源失败统一 `warn`、段过滤数字统一「获得（过滤前）N 个，段过滤掉 M 个」。
+- **joname1 v6 与 LeilaoMi v6 完全重叠**：2026-12-06 实拉 39 行 vs 39 行、交集 39（前者是后者真子集）；
+  源保留作冗余，但 `/24` 精简的「多源交叉」打分按同一个上游算（`upstream:"leilaomi"`），不重复记分。
+- **CleanIP「全网」不是四列并集**（实拉核实）：118 张卡与四列的 66 个地址交集为 0，其中 34 个不在
+  官方 `ips-v4` 内；继续严格跳过。
+- **版本**：桌面 1.3.13 → 1.3.14、网页版 v34 → v35、安卓 1.3.1 → 1.3.2（versionCode 6）；
+  `updates.json` 的 windows（1.3.13）与 android（1.3.1）条目保持已发版版本不变，本版不打标签、不发 Release。
+
 v1.3.13 新增（2026-12-06，接入 v6 池 11 项新源 + IP 库精简去重）：
 
 - **11 项新源（优质 IP 库实时源 7 → 19）**：LancelotRar top400、LeilaoMi top200 + carrier 三列表

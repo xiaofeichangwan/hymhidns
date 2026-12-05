@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>在线优选静态版 v34</title>
+<title>在线优选静态版 v35</title>
 <style>
   :root{
     --bg:#070a1d; --surface:#10142e; --surface-2:#171c3f; --surface-3:#1f2650;
@@ -421,7 +421,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v34</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">v35</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -1571,7 +1571,7 @@ var QUALITY_SOURCES = [
   {key:"yuanxiawan", label:"yuanxiawan cfipv4db"},
   {key:"ipdbapi", label:"IPDB 官方优选 API"},
   {key:"cml090227", label:"CMLiussss addressesapi 三端点"},
-  {key:"jonamev6", label:"joname1 v6 (BestCFip)"},
+  {key:"jonamev6", label:"joname1 v6 (BestCFip)", upstream:"leilaomi"},
   {key:"cleanip", label:"CleanIP 分列精选"},
   {key:"cfhub", label:"cfhub 分线路池 API"},
   {key:"nirevil", label:"NiREvil v4 JSON"}
@@ -1579,11 +1579,14 @@ var QUALITY_SOURCES = [
 /* 1.3.13 明确不接的：FindPing（只当人看的参考页）、NiREvil v6（占位数据）、
    joname1 v4（LeilaoMi top200 的真子集），以及结论里 8 个实测排除源
    （svip-s / HandsomeMJZ / love-ztm / KafeMars / ip.v2too.top /
-    bestcf.pages.dev/cmliu / cmliu WorkerVless2sub addressesapi.txt / tiancheng）。 */
+    bestcf.pages.dev/cmliu / cmliu WorkerVless2sub addressesapi.txt / tiancheng）。
+   1.3.14 实测补充（C7）：joname1 v6 同样与 LeilaoMi v6 完全重叠（2026-12-06 实拉 39 vs 39，
+   交集 39）——标 `upstream:"leilaomi"`，拉取与源健康照常独立，/24 交叉打分按同一上游算。 */
 /* CleanIP（https://cleanip.io/cf-best-ip）：页面型源，HTML 里每张 node-card 一个节点，
    卡头 badge-isp 标分组。只取「电信 / 联通 / 移动 / IPv6」四个分列精选子集，
-   **严格跳过「全网」分组**——「全网」是聚合分组，混着 29 条云厂商非 CF IP
-   （8.6.112.47 之类），留着只能靠段过滤兜底；分列子集实测 61 v4 + 10 v6 纯度 100%。
+   **严格跳过「全网」分组**——1.3.14 实拉核实（2026-12-06）：「全网」**不是四列并集**，
+   118 张卡与四列的 66 个地址交集为 0；其中 84 个在官方 ips-v4 内、34 个不在
+   （含 8.6.112.x 三个 AS13335 段外地址 + 30 个云厂商 VPS IP），留着只能靠段过滤兜底。
    解析完仍统一过 isTrueCfIp（拦段外地址）。 */
 var CLEANIP_GROUP_CARRIER = {"电信":"CTCC", "联通":"CUCC", "移动":"CMCC", "IPv6":null};
 function parseCleanIpHtml(html){
@@ -1650,8 +1653,10 @@ function parseNirevilV4(json){
 }
 /* ================= 1.3.13：按 /24 网段抽样精简 =================
    多源汇总入池前，每个 IPv4 /24 最多保留 per24 个代表 IP（默认 2）：
-   打分 = 多源交叉出现（不同来源数 ×10）+ 带来源分线标签（1），同分按首次出现的顺序；
-   IPv6 一条不删（数量本就精干）。per24 <= 0 表示关闭，全量入池。 */
+   打分 = 多源交叉出现（不同上游数 ×10）+ 带来源分线标签（1），同分按首次出现的顺序；
+   IPv6 一条不删（数量本就精干）。per24 <= 0 表示关闭，全量入池。
+   1.3.14：交叉计数按上游算（e.srcUpstream 优先于 e.src），joname1 v6 与 LeilaoMi v6
+   实测完全重叠，两个源键不能拆成两分。 */
 var PRUNE_PER24_DEFAULT = 2;
 var prunePer24 = PRUNE_PER24_DEFAULT;   /* 0 = 全量（关）；1 = 每段 1 个；2 = 每段 2 个（默认） */
 function slash24Of(ip){
@@ -1667,7 +1672,8 @@ function pruneEntriesBySlash24(entries, per24){
   list.forEach(function(e){
     if(!e || !slash24Of(e.ip)) return;
     var s=score[e.ip]||(score[e.ip]={srcs:{}, tag:false});
-    if(e.src) s.srcs[e.src]=1;
+    var k=e.srcUpstream||e.src;
+    if(k) s.srcs[k]=1;
     if(e.carrier) s.tag=true;
   });
   list.forEach(function(e){
@@ -1734,8 +1740,8 @@ var CF_IPS_URL = "https://www.cloudflare.com/ips-v4";
 var COMMUNITY_SOURCES = [
   {key:"lancelot", label:"best-cf-ips (LancelotRar)", url:"https://raw.githubusercontent.com/LancelotRar/best-cf-ips/main/best-cf-ip-scanned-top100.txt"},
   {key:"ipdb", label:"IPDB (ymyuuu)", url:"https://ipdb.api.030101.xyz/?type=bestcfv4", fallbacks:["https://cdn.jsdelivr.net/gh/ymyuuu/IPDB@main/BestCF/bestcfv4.txt"]},
-  {key:"svip", label:"cloudflare_ip (svip-s)", url:"https://raw.githubusercontent.com/svip-s/cloudflare_ip/refs/heads/main/best_ips.txt"},
-  {key:"joname", label:"BestCFip (joname1)", url:"https://raw.githubusercontent.com/joname1/BestCFip/refs/heads/main/ipv4.txt"},
+  /* 1.3.14（Lei 2026-12-06 03:10 定）：svip-s 与 joname1 v4 已移出社区聚合——
+     前者实测 0/382 真 CF（全是反代），后者是 LeilaoMi top200 的真子集，只会重复计分。 */
   {key:"hubbylei", label:"bestcf (hubbylei)", url:"https://raw.githubusercontent.com/hubbylei/bestcf/refs/heads/main/bestcf.txt"},
   {key:"freenodes", label:"free-nodes/bestcf", url:"https://raw.githubusercontent.com/free-nodes/bestcf/main/cfyes/ipv4.txt"},
   {key:"xiu2", label:"XIU2/CloudflareSpeedTest", url:"https://raw.githubusercontent.com/XIU2/CloudflareSpeedTest/master/ip.txt", cidr:true}
@@ -1764,7 +1770,7 @@ var SRC_META = {
     icon:svgIcon('<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>', 22)},
   censys:{title:"Censys 平台", sub:"ASN 13335 主机查询", color:"#4fd1c5", bg:"rgba(79,209,197,.15)",
     icon:svgIcon('<path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>', 22)},
-  community:{title:"社区聚合", sub:"七个社区公开源聚合", color:"#ff8fb3", bg:"rgba(255,143,179,.15)",
+  community:{title:"社区聚合", sub:"五个社区公开源聚合", color:"#ff8fb3", bg:"rgba(255,143,179,.15)",
     icon:svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M21 20c0-2.8-1.9-4.8-4.5-5.3"/>', 22)},
   ipdblib:{title:"IPDB 优选库", sub:"反代 + 官方优选 IP", color:"#a3e635", bg:"rgba(163,230,53,.15)",
     icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)},
@@ -3579,8 +3585,41 @@ function parseWettestHtml(html){
     if(!ipm || !isIPv4(ipm[1])) return;
     lines.push(op? ipm[1]+"#"+op : ipm[1]);
   });
-  if(!lines.length) throw new Error("微测网表格解析到 0 行");
+  if(!lines.length) throw new Error("微测网：未解析到任何优选地址（表格解析到 0 行，页面结构可能已变）");
   return lines;
+}
+/* CloudFlareYes：line CM/CU/CT → CMCC/CUCC/CTCC；colo 全是 "Default"，无用。
+   1.3.14 与桌面同款具名函数（以前网页版是在分支里现拼，两边写法不一样）；
+   返回行文本，0 条就是空串——由调用方按「获得 0 个」记，不抛错（桌面口径）。 */
+function cfyesEntries(json){
+  var out=[];
+  var info=(json && Array.isArray(json.info))? json.info : [];
+  var map={CM:"CMCC", CU:"CUCC", CT:"CTCC"};
+  info.forEach(function(it){
+    if(!it || typeof it.ip!=="string" || !isIPv4(it.ip)) return;
+    var op=map[it.line];
+    out.push(it.ip+(op? "#"+op : ""));
+  });
+  return out.join("\n");
+}
+/* VPS789：CT/CU/CM → CTCC/CUCC/CMCC；AllAvg 不打标签（只留裸 IP）。同款具名函数，0 条不抛错 */
+function vps789Entries(json){
+  var out=[];
+  var data=(json && json.data)||{};
+  var map={CT:"CTCC", CU:"CUCC", CM:"CMCC"};
+  Object.keys(map).forEach(function(k){
+    var arr=data[k];
+    if(!Array.isArray(arr)) return;
+    arr.forEach(function(it){
+      if(!it || typeof it.ip!=="string" || !isIPv4(it.ip)) return;
+      out.push(it.ip+"#"+map[k]);
+    });
+  });
+  var allAvg=data.AllAvg;
+  if(Array.isArray(allAvg)) allAvg.forEach(function(it){
+    if(it && typeof it.ip==="string" && isIPv4(it.ip)) out.push(it.ip);
+  });
+  return out.join("\n");
 }
 /* v33（同步桌面 1.3.11）：ip_pool.csv（yilovezy/cf-best-ipv6）解析——带表头的真 CSV：
    IP,Family,Network,Latency,Speed,Colo,FirstSeen,LastSeen,Hits（字段带引号、行首带 BOM）。
@@ -3663,7 +3702,7 @@ function fetchQualitySource(key){
           var parsed=parsePoolText(text);
           all=all.concat(parsed.entries); invalid+=parsed.invalid; invalidV6+=parsed.invalidV6||0; got++;
         }).catch(function(e){
-          log("优质 IP 库 BestCF "+op+" 文件拉取失败："+(e && e.message? e.message : e), "warn");
+          log("优质 IP 库 BestCF "+op+" 拉取失败："+(e && e.message? e.message : e), "warn");
         });
       });
     });
@@ -3681,43 +3720,22 @@ function fetchQualitySource(key){
     });
   }
   if(key==="cfyes"){
+    /* 1.3.14 对齐桌面：JSON 归一化走 cfyesEntries，0 条不抛错（记「获得 0 个」由 fetchQualityLive 处理） */
     return fetchPostText("https://api.hostmonit.com/get_optimization_ip", {key:"iDetkOys"}, 15000).then(function(text){
-      var j=JSON.parse(text);
-      var info=(j && Array.isArray(j.info))? j.info : [];
-      var map={CM:"CMCC", CU:"CUCC", CT:"CTCC"};
-      var lines=info.map(function(it){
-        if(!it || typeof it.ip!=="string") return "";
-        var op=map[String(it.line||"").toUpperCase()];
-        return op? it.ip+"#"+op : it.ip;
-      }).filter(function(s){ return s; });
-      if(!lines.length) throw new Error("CloudFlareYes 返回 0 条");
-      return parsePoolText(lines.join("\n"));
+      return parsePoolText(cfyesEntries(JSON.parse(text)));
     });
   }
   if(key==="vps789"){
+    /* 1.3.14 对齐桌面：归一化走 vps789Entries，0 条不抛错；createdTime 范围仍写进日志 */
     return fetchChain(["https://vps789.com/openApi/cfIpApi"], 15000).then(function(text){
       var j=JSON.parse(text);
-      var data=(j && j.data && typeof j.data==="object")? j.data : {};
-      var map={CT:"CTCC", CU:"CUCC", CM:"CMCC"};
-      var lines=[], times=[];
-      Object.keys(map).forEach(function(k){
-        (Array.isArray(data[k])? data[k] : []).forEach(function(it){
-          if(!it || typeof it.ip!=="string") return;
-          lines.push(it.ip+"#"+map[k]);
-          if(it.createdTime) times.push(String(it.createdTime));
-        });
+      var times=[];
+      ["CT","CU","CM","AllAvg"].forEach(function(k){
+        var arr=(j.data||{})[k];
+        if(Array.isArray(arr)) arr.forEach(function(it){ if(it && it.createdTime) times.push(String(it.createdTime)); });
       });
-      (Array.isArray(data.AllAvg)? data.AllAvg : []).forEach(function(it){
-        if(!it || typeof it.ip!=="string") return;
-        lines.push(it.ip);
-        if(it.createdTime) times.push(String(it.createdTime));
-      });
-      if(!lines.length) throw new Error("VPS789 返回 0 条");
-      if(times.length){
-        times.sort();
-        log("优质 IP 库 VPS789 数据时间范围："+times[0]+" ～ "+times[times.length-1], "info");
-      }
-      return parsePoolText(lines.join("\n"));
+      if(times.length){ times.sort(); log("优质 IP 库 VPS789 数据时间：最早 "+times[0]+"，最晚 "+times[times.length-1], "info"); }
+      return parsePoolText(vps789Entries(j));
     });
   }
   if(key==="cf090227"){
@@ -3851,12 +3869,20 @@ function ipInCidr(ip, cidr){
   return n>=net && n<net+size;
 }
 /* 真 CF IP：命中 Cloudflare 官方段，或命中 Spectrum 段（AS209242，不在官方段内但来源已核实）;
-   v33 起 v6 候选按官方 ips-v6 快照（CF_IPS6_CIDRS）判 */
+   v33 起 v6 候选按官方 ips-v6 快照（CF_IPS6_CIDRS）判。
+   1.3.14 与桌面 1.3.14 对齐：cfState.cidrs 可能是字符串，也可能是 {cidr:"..."} 对象（桌面那边
+   的段库就是这样存的），两种形态都接；以前只接字符串，
+   传对象进来会静默全 false（段过滤形同失效）。
+   1.3.14（Lei 2026-12-06 定）：8.6.112.47（8.6.112.0/24，RIPEstat 2026-12-06 查为 AS13335
+   CLOUDFLARENET）属 Cloudflare 自家段，但不在已发布的 ips-v4 列表里；**不放宽、不加白名单**，
+   一律维持段过滤拦截——未列举的地址不适合当优选端点。 */
 function isTrueCfIp(ip){
   var i;
   if(isIPv4(ip)){
-    if(cfState.cidrs){
-      for(i=0;i<cfState.cidrs.length;i++){ if(ipInCidr(ip, cfState.cidrs[i])) return true; }
+    var cidrs=cfState.cidrs||[];
+    for(i=0;i<cidrs.length;i++){
+      var c=(typeof cidrs[i]==="string")? cidrs[i] : (cidrs[i] && cidrs[i].cidr);
+      if(c && ipInCidr(ip, c)) return true;
     }
     for(i=0;i<CF_SPECTRUM_CIDRS.length;i++){ if(ipInCidr(ip, CF_SPECTRUM_CIDRS[i])) return true; }
     return false;
@@ -3913,7 +3939,7 @@ function fetchQualityLive(){
     QUALITY_SOURCES.forEach(function(src){
       chain=chain.then(function(){
         return fetchQualitySource(src.key).then(function(parsed){
-          var entries=parsed.entries, filtered=0;
+          var entries=parsed.entries, filtered=0, got=entries.length;
           var v6In=0;
           entries.forEach(function(e){ if(isIpTextV6(e.ip)) v6In++; });
           if(filtering){
@@ -3922,14 +3948,16 @@ function fetchQualityLive(){
             entries=kept;
           }
           totalFiltered+=filtered;
-          /* 1.3.13：记来源键，/24 精简时多源交叉出现的优先保留 */
-          entries.forEach(function(e){ e.src=src.key; });
+          /* 1.3.13：记来源键，/24 精简时多源交叉出现的优先保留；
+             1.3.14：与桌面同口径——「获得 N 个」的 N 是段过滤前的条数（got），
+             后面再报「段过滤掉 M 个」；同上游的源（joname1 v6 ↔ LeilaoMi）按同一上游计分 */
+          entries.forEach(function(e){ e.src=src.key; if(src.upstream) e.srcUpstream=src.upstream; });
           allEntries=allEntries.concat(entries);
           totalInvalid+=parsed.invalid||0;
           totalInvalidV6+=parsed.invalidV6||0;
           totalNetZero+=parsed.netZero||0;
           markSrcSub("quality", src.key, true);
-          log("优质 IP 库 "+src.label+"：获得 "+entries.length+" 个"+(filtering? "，过滤非 CF 段 "+filtered+" 个" : ""), "ok");
+          log("优质 IP 库 "+src.label+"：获得 "+got+" 个"+(filtering && filtered? "，段过滤掉 "+filtered+" 个" : ""), "ok");
           var v6Kept=0;
           entries.forEach(function(e){ if(isIpTextV6(e.ip)) v6Kept++; });
           if(v6In && !v6Kept){
@@ -3940,14 +3968,14 @@ function fetchQualityLive(){
         }).catch(function(e){
           failLabels.push(src.label);
           markSrcSub("quality", src.key, false, (e && e.message? e.message : String(e)));
-          log("优质 IP 库 "+src.label+" 拉取失败："+(e && e.message? e.message : e), "err");
+          log("优质 IP 库 "+src.label+" 拉取失败："+(e && e.message? e.message : e), "warn");
         });
       });
     });
     return chain.then(function(){
       busyKey=null;
       var st=srcStats["quality"];
-      var filterNote = filtering? "，过滤非 CF 段 "+totalFiltered+" 个" : "，官方段未拉到，本次不过滤";
+      var filterNote = filtering? "，段过滤掉 "+totalFiltered+" 个" : "，官方段未拉到，本次不过滤";
       if(allEntries.length===0){
         /* N5：失败不刷新 updated，记 lastError/lastErrorAt */
         st.fetched=0; st.added=0; st.dup=0; st.invalid=totalInvalid; st.status="error"; st.lastError="优质 IP 库实时源拉取失败"+(failLabels.length? "："+failLabels.join("、") : ""); st.lastErrorAt=new Date();
@@ -3963,9 +3991,10 @@ function fetchQualityLive(){
       var res=addToPool(allEntries, "quality");
       totalNetZero+=(res.netZero||0);
       var status = failLabels.length? "partial" : (totalInvalid>0? "partial" : "ok");
+      var note = filtering? "" : "；官方段未拉到，本次不过滤";
       st.pool_count+=res.added; st.fetched=allEntries.length; st.added=res.added; st.dup=res.dup; st.invalid=totalInvalid; st.status=status; st.updated=new Date(); st.lastOkAt=new Date(); st.lastError=null;
-      log("优质 IP 库：获得 "+allEntries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+totalInvalid+(totalInvalidV6? "（其中 IPv6 行 "+totalInvalidV6+" 个写法无法解析）" : "")+(totalNetZero? "，网段地址 .0 剔除 "+totalNetZero+" 个" : "")+filterNote+(failLabels.length?"；失败："+failLabels.join("、"):""), status==="ok"?"ok":"warn");
-      srcNotice="优质 IP 库已合并：新增 "+res.added+" 个，重复 "+res.dup+" 个"+filterNote+(failLabels.length?"，"+failLabels.join("、")+" 拉取失败":"")+"，候选池现有 "+pool.size+" 个";
+      log("优质 IP 库（实时源）：获得 "+allEntries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+totalInvalid+(totalInvalidV6? "（其中 IPv6 行 "+totalInvalidV6+" 个写法无法解析）" : "")+(totalNetZero? "，网段地址 .0 剔除 "+totalNetZero+" 个" : "")+(totalFiltered? "，段过滤掉 "+totalFiltered+" 个" : "")+(failLabels.length? "；失败："+failLabels.join("、") : "")+note, status==="ok"?"ok":"warn");
+      srcNotice="优质 IP 库（实时源）已合并：新增 "+res.added+" 个，重复 "+res.dup+" 个"+(totalFiltered? "，段过滤掉 "+totalFiltered+" 个" : "")+(failLabels.length? "，"+failLabels.join("、")+" 拉取失败" : "")+note+"，候选池现有 "+pool.size+" 个";
       renderSources(); renderRegions();
     });
   });

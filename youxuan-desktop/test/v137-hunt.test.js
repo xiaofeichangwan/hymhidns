@@ -489,23 +489,22 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
   assert.ok(paths.includes("<external-files-path"), "缺 external-files-path，getUriForFile 会抛异常");
 });
 
-test("安卓版本：1.3.1 / versionCode 5（build.gradle、package.json、package-lock.json 三处；1.3.13 追平桌面）", () => {
+test("安卓版本：1.3.2 / versionCode 6（build.gradle、package.json、package-lock.json 三处；1.3.14 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 5/);
-  assert.match(gradle, /versionName "1\.3\.1"/);
+  assert.match(gradle, /versionCode 6/);
+  assert.match(gradle, /versionName "1\.3\.2"/);
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.1");
+  assert.equal(pkg.version, "1.3.2");
   const lock = JSON.parse(fs.readFileSync(ANDROID_LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.1");
-  assert.equal(lock.packages[""].version, "1.3.1");
+  assert.equal(lock.version, "1.3.2");
+  assert.equal(lock.packages[""].version, "1.3.2");
 });
 
-test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版不提前写 1.3.0）", () => {
+test("updates.json：android 条目只指已发版资产（不提前写未发版版本）", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  /* 1.3.12 起安卓包已升到 1.3.0 但还没发版：清单必须留 1.2.0，
-     否则线上的 1.2.0 用户会被提示下载一个 404 的 1.3.0 资产（1.3.6 定下的发版纪律） */
-  assert.equal(m.android.version, "1.2.0", "未发版的 1.3.0 不得提前写进清单");
+  /* 1.3.6 定下的发版纪律：清单只能写已发版版本，否则线上用户会被提示下载一个 404 的资产。
+     1.3.14：不再写死 1.2.0（1.3.1 发版后那条断言会变红），改断言不变量。 */
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
   const cmp = (a, b) => {
     const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
@@ -523,16 +522,16 @@ test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版�
 
 test("版本号：桌面 1.3.13 + 网页版 v34，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.13");
+  assert.equal(pkg.version, "1.3.14");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.13");
-  assert.equal(lock.packages[""].version, "1.3.13");
+  assert.equal(lock.version, "1.3.14");
+  assert.equal(lock.packages[""].version, "1.3.14");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.13 · 基于网页版 v34"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
-  assert.ok(web.includes("<title>在线优选静态版 v34</title>"), "网页版标题未升 v32");
-  assert.ok(web.includes('>v34</span>'), "网页版徽标未升 v32");
+  assert.ok(web.includes("<title>在线优选静态版 v35</title>"), "网页版标题未升 v32");
+  assert.ok(web.includes('>v35</span>'), "网页版徽标未升 v32");
 });
 
 test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -First 1", () => {

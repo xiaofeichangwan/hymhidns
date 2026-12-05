@@ -438,12 +438,12 @@ test("1.3.2 fetchQualityLive 全成功：合并数正确，8.8.8.8 被段过滤�
   assert.equal(R.srcOfIp.get("7.7.7.7"), "quality");
   assert.ok(!String(R.srcNotice).includes("官方段未拉到"), R.srcNotice);
   const logText = R.logs.map((l) => l.msg).join("\n");
-  assert.ok(logText.includes("优质 BestCF 分运营商榜 (DustinWin)：获得 5 个，段过滤掉 1 个"), logText);
-  assert.ok(logText.includes("优质 微测网 (wetest.vip)：获得 3 个"), logText);
-  assert.ok(logText.includes("优质 CloudFlareYes (HostMonit)：获得 3 个"), logText);
-  assert.ok(logText.includes("优质 VPS789 开放 API：获得 4 个"), logText);
-  assert.ok(logText.includes("优质 cf.090227.xyz 三网端点：获得 4 个"), logText);
-  assert.ok(logText.includes("VPS789 数据时间：最早 2026-11-11，最晚 2026-12-03"), logText);
+  assert.ok(logText.includes("优质 IP 库 BestCF 分运营商榜 (DustinWin)：获得 5 个，段过滤掉 1 个"), logText);
+  assert.ok(logText.includes("优质 IP 库 微测网 (wetest.vip)：获得 3 个"), logText);
+  assert.ok(logText.includes("优质 IP 库 CloudFlareYes (HostMonit)：获得 3 个"), logText);
+  assert.ok(logText.includes("优质 IP 库 VPS789 开放 API：获得 4 个"), logText);
+  assert.ok(logText.includes("优质 IP 库 cf.090227.xyz 三网端点：获得 4 个"), logText);
+  assert.ok(logText.includes("优质 IP 库 VPS789 数据时间：最早 2026-11-11，最晚 2026-12-03"), logText);
   restoreSources();
   resetPool();
 });
@@ -543,9 +543,9 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
-test("版本跟随：徽标 1.3.13 · 基于网页版 v34；package.json 1.3.13；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.13");
+test("版本跟随：徽标 1.3.14 · 基于网页版 v35；package.json 1.3.14；接线齐全", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.14");
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
   assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
@@ -576,6 +576,6 @@ test("版本跟随：徽标 1.3.13 · 基于网页版 v34；package.json 1.3.13�
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });
