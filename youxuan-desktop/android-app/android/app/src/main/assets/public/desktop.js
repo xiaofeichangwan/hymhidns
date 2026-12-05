@@ -73,6 +73,9 @@
     updateMirror: "",       /* 下载镜像/加速前缀（可空）：留空走 GitHub Releases；含 {url} 占位符则替换，否则当前缀拼接 */
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
     lastUpdateCheckAt: 0,
+    routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
+    huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
+    huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
     proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
   };
   var DS = {};
@@ -961,6 +964,9 @@
     set("yxUpdateManifestUrl", DS.updateManifestUrl);
     set("yxUpdateMirror", DS.updateMirror || "");
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
+    set("yxRouteConc", DS.routeConcurrency || 4);
+    set("yxHuntLine", DS.huntLine || "联通家宽");
+    set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
     var split = el("yxSplitRows");
     if (split) split.classList.toggle("hidden", !DS.dnsSplit);
     var st = el("yxScheduleState");
@@ -1023,6 +1029,9 @@
     DS.updateManifestUrl = val("yxUpdateManifestUrl").trim() || "https://hym.hidns.vip/youxuan-desktop/updates.json";
     DS.updateMirror = val("yxUpdateMirror").trim();
     DS.autoUpdateCheck = checked("yxAutoUpdateCheck");
+    DS.routeConcurrency = (window.__yxHunt ? window.__yxHunt.normalizeConcurrency(val("yxRouteConc"), 5) : 4);
+    DS.huntLine = val("yxHuntLine") || "联通家宽";
+    DS.huntPeriod = val("yxHuntPeriod") || "晚高峰";
     saveDS();
   }
 

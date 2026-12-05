@@ -311,3 +311,47 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **未来同步清单更新**：CFST-GUI 的「出站端点校验（v2.2.1）」「上传通知漏斗与阶段淘汰原因汇总（v2.2.0）」两项
   已按想法自行实现（漏斗做了结果面板版，通知正文暂未加）；「三级金丝雀运维（v2.2.5）」的 1 级轻量巡检已在
   1.3.6 落地（边缘池复测淘汰 + 补货），2/3 级（线上完整测速淘汰、全量补货）仍由常规全量流程承担。
+
+### 桌面版 1.3.7 / 网页版 v32（2026-12-05，见 handoff「开发 1.3.7（路由并发、狩猎 Rule C、安卓更新桥接与收尾）」）
+
+- **全部原创**：本版没有同步任何上游新代码（四个上游项目 2026-12-05 10:08 健康检查后均无结构变化：
+  CFST-GUI 0 提交仍 v2.2.6、MIKASA 0 提交、cfnb 0 提交、IPDB 只有每小时数据刷新）。nexttrace 仍只调
+  命令行、解析输出，没有复制它的 GPL 源码；「三网精品狩猎方案」是内部讨论纪要，不是外部代码仓库。
+- **路由追踪并发（P0-1）**：新增 `tracehunt.js`（纯 JS、可 require、同时给渲染器用），提供 `runPool`
+  可配置并发任务池（默认 4 路，1–5 可调，取消后不再开新任务、在飞的跑完、结果按输入顺序返回）。
+  `desktop.js` 的 `traceTop` 从串行递归改为 `runPool`，展示顺序在开跑前固定成保留名单顺序（并发完成
+  先后不影响面板顺序）；「停止」按钮把未开跑的条目标「未验（已停止）」，已验完的结果保留。Top N 上限
+  30 → 100（第 1 轮 46 个 P0 IP 一轮跑完）。没有 `tracehunt.js` 时退回串行，不会因为少文件不能验。
+- **rule C（P0-2）**：判定在 `netroute.js` 的 `evaluateRuleC`（纯函数，`traceRoute` 返回里带 `ruleC`）。
+  出境跳 = 从第 1 跳起跳过本机私网 + 国内普通接入/骨干（163/169/CMNET/CTC/CTG/CMI）后的第一个公网跳，
+  所以 202.97 之后紧跟的 59.43 本身算「出境跳那一跳」。出境跳后出现 CN2/CUII/CMIN2 → 命中；连续 ≥2 跳
+  → high；单跳/不连续 → transit_single_hop；未判定跳 >40% → low_confidence（没命中时也标）；
+  `* * *` 不算命中；59.43.* 仍靠前缀兜底判 CN2。
+- **实验记录表 + P0 预设**：`tracehunt.js` 负责把结果压成九列（IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 ·
+  优质ASN(含 59.43 前缀标注) · 置信度 · 终点延迟 · 备注），CSV 带 BOM、Markdown 转义管道符；面板加了
+  线路/时段下拉（存 DS：`huntLine` / `huntPeriod`）与「导出 CSV」「复制 Markdown」。P0 预设 = 6 个两档
+  重叠 IP（162.159.128.34/.41/.90/.113、162.159.160.235、104.18.46.111）+ 172.64.229.0/24 末段四段
+  各抽 10 个（排除 .0/.255，段内等间距；池里已有的同段 IP 优先占位 —— meishero 那 12 个 NRT 有清单时
+  传 priority 即可，本地没有该清单，所以当前是纯均匀抽样）。一键导入进候选池（来源键 `hunt-p0`），
+  跑一次优选后把「取前」改 100 就能一轮验完。
+- **223.120.* 冻结（P1）**：删掉 `SEGMENT_RULES` 里 `223.120.* → CMIN2` 的前缀映射（该 /16 是 CMI
+  AS58453 与 CMIN2 AS58807 共用，只凭前缀分不出来），只认实查 ASN：AS58807 → CMIN2、AS58453 → CMI。
+- **安卓应用内更新（P0-3）**：1.3.6 只把 `checkUpdate/downloadUpdate` 写进了 `android-app/src/` 的桥接
+  副本，而构建读的是 `renderer/youxuan-native-android.js`，所以 APK 里一直没有更新入口（死代码）。
+  本版把方法补进 renderer 桥接、删掉 `android-app/src/` 那份重复文件（BUILD-ANDROID.md 的复制命令同步改），
+  `file_paths.xml` 补 `external-files-path`（APK 下在 getExternalFilesDir，缺这条 getUriForFile 会抛异常，
+  表现为「校验通过但打不开安装器」）。Java 侧 1.3.6 已实现，本轮核对：只走 HTTPS、SHA256 对不上就删文件、
+  校验通过才 `Intent.ACTION_VIEW` 调系统安装器，不静默安装。安卓版本 1.1.0/versionCode 2 → 1.2.0/3
+  （build.gradle + package.json + package-lock）。`updates.json` 的 android.releaseNotes 去掉「1.1.0 能应用内
+  检查更新」的错误说法，资产仍指 1.1.0（1.2.0 还没发，写了就是 404）。
+- **私钥清理（P1）**：删 `test/fixtures/key.pem` / `cert.pem`（公开仓库里的真私钥），新增
+  `test/fixtures/tls.js`：跑测试时用 openssl 现生成自签证书对（进程内缓存、临时目录即删）。probe /
+  v26v27-sync / ws-probe 三个测试改用它；main.js 的 YX_SMOKE 自测也改用它（test/ 不进安装包，拿不到就
+  跳过 443 成功路径）。
+- **版本与发版链路**：桌面 1.3.6 → 1.3.7、网页版 v31 → v32（标题 + 徽标），7 个旧测试的徽标/版本断言同步改；
+  `ci/windows-portable-exe.ps1` 不再 `Select-Object -First 1`，按 `"<productName> <version>.exe"`
+  精确取（dist 根目录与 win-unpacked 下各有一个 exe，以前取第一个是碰运气）；`ci/workflow-ci-and-build.yml`
+  的 setup-java v4 → v6（v4 跑在已弃用的 Node 20 上）。**正本与 .github/workflows/ 暂时不一致**（GitHub App
+  没有 workflows 权限），发 v1.3.7 标签前要人手动把正本覆盖过去，否则一致性检查会拦下发版。
+- **测试**：`test/v137-hunt.test.js` 34 个（并发上限/顺序/取消/错误隔离、rule C 八种情形、223.120 冻结、
+  P0 预设 46 条、记录表 CSV/MD、接线、安卓桥接与版本、发版脚本、无私钥）。全量 356 个（354 通过 + 2 跳过）。

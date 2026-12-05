@@ -98,6 +98,13 @@ def strip_html(html):
         sys.exit(1)
     html = html.replace(icon, "")
     print("ok [HTML ICONS.route]")
+    # 6) 1.3.7 狩猎辅助脚本（并发池 / 记录表 / P0 预设）：只服务桌面路由面板，安卓不加载
+    hunt = '<script src="./tracehunt.js"></script>\n'
+    if html.count(hunt) != 1:
+        print("FAIL [HTML tracehunt script]: anchor not found exactly once", file=sys.stderr)
+        sys.exit(1)
+    html = html.replace(hunt, "")
+    print("ok [HTML tracehunt script]")
     return html
 
 

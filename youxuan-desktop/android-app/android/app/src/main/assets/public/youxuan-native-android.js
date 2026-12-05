@@ -16,6 +16,7 @@
  *   getDesktopSettings() / setDesktopSettings(patch)
  *   dnsListRecords(cfg) / dnsPreview(cfg, targets) / dnsPush(cfg, plan)
  *   notifyTelegram(cfg, text) / openExternal(url)
+ *   checkUpdate(manifestUrl) / downloadUpdate({downloadUrl, sha256, fileName})
  * 每个方法都返回 Promise，失败时 resolve { ok:false, error }（不断链，
  * 与桌面版行为一致；openExternal 成功时 resolve undefined）。
  *
@@ -97,6 +98,24 @@
 
     notifyTelegram: function (cfg, text) {
       return wrap(Native.notifyTelegram({ text: text || '' }));
+    },
+
+    /* 1.3.7 应用内更新：checkUpdate 只拉清单比版本；downloadUpdate 下载 APK、
+       验 SHA256，对上才调系统安装器（用户在系统界面确认，绝不静默安装）。
+       1.3.6 只把这两个方法写进了 android-app/src/ 的副本，那份不参与构建
+       （ci/sync-android-www.py 读的是本文件），所以 APK 里一直没有更新入口——
+       两份口径以本文件为准，android-app/src/ 的副本已删。 */
+    checkUpdate: function (manifestUrl) {
+      return wrap(Native.checkUpdate({ manifestUrl: manifestUrl || '' }));
+    },
+
+    downloadUpdate: function (opts) {
+      opts = opts || {};
+      return wrap(Native.downloadUpdate({
+        downloadUrl: opts.downloadUrl || '',
+        sha256: opts.sha256 || '',
+        fileName: opts.fileName || ''
+      }));
     },
 
     openExternal: function (url) {

@@ -98,8 +98,12 @@ async function runSmokeCheck() {
   const TRACE = "fl=1\nip=127.0.0.1\ncolo=LOCAL\nloc=CN\ntls=TLSv1.3\nhttp=http/1.1\n";
   let server = null;
   try {
-    const key = fs.readFileSync(path.join(__dirname, "test", "fixtures", "key.pem"));
-    const cert = fs.readFileSync(path.join(__dirname, "test", "fixtures", "cert.pem"));
+    /* 1.3.7：自签证书对不再放仓库（test/fixtures/key.pem 已删），改成运行时用 openssl
+       生成。test/ 目录不进安装包，所以在打好的 exe 里这段会 require 失败——自测只
+       跑本地 checkout，拿不到证书就跳过 443 成功路径，IPC 往返照样验证。 */
+    const pair = require(path.join(__dirname, "test", "fixtures", "tls")).selfSignedPair();
+    const key = pair.key;
+    const cert = pair.cert;
     server = tls.createServer({ key, cert }, (sock) => {
       let buf = Buffer.alloc(0);
       sock.on("data", (d) => {
@@ -120,6 +124,20 @@ async function runSmokeCheck() {
       "JSON.stringify({ native: typeof window.youxuanNative, probe: typeof (window.youxuanNative && window.youxuanNative.probe), platform: window.youxuanNative && window.youxuanNative.platform, desktopTab: !!document.getElementById('view-desktop'), desktopNav: !!document.querySelector('[data-nav=\"desktop\"]'), getProxyStatus: typeof (window.youxuanNative && window.youxuanNative.getProxyStatus), confirmProxyRun: typeof (window.youxuanNative && window.youxuanNative.confirmProxyRun), proxyBadge: !!document.getElementById('yxProxyBadge') })"
     );
     console.log("[youxuan] smoke bridge: " + shape);
+    /* 1.3.7：并发 / 停止 / 狩猎辅助 / rule C 接线在真实渲染器里也要在 */
+    try {
+      const routeShape = await mainWindow.webContents.executeJavaScript(
+        "JSON.stringify({ hunt: typeof (window.__yxHunt && window.__yxHunt.runPool), "
+        + "conc:(document.getElementById('yxRouteConc')||{}).value, topN:(document.getElementById('yxRouteTopN')||{}).max, "
+        + "stop:!!document.getElementById('yxRouteStopBtn'), preset:!!document.getElementById('yxHuntPresetBtn'), "
+        + "csv:!!document.getElementById('yxHuntCsvBtn'), md:!!document.getElementById('yxHuntMdBtn'), "
+        + "line:(document.getElementById('yxHuntLine')||{}).value, period:(document.getElementById('yxHuntPeriod')||{}).value, "
+        + "ruleCBadge: typeof document.querySelector('.rulecbadge') })"
+      );
+      console.log("[youxuan] smoke route/hunt wiring: " + routeShape);
+    } catch (e) {
+      console.log("[youxuan] smoke route/hunt check FAILED: " + e.message);
+    }
     // v1.3.1：总览面板 6 个输入存在、默认值正确；改值写回 DS 并镜像到桌面版页，测完恢复默认
     try {
       await new Promise((r) => setTimeout(r, 800)); // 等 desktop.js 读回已保存的 DS

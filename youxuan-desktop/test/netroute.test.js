@@ -5,7 +5,8 @@
  *   ① 输出解析：nexttrace（--json / --json 的 NDJSON / --raw 管道格式）、
  *      Windows tracert、macOS/Linux traceroute —— 都是纯函数，喂固定文本；
  *   ② 三网精品 ASN / 网段判定：59.43（CN2）、AS4809、AS9929、AS58807、
- *      210.51 与 218.105（CUII）、223.120（CMIN2）、202.97（163）、219.158（169）。
+ *      210.51 与 218.105（CUII）、202.97（163）、219.158（169）。
+ *      223.120.* 自 1.3.7 起冻结网段映射（CMI/CMIN2 共用，只认实查 ASN）。
  * traceRoute 的命令执行与在线查询全部注入假实现，不发任何真实请求。
  */
 "use strict";
@@ -189,14 +190,19 @@ test("classifyHop: 59.43.* 没有 ASN 也认成电信 CN2；59.43.18x 不再硬�
   assert.equal(gt.tier, "premium");
 });
 
-test("classifyHop: 210.51.* 与 218.105.* 是联通 CUII，223.120.* 是移动 CMIN2", () => {
+test("classifyHop: 210.51.* 与 218.105.* 是联通 CUII；223.120.* 不再按网段标 CMIN2（1.3.7 冻结）", () => {
   assert.deepEqual(
-    [nr.classifyHop("210.51.1.1", null).label, nr.classifyHop("218.105.1.1", null).label, nr.classifyHop("223.120.128.1", null).label],
-    ["CUII", "CUII", "CMIN2"]
+    [nr.classifyHop("210.51.1.1", null).label, nr.classifyHop("218.105.1.1", null).label],
+    ["CUII", "CUII"]
   );
-  for (const ip of ["210.51.1.1", "218.105.1.1", "223.120.128.1"]) {
+  for (const ip of ["210.51.1.1", "218.105.1.1"]) {
     assert.equal(nr.classifyHop(ip, null).tier, "premium", ip + " 应为精品段");
   }
+  /* 223.120.0.0/16 是 CMI（AS58453）的大段，和 CMIN2 共用；只凭前缀分不出来，
+     所以没有 ASN 时不给标签，实查 ASN 才判（AS58807=CMIN2 / AS58453=CMI）。 */
+  assert.equal(nr.classifyHop("223.120.128.1", null), null);
+  assert.equal(nr.classifyHop("223.120.128.1", { asn: 58807 }).label, "CMIN2");
+  assert.equal(nr.classifyHop("223.120.128.1", { asn: 58453 }).label, "CMI");
 });
 
 test("classifyHop: 普通骨干段不算精品——202.97=163、219.158=169、221.183=CMNET", () => {

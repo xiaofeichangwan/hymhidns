@@ -419,6 +419,17 @@
   .routetag.prem{background:rgba(47,212,138,.16);color:var(--good);border-color:var(--good)}
   .routetag.back{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
   .routetag.other{background:var(--surface-2);color:var(--dim);border:1px dashed var(--dim);font-weight:500}
+  /* 1.3.7 狩猎辅助：并发 / 取消 / 线路时段 / 记录表导出 / P0 预设 */
+  .routebar .rctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .routebar .rctrl label{font-size:12.5px;color:var(--dim)}
+  .routebar .rctrl input[type=number]{width:64px}
+  .routebar .rctrl select{max-width:180px}
+  .routebar .rsep{width:1px;height:20px;background:var(--border);margin:0 2px}
+  .rulecbadge{display:inline-flex;align-items:center;border-radius:6px;padding:2px 6px;font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+  .rulecbadge.high{background:rgba(47,212,138,.16);color:var(--good);border-color:var(--good)}
+  .rulecbadge.single{background:rgba(47,212,138,.08);color:var(--good);border-color:var(--border)}
+  .rulecbadge.low{background:rgba(245,184,76,.16);color:var(--warn);border-color:var(--warn)}
+  .rulecbadge.none{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
 </style>
 </head>
 <body>
@@ -448,7 +459,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.6 · 基于网页版 v31</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.7 · 基于网页版 v32</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -713,12 +724,36 @@
         <div class="rbhead"><b>去程路由</b>
           <span class="routehint">只测「本机 → 目标 IP」这一段（traceroute 的去程），测不到回程；装了 nexttrace 就用它，没有就用系统 tracert/traceroute，三网精品段按 ASN / 已知网段推断，不是官方线路证明。</span>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+        <div class="rctrl">
           <button type="button" class="btn grad" id="yxRouteTopBtn">验 Top 10 去程路由</button>
           <label class="routehint" for="yxRouteTopN">取前</label>
-          <input type="number" id="yxRouteTopN" min="1" max="30" value="10" style="width:72px" aria-label="验路由取前 N 个" />
+          <input type="number" id="yxRouteTopN" min="1" max="100" value="10" style="width:72px" aria-label="验路由取前 N 个" title="最多 100 个：第 1 轮 46 个 P0 IP 可以一轮跑完" />
+          <label class="routehint" for="yxRouteConc">并发</label>
+          <input type="number" id="yxRouteConc" min="1" max="5" value="4" style="width:64px" aria-label="同时跑几条路由" title="同时跑几条 trace（1–5，默认 4）；单条约 17 秒，4 路能省 2/3 时间" />
+          <button type="button" class="btn" id="yxRouteStopBtn" disabled>停止</button>
           <span class="routehint" id="yxRouteStatus"></span>
         </div>
+        <div class="rctrl">
+          <label class="routehint" for="yxHuntLine">线路</label>
+          <select id="yxHuntLine" aria-label="这条线是哪种接入">
+            <option value="联通家宽" selected>联通家宽</option>
+            <option value="电信公司">电信公司</option>
+            <option value="手机流量电信">手机流量电信</option>
+            <option value="中转机">中转机</option>
+          </select>
+          <label class="routehint" for="yxHuntPeriod">时段</label>
+          <select id="yxHuntPeriod" aria-label="本次测的时段">
+            <option value="晚高峰" selected>晚高峰</option>
+            <option value="深夜">深夜</option>
+            <option value="工作时间">工作时间</option>
+            <option value="自定义">自定义</option>
+          </select>
+          <span class="rsep"></span>
+          <button type="button" class="btn" id="yxHuntPresetBtn" title="6 个两档重叠 IP + 172.64.229.0/24 末段四段各抽 10 个，共 46 个">导入 P0 46 条测试集</button>
+          <button type="button" class="btn" id="yxHuntCsvBtn">导出记录表 CSV</button>
+          <button type="button" class="btn" id="yxHuntMdBtn">复制记录表 Markdown</button>
+        </div>
+        <p class="routehint" id="yxHuntHint" style="margin-top:6px">记录表字段：IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 · 优质ASN（59.43.* 前缀跳单独注明）· 置信度 · 终点延迟 · 备注。同一前缀要跨两个时段各命中一次才算「候选命中」，单次结果只保留不合并。</p>
         <div id="yxRouteOut"></div>
       </div>
       <div id="rankingEmpty" class="empty-panel">
@@ -6019,6 +6054,7 @@ updateOnline();
 renderAll();
 </script>
 <script src="./youxuan-native-android.js"></script>
+<script src="./tracehunt.js"></script>
 <script src="./desktop.js"></script>
 </body>
 </html>

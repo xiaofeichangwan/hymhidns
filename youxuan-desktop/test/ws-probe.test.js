@@ -219,9 +219,9 @@ let scenario = 101; // 服务器按这个剧本回包
 let lastRequest = null; // 服务器收到的最后一次 WS 升级请求原文
 
 test.before(async () => {
-  const key = fs.readFileSync(path.join(FIX, "key.pem"));
-  const cert = fs.readFileSync(path.join(FIX, "cert.pem"));
-  tlsServer = tls.createServer({ key, cert }, (sock) => {
+  /* 1.3.7：自签证书对改成运行时生成（openssl），仓库里不再放私钥 */
+  const pair = require("./fixtures/tls").selfSignedPair();
+  tlsServer = tls.createServer({ key: pair.key, cert: pair.cert }, (sock) => {
     let buf = Buffer.alloc(0);
     sock.on("data", (d) => {
       buf = Buffer.concat([buf, d]);

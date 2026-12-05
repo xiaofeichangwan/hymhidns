@@ -85,9 +85,13 @@ cd D:\youxuan-android
 copy ..\renderer\index.html www\
 copy ..\renderer\desktop.js www\
 xcopy /E /I ..\renderer\assets www\assets
-copy src\youxuan-native-android.js www\
+copy ..\renderer\youxuan-native-android.js www\
 npx cap sync android
 ```
+
+（1.3.7 起桥接脚本只有 `renderer/youxuan-native-android.js` 一份；原来的
+`src\youxuan-native-android.js` 副本没参与构建、却漏了 checkUpdate/downloadUpdate，
+已删掉。CI 用 `ci/sync-android-www.py` 自动同步，还会顺带删掉桌面专属的去程路由面板。）
 
 同步后重新 Run，App 里就是正式优选界面；原生测速（TCP/TLS/下载）
 通过 `window.youxuanNative` 生效，无需改渲染器代码。

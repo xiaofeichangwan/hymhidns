@@ -72,9 +72,9 @@ test.before(async () => {
   await new Promise((res) => tcpServer.listen(0, "127.0.0.1", res));
   tcpPort = tcpServer.address().port;
 
-  const key = fs.readFileSync(path.join(FIX, "key.pem"));
-  const cert = fs.readFileSync(path.join(FIX, "cert.pem"));
-  tlsServer = tls.createServer({ key, cert }, (sock) => {
+  /* 1.3.7：自签证书对改成运行时生成（openssl），仓库里不再放私钥 */
+  const pair = require("./fixtures/tls").selfSignedPair();
+  tlsServer = tls.createServer({ key: pair.key, cert: pair.cert }, (sock) => {
     let buf = Buffer.alloc(0);
     sock.on("data", (d) => {
       buf = Buffer.concat([buf, d]);

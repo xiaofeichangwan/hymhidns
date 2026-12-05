@@ -15,12 +15,25 @@ $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'   # 没配签名证书，别去找
 npm run dist -- --publish never
 if ($LASTEXITCODE -ne 0) { throw "electron-builder 失败（exit $LASTEXITCODE）" }
 
-$version = (Get-Content (Join-Path $app 'package.json') -Raw | ConvertFrom-Json).version
+$pkg = Get-Content (Join-Path $app 'package.json') -Raw | ConvertFrom-Json
+$version = $pkg.version
+$productName = $pkg.build.productName
 $out = Join-Path $root 'out'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-$exe = Get-ChildItem (Join-Path $app 'dist') -Filter *.exe | Select-Object -First 1
-if (-not $exe) { throw '打包结束但 dist\ 里没有 exe' }
+# 1.3.7：按确切文件名取产物，不再随手取第一个 exe。
+# electron-builder 的 portable 目标默认叫「<productName> <version>.exe」（实测：
+# dist\在线优选桌面版 1.3.6.exe）；dist\win-unpacked\ 下面还有一个同名不带版本的
+# 主程序，以前取第一个 exe 属于碰运气，选错了会把一个启动就找不到资源的裸 exe 发出去。
+$dist = Join-Path $app 'dist'
+$expectedName = "$productName $version.exe"
+$expected = Join-Path $dist $expectedName
+if (-not (Test-Path -LiteralPath $expected)) {
+  $found = @(Get-ChildItem $dist -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+  $listed = if ($found.Count -gt 0) { $found -join '、' } else { '（一个都没有）' }
+  throw "打包结束但 dist\ 里没有预期文件「$expectedName」；实际有：$listed"
+}
+$exe = Get-Item -LiteralPath $expected
 
 $target = Join-Path $out "youxuan-desktop-$version-portable.exe"
 Copy-Item $exe.FullName $target -Force

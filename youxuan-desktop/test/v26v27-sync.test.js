@@ -193,9 +193,9 @@ function httpResponse(status, statusText, headers, body) {
 }
 /* mode: "no-range"（Range 请求回 200 全量）或 "short-206"（206 只给一半字节） */
 function startDownloadServer(mode) {
-  const key = fs.readFileSync(path.join(FIX, "key.pem"));
-  const cert = fs.readFileSync(path.join(FIX, "cert.pem"));
-  const server = tls.createServer({ key, cert }, (sock) => {
+  /* 1.3.7：自签证书对改成运行时生成（openssl），仓库里不再放私钥 */
+  const pair = require("./fixtures/tls").selfSignedPair();
+  const server = tls.createServer({ key: pair.key, cert: pair.cert }, (sock) => {
     let buf = Buffer.alloc(0);
     sock.on("data", (d) => {
       buf = Buffer.concat([buf, d]);
@@ -676,7 +676,7 @@ test("v28 exportText CSV: 下载列走 dlValueOf + download_src 列标明来源"
 });
 
 test("v28 renderer: 徽章 1.3.5 / 基于网页版 v31；社区 IPDB 源已换成 raw 列表", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.6 · 基于网页版 v31"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.7 · 基于网页版 v32"));
   assert.ok(!rendererHtml.includes("ipdb.api.030101.xyz"), "旧 IPDB API 必须已换掉");
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt"));
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy%26country.txt"));

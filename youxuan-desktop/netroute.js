@@ -16,7 +16,9 @@
  *
  * 三网精品线路的判定三层（越靠前越可信，结果里用 source 标出来源）：
  *   segment：已知网段（59.43.* = 电信 CN2、210.51.* 与 218.105.* = 联通 CUII、
- *            223.120.* = 移动 CMIN2、202.97.* = 电信 163、219.158.* = 联通 169…）
+ *            202.97.* = 电信 163、219.158.* = 联通 169…）
+ *            **223.120.* 不再按网段标 CMIN2（1.3.7 冻结）**：223.120.0.0/16 是 CMI
+ *            （AS58453）与 CMIN2（AS58807）共用的大段，只凭前缀分不出来，必须实查 ASN。
  *   asn    ：nexttrace 输出或在线查询拿到的 ASN（AS4809 / AS9929 / AS58807…）
  *   org    ：在线查询只给了运营商标识（如 "Chinatelecom Next Carrying Network"
  *            就是 CN2、asn 给 0 的常见情况）
@@ -81,7 +83,9 @@ const SEGMENT_RULES = [
   { re: /^59\.43\./, carrier: "ct", tier: "premium", label: "CN2" },
   { re: /^210\.51\./, carrier: "cu", tier: "premium", label: "CUII" },
   { re: /^218\.105\./, carrier: "cu", tier: "premium", label: "CUII" },
-  { re: /^223\.120\./, carrier: "cm", tier: "premium", label: "CMIN2" },
+  /* 223.120.0.0/16 是 CMI（AS58453）的大段，公开 trace 里同段既有 CMI 也有 CMIN2，
+     没有证据表明「223.120.* 就是 CMIN2」。1.3.7 起冻结这条前缀映射，只认实查 ASN：
+     AS58807 标 CMIN2、AS58453 标 CMI（见 ASN_TABLE）。别在这里加回来。 */
   { re: /^202\.97\./, carrier: "ct", tier: "backbone", label: "163" },
   { re: /^219\.158\./, carrier: "cu", tier: "backbone", label: "169" },
   /* 221.183 / 221.176 / 211.136 都是中国移动国内骨干 CMNET 的网段（AS9808），
@@ -434,6 +438,103 @@ function summarizeRoute(hops) {
       + "（按 ASN / 已知网段推断，去程专指本机 → 目标这一段）";
   }
   return { premium, carriers, text };
+}
+
+/* ================= rule C（狩猎判定，纯函数，可单测） =================
+   对齐《三网精品狩猎方案》§3.4：
+     - 出境跳之后出现 AS4809 / AS9929 / AS58807（含 59.43.* / 210.51.* / 218.105.*
+       的前缀兜底）→ 命中；
+     - 命中且连续 ≥2 跳 → high；只有 1 跳（或不相邻）→ transit_single_hop；
+     - 未判定跳（没有 ASN 也没有网段标签）> 40% → low_confidence（没命中时也标，
+       因为这种 trace 的「没命中」本身不可信）；
+     - `* * *`（超时跳）永远不算命中。
+
+   「出境跳」怎么定（可解释、不依赖地理位置库）：从第 1 跳起跳过本机私网跳和
+   国内普通接入/骨干跳（163 / 169 / CMNET / CTC / CTG / CMI），第一个不是这些的
+   公网跳就是出境跳。这样 202.97（163）之后紧跟的 59.43（CN2）本身就算「出境跳
+   那一跳」，不会被当成国内段漏掉；纯 169 一路到 Cloudflare 的路径出境跳就是 CF
+   边缘，后面没有精品段，判不命中。 */
+
+const RULE_C_PREMIUM_LABELS = ["CN2", "CUII", "CMIN2"];
+const DOMESTIC_BACKBONE_LABELS = ["163", "169", "CMNET", "CTC", "CTG", "CMI"];
+
+/** 这一跳是不是 rule C 认的优质段（CN2 / CUII / CMIN2，含前缀兜底判出来的） */
+function isRuleCPremiumHop(h) {
+  return !!(h && h.ip && h.tier === "premium" && RULE_C_PREMIUM_LABELS.indexOf(h.label) >= 0);
+}
+
+/** 这一跳算不算「国内普通段」（本机私网 + 国内接入/骨干，不含精品段） */
+function isDomesticHop(h) {
+  if (!h || !h.ip) return false;
+  if (h.private) return true;
+  if (!h.carrier) return false;
+  if (h.tier === "premium") return false;
+  if (DOMESTIC_BACKBONE_LABELS.indexOf(h.label) >= 0) return true;
+  return h.tier === "backbone";
+}
+
+/**
+ * 对一次去程追踪的逐跳结果做 rule C 判定。
+ * 输入：finishRoute 产出的 cleanHops（带 private / asn / tier / label）。
+ * 返回：
+ *   { hit, confidence, exitHop, premiumHops:[{idx,ip,label,carrier,asn}],
+ *     consecutive, unknownHops, publicHops, unknownRatio, reasons:[…] }
+ * confidence：high / transit_single_hop / low_confidence / undetermined
+ */
+function evaluateRuleC(hops) {
+  const list = (Array.isArray(hops) ? hops : []).filter((h) => h && h.idx >= 1);
+  const publicHops = list.filter((h) => h.ip && !h.private);
+  const unknownHops = publicHops.filter((h) => !h.tier && !h.asn && !h.label);
+  const unknownRatio = publicHops.length ? unknownHops.length / publicHops.length : 1;
+
+  let exitHop = null;
+  for (const h of list) {
+    if (!h.ip) continue; /* 超时跳不改变「出境点」的位置 */
+    if (isDomesticHop(h)) continue;
+    exitHop = h.idx;
+    break;
+  }
+
+  const hits = exitHop == null ? [] : publicHops.filter((h) => h.idx >= exitHop && isRuleCPremiumHop(h));
+
+  let consecutive = 0;
+  let run = 0;
+  for (let i = 0; i < hits.length; i++) {
+    if (i > 0 && hits[i].idx - hits[i - 1].idx === 1) run += 1;
+    else run = 1;
+    if (run > consecutive) consecutive = run;
+  }
+
+  let confidence = "undetermined";
+  if (hits.length && consecutive >= 2) confidence = "high";
+  else if (unknownRatio > 0.4) confidence = "low_confidence";
+  else if (hits.length >= 1) confidence = "transit_single_hop";
+
+  const reasons = [];
+  if (exitHop == null) reasons.push("整条路径都是本机私网 / 国内普通骨干，没找到出境跳");
+  else reasons.push("第 " + exitHop + " 跳之后按出境段判定");
+  if (hits.length) {
+    reasons.push("出境跳后命中 " + hits.map((h) => h.label + "@" + h.idx).join("、")
+      + (consecutive >= 2 ? "（连续 " + consecutive + " 跳）" : "（不连续 / 单跳）"));
+  } else {
+    reasons.push("出境跳后未见 CN2 / CUII / CMIN2");
+  }
+  if (publicHops.length && unknownRatio > 0.4) {
+    reasons.push("未判定跳 " + unknownHops.length + "/" + publicHops.length + " = "
+      + Math.round(unknownRatio * 100) + "% > 40%，结论不可信");
+  }
+
+  return {
+    hit: hits.length > 0,
+    confidence,
+    exitHop,
+    premiumHops: hits.map((h) => ({ idx: h.idx, ip: h.ip, label: h.label, carrier: h.carrier || null, asn: h.asn || null })),
+    consecutive,
+    unknownHops: unknownHops.length,
+    publicHops: publicHops.length,
+    unknownRatio,
+    reasons,
+  };
 }
 
 /* ================= 在线 ASN 查询（带缓存 + 超时） ================= */
@@ -801,6 +902,7 @@ async function finishRoute(ctx) {
   }));
 
   const sum = summarizeRoute(cleanHops);
+  const ruleC = evaluateRuleC(cleanHops);
   return {
     ok: true,
     target: ip,
@@ -810,6 +912,7 @@ async function finishRoute(ctx) {
     premium: sum.premium,
     carriers: sum.carriers,
     summary: sum.text,
+    ruleC,
     elapsedMs: Date.now() - start,
     degraded: degraded || null,
     lookupSkipped,
@@ -827,6 +930,8 @@ module.exports = {
   asnInfo,
   orgInfo,
   summarizeRoute,
+  evaluateRuleC,
+  isRuleCPremiumHop,
   sanitizeTarget,
   isPrivateIp,
   isIPv4,

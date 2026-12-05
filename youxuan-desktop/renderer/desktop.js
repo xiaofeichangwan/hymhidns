@@ -73,6 +73,9 @@
     updateMirror: "",       /* 下载镜像/加速前缀（可空）：留空走 GitHub Releases；含 {url} 占位符则替换，否则当前缀拼接 */
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
     lastUpdateCheckAt: 0,
+    routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
+    huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
+    huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
     proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
   };
   var DS = {};
@@ -961,6 +964,9 @@
     set("yxUpdateManifestUrl", DS.updateManifestUrl);
     set("yxUpdateMirror", DS.updateMirror || "");
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
+    set("yxRouteConc", DS.routeConcurrency || 4);
+    set("yxHuntLine", DS.huntLine || "联通家宽");
+    set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
     var split = el("yxSplitRows");
     if (split) split.classList.toggle("hidden", !DS.dnsSplit);
     var st = el("yxScheduleState");
@@ -1023,6 +1029,9 @@
     DS.updateManifestUrl = val("yxUpdateManifestUrl").trim() || "https://hym.hidns.vip/youxuan-desktop/updates.json";
     DS.updateMirror = val("yxUpdateMirror").trim();
     DS.autoUpdateCheck = checked("yxAutoUpdateCheck");
+    DS.routeConcurrency = (window.__yxHunt ? window.__yxHunt.normalizeConcurrency(val("yxRouteConc"), 5) : 4);
+    DS.huntLine = val("yxHuntLine") || "联通家宽";
+    DS.huntPeriod = val("yxHuntPeriod") || "晚高峰";
     saveDS();
   }
 
@@ -1139,9 +1148,29 @@
   var routeOrder = []; /* 展示顺序（IP） */
   var routeResults = {}; /* ip -> trace 结果 */
   var routeRunning = false;
+  var routeCancel = false; /* 1.3.7：用户点了「停止」——不再开新 trace，在飞的跑完 */
   var ROUTE_TOP_DEFAULT = 10;
+  var ROUTE_CONC_DEFAULT = 4;
 
   window.__yxRouteReady = typeof NATIVE.routeTrace === "function";
+
+  /* 1.3.7 狩猎辅助（并发池 / 记录表 / P0 预设）在 tracehunt.js 里；没加载就退回串行 */
+  function huntModule() {
+    return (typeof window !== "undefined" && window.__yxHunt) ? window.__yxHunt : null;
+  }
+
+  /* rule C 徽标：high / 单跳 / 低置信 / 无 */
+  function ruleCBadgeHtml(rc) {
+    if (!rc) return "";
+    var cls = "none", text = "rule C —", tip = "";
+    if (rc.confidence === "high") { cls = "high"; text = "rule C high"; }
+    else if (rc.confidence === "transit_single_hop") { cls = "single"; text = "rule C 单跳"; }
+    else if (rc.confidence === "low_confidence") { cls = "low"; text = "rule C 低置信"; }
+    else if (rc.hit) { cls = "single"; text = "rule C 命中"; }
+    else { text = "rule C 未命中"; }
+    tip = (rc.reasons || []).join("；");
+    return '<span class="rulecbadge ' + cls + '" title="' + esc(tip) + '">' + esc(text) + "</span>";
+  }
 
   function routeStatus(text) {
     var e = el("yxRouteStatus");
@@ -1176,14 +1205,17 @@
     var head = '<div><span class="rcip">' + esc(ip) + "</span>";
     if (r.loading) {
       head += ' <span class="routehint">正在追踪…（最多 45 秒）</span>';
+    } else if (r.cancelled) {
+      head += ' <span class="routehint" style="color:var(--dim)">未验（已停止）</span>';
     } else if (!r.ok) {
       head += ' <span class="routehint" style="color:var(--bad)">追踪失败：' + esc(routeErrorText(r.error)) + "</span>";
     } else {
       head += ' <span class="routehint">' + esc(r.method || "") + " · " + ((r.hops || []).length) + " 跳 · "
         + (Math.round((r.elapsedMs || 0) / 100) / 10) + " 秒 · 去程（本机 → 该 IP）</span>";
+      if (r.ruleC) head += " " + ruleCBadgeHtml(r.ruleC);
     }
     head += "</div>";
-    if (r.loading || !r.ok) return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + "</div>";
+    if (r.loading || r.cancelled || !r.ok) return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + "</div>";
     var hops = (r.hops || []).map(function (h) {
       if (!h.ip) {
         return '<span class="hop">' + h.idx + ' <em>*</em></span>';
@@ -1191,6 +1223,9 @@
       return '<span class="hop">' + h.idx + ' <em>' + esc(h.ip) + "</em> " + (h.ms == null ? "" : esc(h.ms + "ms")) + " " + routeTagHtml(h) + "</span>";
     }).join("");
     var note = '<div class="routehint" style="margin-top:6px">' + esc(r.summary || "") + "</div>";
+    if (r.ruleC && r.ruleC.reasons && r.ruleC.reasons.length) {
+      note += '<div class="routehint">rule C：' + esc(r.ruleC.reasons.join("；")) + "</div>";
+    }
     if (r.degraded) note += '<div class="routehint" style="color:var(--warn)">' + esc(r.degraded) + "</div>";
     if (r.lookupSkipped > 0) note += '<div class="routehint">有 ' + r.lookupSkipped + " 跳超出在线查询预算，ASN 未判定（不影响路径本身）</div>";
     return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + '<div class="hopline">' + (hops || '<span class="hop">没有收到任何应答（目标可能禁 ICMP/traceroute）</span>') + "</div>" + note + "</div>";
@@ -1214,7 +1249,6 @@
     if (!routeOrder.length) { out.innerHTML = ""; return; }
     out.innerHTML = routeOrder.map(routeCardHtml).join("");
   }
-
   function upsertRoute(ip, value) {
     if (!routeResults[ip]) routeOrder.push(ip);
     routeResults[ip] = value;
@@ -1249,29 +1283,169 @@
     });
   };
 
-  /* 一键验 Top N：按当前保留名单（延迟升序）逐个验，串行跑，别把线打满 */
+  /* 一键验 Top N：按当前保留名单（延迟升序）验，1.3.7 起可配 1–5 路并发（默认 4）。
+     并发只影响“同时跑几条”，展示顺序固定成保留名单顺序——完成先后不影响面板顺序。
+     点「停止」不再开新的，在飞的跑完；没开跑的标「未验（已停止）」，已验完的结果保留。 */
   function traceTop() {
     if (!window.__yxRouteReady) { toast("当前端不支持原生路由追踪"); return Promise.resolve(); }
     if (routeRunning) { toast("正在验路由，等这一轮跑完"); return Promise.resolve(); }
-    var n = Math.min(30, Math.max(1, +val("yxRouteTopN") || ROUTE_TOP_DEFAULT));
+    var H = huntModule();
+    var n = H ? H.normalizeTopN(val("yxRouteTopN")) : ROUTE_TOP_DEFAULT;
     var list = keptResults().slice(0, n);
     if (!list.length) { toast("还没有可验的结果，先跑一次优选"); return Promise.resolve(); }
+    var conc = H ? H.normalizeConcurrency(val("yxRouteConc") || DS.routeConcurrency, list.length) : 1;
     routeRunning = true;
+    routeCancel = false;
     var btn = el("yxRouteTopBtn");
+    var stopBtn = el("yxRouteStopBtn");
     if (btn) btn.disabled = true;
-    var i = 0;
-    function next() {
-      if (i >= list.length) {
-        routeRunning = false;
-        if (btn) btn.disabled = false;
-        routeStatus("已验完 " + list.length + " 个 IP 的去程路由");
-        return Promise.resolve();
-      }
-      var ip = list[i++].ip;
-      routeStatus("正在验 " + i + "/" + list.length + "：" + ip);
-      return routeRequest(ip).then(function () { return next(); });
+    if (stopBtn) stopBtn.disabled = false;
+
+    /* 顺序一致：先按列表固定展示顺序，并把旧结果留着（同一个 IP 不闪空） */
+    var prev = routeResults;
+    routeResults = {};
+    routeOrder = list.map(function (item) { return item.ip; });
+    routeOrder.forEach(function (ip) {
+      routeResults[ip] = prev[ip] && !prev[ip].loading ? prev[ip] : { loading: true };
+    });
+    renderRouteOut();
+
+    var total = list.length;
+    var doneCount = 0;
+    function runOne(item) {
+      if (routeCancel) return Promise.resolve({ ok: false, error: "cancelled", cancelled: true });
+      return routeRequest(item.ip);
     }
-    return next();
+    var runner = H ? H.runPool(list, runOne, {
+      concurrency: conc,
+      shouldStop: function () { return routeCancel; },
+      onDone: function () {
+        doneCount += 1;
+        routeStatus((routeCancel ? "正在停止，已跑完 " : "正在验 ") + doneCount + "/" + total);
+      },
+    }) : null;
+    var job;
+    if (runner) {
+      job = runner;
+    } else {
+      /* 没加载 tracehunt.js（旧包/手改）时退回串行，不能因此不能验 */
+      var i = 0;
+      job = new Promise(function (resolve) {
+        function next() {
+          if (routeCancel || i >= list.length) { resolve({ stopped: routeCancel, completed: i }); return; }
+          routeStatus("正在验 " + (i + 1) + "/" + total + "：" + list[i].ip);
+          routeRequest(list[i++].ip).then(next);
+        }
+        next();
+      });
+    }
+    return job.then(function (res) {
+      routeRunning = false;
+      if (btn) btn.disabled = false;
+      if (stopBtn) stopBtn.disabled = true;
+      /* 没轮到的条目显式标成「未验（已停止）」，不能停在「正在追踪…」 */
+      routeOrder.forEach(function (ip) {
+        var r = routeResults[ip];
+        if (!r || r.loading) routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+      });
+      renderRouteOut();
+      var completed = (res && typeof res.completed === "number") ? res.completed : total;
+      var failed = routeOrder.filter(function (ip) { return routeResults[ip] && routeResults[ip].ok === false && !routeResults[ip].cancelled; }).length;
+      routeStatus((routeCancel ? "已停止：跑完 " + completed + "/" + total : "已验完 " + total + " 个 IP 的去程路由")
+        + (failed ? "，失败 " + failed + " 个" : "")
+        + (routeCancel && completed < total ? "；未验的保留在面板里，可再点一次" : ""));
+      return res;
+    });
+  }
+
+  /* ================= 狩猎记录表（1.3.7） ================= */
+
+  function huntMeta() {
+    return {
+      line: val("yxHuntLine") || DS.huntLine || "联通家宽",
+      period: val("yxHuntPeriod") || DS.huntPeriod || "晚高峰",
+    };
+  }
+
+  function huntRows() {
+    var H = huntModule();
+    if (!H) return [];
+    var entries = [];
+    routeOrder.forEach(function (ip) {
+      var r = routeResults[ip];
+      if (!r || r.loading) return;
+      entries.push({ ip: ip, result: r });
+    });
+    return H.buildRecordRows(entries, huntMeta());
+  }
+
+  function huntFileName(meta) {
+    var H = huntModule();
+    if (!H) return "youxuan-hunt.csv";
+    return H.recordFileName(meta);
+  }
+
+  function exportHuntCsv() {
+    var H = huntModule();
+    if (!H) { toast("当前包缺狩猎辅助模块（tracehunt.js）"); return; }
+    var rows = huntRows();
+    if (!rows.length) { toast("还没有路由结果，先验几个 IP"); return; }
+    var meta = huntMeta();
+    var name = huntFileName(meta);
+    downloadTextFile(name, H.rowsToCsv(rows)).then(function (via) {
+      var s = H.summarizeRows(rows);
+      toast("已导出 " + rows.length + " 行" + (via === "data" ? "（新窗口打开后另存）" : "") + "：命中 " + s.hit + " 行");
+      log("狩猎记录表 CSV：" + name + "（" + rows.length + " 行，命中 " + s.hit + "）", "ok");
+    });
+  }
+
+  function exportHuntMarkdown() {
+    var H = huntModule();
+    if (!H) { toast("当前包缺狩猎辅助模块（tracehunt.js）"); return; }
+    var rows = huntRows();
+    if (!rows.length) { toast("还没有路由结果，先验几个 IP"); return; }
+    var meta = huntMeta();
+    var s = H.summarizeRows(rows);
+    var head = "### 三网精品狩猎记录（" + meta.line + " · " + meta.period + "）\n\n"
+      + "共 " + s.total + " 条，rule C 命中 " + s.hit + " 条（high " + s.high + "），追踪失败 " + s.failed + " 条。\n\n";
+    copyText(head + H.rowsToMarkdown(rows)).then(function (ok) {
+      if (ok) {
+        toast("记录表 Markdown 已复制（" + rows.length + " 行）");
+        log("狩猎记录表 Markdown 已复制：" + rows.length + " 行", "ok");
+      } else {
+        toast("复制失败（浏览器不让写剪贴板），改用「导出记录表 CSV」");
+      }
+    });
+  }
+
+  /* 池里已有的 172.64.229.* 当作优先样本（例如先拉过 meishero 那批 NRT），
+     没有也不影响：纯均匀抽样 40 个，事后再看 /24 内相关性。 */
+  function huntPriorityIps() {
+    var H = huntModule();
+    var out = [];
+    if (!H || typeof pool === "undefined" || !pool) return out;
+    try {
+      pool.forEach(function (v) {
+        if (v && H.P0_PREFIX && String(v.ip).indexOf(H.P0_PREFIX) === 0) out.push(v.ip);
+      });
+    } catch (e) { /* pool 不可用时忽略 */ }
+    return out;
+  }
+
+  function importP0Preset() {
+    var H = huntModule();
+    if (!H) { toast("当前包缺狩猎辅助模块（tracehunt.js）"); return; }
+    var preset = H.p0Preset({ priority: huntPriorityIps() });
+    var entries = preset.ips.map(function (ip) {
+      return { ip: ip, region: null, port: null, carrier: null };
+    });
+    var res = addToPool(entries, "hunt-p0");
+    try { renderPoolText(); } catch (e) { /* ignore */ }
+    try { renderSources(); } catch (e) { /* ignore */ }
+    try { renderRegions(); } catch (e) { /* ignore */ }
+    log("P0 狩猎测试集：" + preset.ips.length + " 个（新增 " + res.added + "，已在池 " + res.dup + "）", "ok");
+    toast("已导入 P0 46 条：新增 " + res.added + " 个，候选池现在 " + pool.size + " 个。去总览跑一次优选，回来点「验 Top 100」");
+    routeStatus("P0 46 条已进候选池（6 个重叠 + 172.64.229.0/24 抽样 40）。跑一次优选后把取前改成 100，一轮跑完。");
   }
 
   function initRouteSection() {
@@ -1284,15 +1458,51 @@
     if (bar) bar.style.display = "";
     var topBtn = el("yxRouteTopBtn");
     if (topBtn) topBtn.addEventListener("click", traceTop);
+    var stopBtn = el("yxRouteStopBtn");
+    if (stopBtn) {
+      stopBtn.addEventListener("click", function () {
+        if (!routeRunning) return;
+        routeCancel = true;
+        stopBtn.disabled = true;
+        routeStatus("正在停止：不再开新的 trace，在飞的跑完…");
+      });
+    }
     var nEl = el("yxRouteTopN");
     if (nEl) {
       nEl.value = String(ROUTE_TOP_DEFAULT);
       nEl.addEventListener("change", function () {
-        var v = Math.min(30, Math.max(1, +nEl.value || ROUTE_TOP_DEFAULT));
+        var v = huntModule() ? huntModule().normalizeTopN(nEl.value) : ROUTE_TOP_DEFAULT;
         nEl.value = String(v);
+        if (topBtn) topBtn.textContent = "验 Top " + v + " 去程路由";
       });
     }
-    routeStatus("装了 nexttrace 会用它（带每跳 ASN），没有就用系统 tracert/traceroute。");
+    var cEl = el("yxRouteConc");
+    if (cEl) {
+      cEl.value = String(DS.routeConcurrency || ROUTE_CONC_DEFAULT);
+      cEl.addEventListener("change", function () {
+        var v = huntModule() ? huntModule().normalizeConcurrency(cEl.value, 5) : ROUTE_CONC_DEFAULT;
+        cEl.value = String(v);
+        DS.routeConcurrency = v;
+        saveDS();
+      });
+    }
+    ["yxHuntLine", "yxHuntPeriod"].forEach(function (id) {
+      var e = el(id);
+      if (!e) return;
+      e.addEventListener("change", function () {
+        if (id === "yxHuntLine") DS.huntLine = e.value; else DS.huntPeriod = e.value;
+        saveDS();
+        /* 记录表用的就是这两个值，改完把统计句刷新一下 */
+        routeStatus("记录表口径：" + huntMeta().line + " · " + huntMeta().period + "（导出时写进「线路」「时段」两列）");
+      });
+    });
+    var presetBtn = el("yxHuntPresetBtn");
+    if (presetBtn) presetBtn.addEventListener("click", importP0Preset);
+    var csvBtn = el("yxHuntCsvBtn");
+    if (csvBtn) csvBtn.addEventListener("click", exportHuntCsv);
+    var mdBtn = el("yxHuntMdBtn");
+    if (mdBtn) mdBtn.addEventListener("click", exportHuntMarkdown);
+    routeStatus("装了 nexttrace 会用它（带每跳 ASN），没有就用系统 tracert/traceroute。并发默认 4 路（1–5 可调）。");
     /* 结果行里的「验路由」按钮按 window.__yxRouteReady 渲染；本文件比主脚本晚执行，
        所以这里补渲染一次排名，保证首屏就有按钮 */
     try { renderRanking(); } catch (e) { /* ignore */ }
