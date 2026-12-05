@@ -2182,7 +2182,10 @@ function parseHostPortToken(core){
 function isIPv4MappedV6(s){
   var t=String(s==null? "" : s).trim();
   if(!t) return false;
-  return /^\[?::(?:ffff:)?\d{1,3}(?:\.\d{1,3}){3}\]?(?::\d{1,5})?$/i.test(t);
+  if(/^\[?::(?:ffff:)?\d{1,3}(?:\.\d{1,3}){3}\]?(?::\d{1,5})?$/i.test(t)) return true;
+  /* 全写形式：0:0:0:0:0:ffff:1.2.3.4 / 0:0:0:0:0:0:1.2.3.4（方括号、:端口同样算）。
+     normalizeIpV6 解不出嵌点分串，全写同样会落到 v4 子串回退抠尾巴，必须同口径拦截。 */
+  return /^\[?(?:0:){5}(?:ffff:|0:)?\d{1,3}(?:\.\d{1,3}){3}\]?(?::\d{1,5})?$/i.test(t);
 }
 /* 只要规范化后的地址（JSON 的 ip 字段、CSV 第 1 列、资产输入框用） */
 function normalizeIpAny(s){
@@ -2241,6 +2244,9 @@ function parsePoolText(text){
             carrier:carrierTagOf(o.line||o.carrier||o.isp||o.org||"")||null});
           return;
         }
+        /* 结构化记录的 ip 写坏了（例如 ::ffff: 映射写法）：记无效后直接返回。
+           不 return 会落到下面的 token 循环，v4 子串回退把尾巴抠进池（JSONL 漏网）。 */
+        if(o && typeof o==="object" && typeof o.ip==="string"){ pushBad(o.ip); return; }
       }catch(e){}
     }
     var hint=lineRegionHint(l);
@@ -6361,10 +6367,9 @@ $("poolText").addEventListener("input", function(){
     var entries=parsed.entries;
     if(parsed.cidrs.length) entries=entries.concat(expandCidrList(parsed.cidrs, sampleCount));
     pool.clear(); srcOfIp.clear();
-    entries.forEach(function(e){
-      if(!pool.has(e.ip)){ pool.set(e.ip,{ip:e.ip, region:e.region||null, port:(e.port||null), carrier:(e.carrier||null)}); srcOfIp.set(e.ip, "paste"); }
-      else { if(e.region && !pool.get(e.ip).region) pool.get(e.ip).region=e.region; if(e.port && !pool.get(e.ip).port) pool.get(e.ip).port=e.port; if(e.carrier && !pool.get(e.ip).carrier) pool.get(e.ip).carrier=e.carrier; }
-    });
+    /* 粘贴路径同样走 addToPool——直接 pool.set 会绕过 .0 兜底
+       （粘贴 172.64.229.0/32 时 expandCidrList 会产出 .0 本身）。 */
+    addToPool(entries, "paste");
     /* 手动编辑后整个池都来自这份文本：其余来源的池中计数清零，粘贴列表记为当前总数 */
     Object.keys(srcStats).forEach(function(k){ srcStats[k].pool_count=0; });
     srcStats.paste.pool_count=pool.size;

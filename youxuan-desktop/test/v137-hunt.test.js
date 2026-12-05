@@ -30,6 +30,7 @@ const RENDERER_BRIDGE = path.join(ROOT, "renderer", "youxuan-native-android.js")
 const ANDROID_JAVA = path.join(ROOT, "android-app", "android", "app", "src", "main", "java", "com", "youxuan", "optimizer", "YouxuanProbe.java");
 const ANDROID_GRADLE = path.join(ROOT, "android-app", "android", "app", "build.gradle");
 const ANDROID_PKG = path.join(ROOT, "android-app", "package.json");
+const ANDROID_LOCK = path.join(ROOT, "android-app", "package-lock.json");
 const ANDROID_PATHS = path.join(ROOT, "android-app", "android", "app", "src", "main", "res", "xml", "file_paths.xml");
 const ANDROID_MANIFEST = path.join(ROOT, "android-app", "android", "app", "src", "main", "AndroidManifest.xml");
 const PKG = path.join(ROOT, "package.json");
@@ -488,12 +489,15 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
   assert.ok(paths.includes("<external-files-path"), "缺 external-files-path，getUriForFile 会抛异常");
 });
 
-test("安卓版本：1.3.1 / versionCode 5（build.gradle 与 package.json 两处；1.3.13 追平桌面）", () => {
+test("安卓版本：1.3.1 / versionCode 5（build.gradle、package.json、package-lock.json 三处；1.3.13 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
   assert.match(gradle, /versionCode 5/);
   assert.match(gradle, /versionName "1\.3\.1"/);
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
   assert.equal(pkg.version, "1.3.1");
+  const lock = JSON.parse(fs.readFileSync(ANDROID_LOCK, "utf8"));
+  assert.equal(lock.version, "1.3.1");
+  assert.equal(lock.packages[""].version, "1.3.1");
 });
 
 test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版不提前写 1.3.0）", () => {
@@ -517,7 +521,7 @@ test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版�
 
 /* ================= 8. 版本号与发版链路 ================= */
 
-test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
+test("版本号：桌面 1.3.13 + 网页版 v34，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   assert.equal(pkg.version, "1.3.13");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));

@@ -137,7 +137,7 @@ test("recordRow：未达终点时终点延迟是「—」、备注写未达终�
   assert.equal("reachedTarget" in ok, false);
 });
 
-test("sampleFromResult / 聚合：未达终点的样本不进 latencies，不污染抖动与优势计算", () => {
+test("sampleFromResult / 聚合：未达终点的样本不进 latencies，不污染抖动计算", () => {
   const bad = HUNT.sampleFromResult(TARGET, NO_REPLY_RESULT, { line: LINE, period: PERIOD });
   assert.equal(bad.lastMs, null, "样本必须是 null，不能是 2 / 35");
   assert.equal(bad.hit, false);
@@ -272,7 +272,7 @@ test("traceRoute TCP：有 nexttrace 时调 --json --tcp -p 443 -m 18，结果�
   assert.equal(r.hops[r.hops.length - 1].ip, "1.1.1.1");
 });
 
-test("traceRoute TCP：没装 nexttrace 必须报 tcp-needs-nexttrace，一行命令都不跑（绝不降级 ICMP）", async () => {
+test("traceRoute TCP：没装 nexttrace 必须报 tcp-needs-nexttrace，不跑追踪命令（绝不降级 ICMP）", async () => {
   const { deps, calls } = makeDeps({ platform: "win32", hasNexttrace: false });
   const r = await NR.traceRoute("1.1.1.1", { protocol: "tcp" }, deps);
   assert.equal(r.ok, false);

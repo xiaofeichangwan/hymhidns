@@ -138,6 +138,10 @@ function loadParser(src) {
     extractFunction(src, "ipv6ToHex"),
     extractFunction(src, "ipv6InCidr"),
     extractFunction(src, "isTrueCfIp"),
+    extractFunction(src, "ipToInt"),
+    extractFunction(src, "intToIp"),
+    extractFunction(src, "expandCidr"),
+    extractFunction(src, "addToPool"),
     extractArrayVar(src, "QUALITY_SOURCES"),
     extractVar(src, "CSV_COLO_REGION"),
     extractVar(src, "CSV_NET_CARRIER"),
@@ -231,6 +235,71 @@ test("1.3.12 isIPv4MappedV6 只在「:: 后面跟 v4 点分」时成立，普通
     assert.equal(R.isIPv4MappedV6("2606:4700::1"), false, label);
     assert.equal(R.isIPv4MappedV6("104.18.39.241:443"), false, label);
     assert.equal(R.isIPv4MappedV6(""), false, label);
+    /* 1.3.13 补丁：全写形式同样拦截（正则要求行首 :: 拦不住它） */
+    assert.equal(R.isIPv4MappedV6("0:0:0:0:0:ffff:1.2.3.4"), true, label + " 全写 mapped");
+    assert.equal(R.isIPv4MappedV6("[0:0:0:0:0:ffff:1.2.3.4]:443"), true, label + " 全写 + 端口");
+    assert.equal(R.isIPv4MappedV6("0:0:0:0:0:0:1.2.3.4"), true, label + " 全写 compatible");
+    assert.equal(R.isIPv4MappedV6("0:0:0:0:0:FFFF:1.2.3.4"), true, label + " 全写大写");
+    /* 十六进制全写是合法 v6（没有点分尾巴），不拦截 */
+    assert.equal(R.isIPv4MappedV6("0:0:0:0:0:ffff:0102:0304"), false, label + " 十六进制全写不拦截");
+  }
+});
+
+test("1.3.13 补丁：全写形式的 IPv4-mapped / compatible 写法同样拦截（0:0:0:0:0:ffff:1.2.3.4）", () => {
+  const cases = [
+    ["0:0:0:0:0:ffff:1.2.3.4", "裸全写 mapped"],
+    ["[0:0:0:0:0:ffff:1.2.3.4]:443", "全写 + 方括号 + 端口"],
+    ["0:0:0:0:0:0:1.2.3.4", "全写 compatible"],
+    ["0:0:0:0:0:FFFF:1.2.3.4", "全写大写十六进制"],
+    ["0:0:0:0:0:ffff:1.2.3.4#CMCC", "全写 + 标注"],
+  ];
+  for (const [line, label] of cases) {
+    for (const [side, R] of [["桌面", D], ["网页版", W]]) {
+      const r = R.parsePoolText(line);
+      assert.equal(r.entries.length, 0, side + " " + label + " 不应进池：" + JSON.stringify(r.entries));
+      assert.equal(r.invalid, 1, side + " " + label + " 应计 1 个无效");
+      assert.equal(r.invalidV6, 1, side + " " + label + " 应计 1 个 invalidV6");
+      assert.ok(!r.entries.some((e) => e.ip === "1.2.3.4"), side + " " + label + " 绝不能抠出尾巴 1.2.3.4");
+    }
+  }
+});
+
+test("1.3.13 补丁：JSONL 行内 JSON 的坏 ip 不得落到 token 循环（::ffff: 尾巴不进池）", () => {
+  for (const [label, R] of [["桌面", D], ["网页版", W]]) {
+    const r = R.parsePoolText('{"ip":"::ffff:1.2.3.4"}\n104.18.39.241');
+    assert.deepEqual(Array.from(r.entries, (e) => e.ip), ["104.18.39.241"], label + " 只有真 v4 进池");
+    assert.equal(r.invalid, 1, label + " 坏 JSON 行计无效");
+    assert.equal(r.invalidV6, 1, label + " 坏 JSON 行计 invalidV6");
+    const r2 = R.parsePoolText('{"ip": "::ffff:1.2.3.4"}\n104.18.39.241');
+    assert.deepEqual(Array.from(r2.entries, (e) => e.ip), ["104.18.39.241"], label + " 带空格的 JSON 行同样拦截");
+    const r3 = R.parsePoolText('{"ip":"104.18.39.241","country":"HK"}\n{"ip":"::ffff:1.2.3.4"}\n2606:4700::1');
+    assert.deepEqual(Array.from(r3.entries, (e) => e.ip), ["104.18.39.241", "2606:4700::1"], label + " 好 JSON 行照常进池");
+    assert.equal(r3.invalidV6, 1, label + " 坏 JSON 行计 invalidV6");
+  }
+});
+
+test("1.3.13 补丁：十六进制全写是合法 v6，照常进池（不误伤）", () => {
+  for (const [label, R] of [["桌面", D], ["网页版", W]]) {
+    const r = R.parsePoolText("0:0:0:0:0:ffff:0102:0304");
+    assert.deepEqual(Array.from(r.entries, (e) => e.ip), ["::ffff:102:304"], label + " 十六进制全写是合法 v6");
+    assert.equal(r.invalid, 0, label + " 不计无效");
+  }
+});
+
+test("1.3.13 补丁：粘贴 172.64.229.0/32 不得把 .0 送进池（粘贴路径走 addToPool 兜底）", () => {
+  assert.ok(rendererScript.includes('addToPool(entries, "paste")'), "桌面粘贴路径必须走 addToPool");
+  assert.ok(webScript.includes('addToPool(entries, "paste")'), "网页版粘贴路径必须走 addToPool");
+  for (const [label, R] of [["桌面", D], ["网页版", W]]) {
+    assert.deepEqual(Array.from(R.expandCidr("172.64.229.0/32", 10)), ["172.64.229.0"], label + " /32 展开就是 .0 本身");
+    R.pool.clear(); R.srcOfIp.clear();
+    const r0 = R.addToPool([{ ip: "172.64.229.0", region: null, port: null, carrier: null }], "paste");
+    assert.equal(r0.netZero, 1, label + " .0 应被 addToPool 兜住");
+    assert.equal(r0.added, 0, label + " .0 不应进池");
+    assert.equal(R.pool.size, 0, label + " 池子应为空");
+    const r1 = R.addToPool([{ ip: "172.64.229.1", region: "SG", port: null, carrier: null }], "paste");
+    assert.equal(r1.added, 1, label + " 正常地址照常进池");
+    assert.equal(R.pool.size, 1, label + " 池子应有 1 条");
+    R.pool.clear(); R.srcOfIp.clear();
   }
 });
 

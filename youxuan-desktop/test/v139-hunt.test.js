@@ -399,9 +399,9 @@ test("finishRouteRun：中途停止只清没轮到的行，旧值不许留（§�
   assert.equal(fin2.results.r.cancelled, true);
 });
 
-/* ================= ④ 版本号 1.3.9 ================= */
+/* ================= ④ 版本号 1.3.13 ================= */
 
-test("版本号：桌面 1.3.9 + 网页版 v32；package / lock / 两份 index.html / README / SYNC-RULES 一致", () => {
+test("版本号：桌面 1.3.13 + 网页版 v34；package / lock / 两份 index.html / README / SYNC-RULES 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
   assert.equal(pkg.version, "1.3.13");

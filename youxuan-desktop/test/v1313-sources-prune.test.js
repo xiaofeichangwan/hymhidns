@@ -653,18 +653,23 @@ test("1.3.13 源地址常量就是核验文档里的真地址（镜像只用 bes
 
 test("1.3.13 「严禁接入」的源一处都不许出现：FindPing / NiREvil v6 / joname1 v4 / 8 个排除源", () => {
   /* 结论里点名的排除源一个都不许进优质库清单或新源地址（历史 COMMUNITY_SOURCES 里的
-     老源另属 v31 之前的事，本版不动、这里也不去碰）。 */
+     老源另属 v31 之前的事，本版不动、这里也不去碰——下面断言只查优质库接线。
+     注意：旧断言拿 "BestCFip/main/ipv4.txt" 查全脚本是空转——真实地址是
+     ".../joname1/BestCFip/refs/heads/main/ipv4.txt"（多了 /refs/heads/），
+     且 fetchQualitySource 里 URL 全走常量、QUALITY_SOURCES 里只有 key+label，
+     字面 URL 断言本来就不会出现在接线里；真正有效的断言是 key 与 URL 常量。 */
   const keys = Array.from(D.QUALITY_SOURCES).map((s) => s.key);
   for (const bad of ["findping", "nirevil6", "jonamev4", "svip", "handsomemjz", "loveztm",
     "kafemars", "v2too", "cmliu", "tiancheng"]) {
     assert.ok(!keys.includes(bad), "优质源清单不许有 " + bad);
   }
   const src = extractFunction(rendererScript, "fetchQualitySource");
-  for (const banned of ["findping", "Cf-ipv6", "BestCFip/main/ipv4.txt",
-    "cmliu/all.txt", "WorkerVless2sub", "tiancheng"]) {
-    assert.ok(!src.includes(banned), "fetchQualitySource 不许有 " + banned + " 分支");
-    assert.ok(!rendererScript.includes("raw.githubusercontent.com/" + banned), "桌面不许有该地址");
-    assert.ok(!webScript.includes("raw.githubusercontent.com/" + banned), "网页版不许有该地址");
+  for (const badKey of ["jonamev4", "nirevil6", "findping"]) {
+    assert.ok(!src.includes('"' + badKey + '"'), "fetchQualitySource 不许有 " + badKey + " 分支");
+  }
+  for (const badConst of ["JONAME_V4_URL", "NIREVIL_V6_URL"]) {
+    assert.ok(!rendererScript.includes("var " + badConst), "桌面不许有 " + badConst);
+    assert.ok(!webScript.includes("var " + badConst), "网页版不许有 " + badConst);
   }
   assert.ok(!rendererScript.includes("findping.com"), "FindPing 只当参考页，不许出现它的地址");
 });

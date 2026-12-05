@@ -335,7 +335,7 @@ test("1.3.4 desktop.js：代理识别区 + 门禁 + 轮询/焦点/定时器跳�
 
 /* ================= ⑩ 版本断言 ================= */
 
-test("版本断言：徽标 1.3.9 · 基于网页版 v32；package.json / package-lock 顶层一致", () => {
+test("版本断言：徽标 1.3.13 · 基于网页版 v34；package.json / package-lock 顶层一致", () => {
   assert.ok(rendererHtml.includes("桌面版 v1.3.13 · 基于网页版 v34"));
   assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.13");
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
