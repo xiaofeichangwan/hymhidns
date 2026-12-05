@@ -357,9 +357,11 @@ test("记录表：字段与《狩猎方案》§3.4 对齐，59.43 前缀跳单�
   assert.equal(r.lastMs, "205.4");
   assert.equal(r.jitter, "—", "单次测量抖动无定义");
   assert.equal(r.hitCount, 1, "单次命中计数为 1");
-  assert.deepEqual(HUNT.RECORD_COLUMNS, [
+  assert.deepEqual(HUNT.RECORD_COLUMNS.slice(0, 11), [
     "IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN(含59.43标注)", "置信度", "终点延迟ms", "抖动", "命中次数", "备注",
-  ]);
+  ], "前 11 列名称与顺序必须完全不变");
+  assert.equal(HUNT.RECORD_COLUMNS.length, 12, "1.3.10 起末尾多一列「分时段命中」");
+  assert.equal(HUNT.RECORD_COLUMNS[11], "分时段命中");
 });
 
 test("记录表：失败的追踪也出一行（不能从表里消失），备注写失败原因", () => {
@@ -369,7 +371,7 @@ test("记录表：失败的追踪也出一行（不能从表里消失），备�
   assert.match(rows[0].note, /trace-failed/);
 });
 
-test("记录表 CSV：带 BOM、表头 11 列、逗号引号换行都正确转义", () => {
+test("记录表 CSV：带 BOM、表头 12 列（前 11 列不变 + 分时段命中）、逗号引号换行都正确转义", () => {
   const rows = HUNT.buildRecordRows([
     { ip: "1.1.1.1", result: SAMPLE_RESULT },
     { ip: "2.2.2.2", result: { ok: false, error: 'bad, "quoted"' } },
@@ -378,7 +380,7 @@ test("记录表 CSV：带 BOM、表头 11 列、逗号引号换行都正确转�
   assert.ok(csv.startsWith("\ufeff"), "CSV 应以 UTF-8 BOM 开头（Excel 双击不乱码）");
   const lines = csv.slice(1).trim().split("\r\n");
   assert.equal(lines.length, 3);
-  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,抖动,命中次数,备注");
+  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,抖动,命中次数,备注,分时段命中");
   assert.ok(lines[1].indexOf("162.159.128.34") === 0 || lines[1].indexOf("1.1.1.1") === 0);
   assert.match(csv, /"晚高峰\n第二行"/);
   assert.match(csv, /"失败：bad, ""quoted"""/);
@@ -508,12 +510,12 @@ test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNote
 
 test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.9");
+  assert.equal(pkg.version, "1.3.10");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.9");
-  assert.equal(lock.packages[""].version, "1.3.9");
+  assert.equal(lock.version, "1.3.10");
+  assert.equal(lock.packages[""].version, "1.3.10");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.9 · 基于网页版 v32"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
   assert.ok(web.includes("<title>在线优选静态版 v32</title>"), "网页版标题未升 v32");
@@ -527,12 +529,13 @@ test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -F
   assert.ok(ps.includes("Test-Path -LiteralPath $expected"));
 });
 
-test("工作流正本：setup-java 升到 v6，头部说明 1.3.8 的同步状态", () => {
+test("工作流正本：setup-java 升到 v6，头部说明 1.3.10 的同步状态", () => {
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "头部应说明 1.3.8 的状态");
+  assert.ok(y.includes("1.3.10 起：正本只改了这段头部说明"), "头部应说明 1.3.10 的状态");
   assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
+  assert.ok(!y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "不该再留 1.3.8 的过时措辞");
   assert.match(y, /needs: \[test, android, windows\]/);
 });
 

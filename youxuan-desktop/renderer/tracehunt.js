@@ -169,13 +169,20 @@
           return;
         }
       }
-      if (cur && !cur.loading) { out[ip] = cur; return; }
+      /* 1.3.10（1.3.9 终审 P3 D2）：本轮 worker 抛错的判定必须在「已验完的值原样
+         保留」之前。上一轮验完的 IP 这轮重新验时若抛错，面板应显示这轮的「追踪
+         失败」，而不是拿旧的成功结果把这次异常盖掉、连样本都不记。 */
       if (raw && raw.__error) {
         var failed = { ok: false, error: "trace-exception:" + (raw.message || "unknown") };
         out[ip] = failed;
         samples.push({ ip: ip, result: failed });
         return;
       }
+      if (cur && !cur.loading) { out[ip] = cur; return; }
+      /* 1.3.10（P3 D3）：条目还停在 loading（routeRequest 的结果没来得及写进
+         routeResults，例如旧包 / 并发路径差异），但 jobRes 里已经是正常结果时
+         直接采用它，不能落到最后的「取消」分支把一次真实测量吞掉。 */
+      if (raw !== undefined && raw !== null && !raw.cancelled && !raw.loading) { out[ip] = raw; return; }
       out[ip] = { ok: false, error: "cancelled", cancelled: true };
     });
     return { results: out, samples: samples };
@@ -342,6 +349,7 @@
     "抖动",
     "命中次数",
     "备注",
+    "分时段命中",
   ];
 
   /* 持久化上限：desktop-settings.json 里最多留这么多条测量明细（最旧的先丢）。
@@ -366,13 +374,31 @@
     return tag + "(" + (h.label || "?") + ")@" + h.idx;
   }
 
-  function lastHopMs(hops) {
+  /**
+   * 目标 IP 是否真的到达：路由里必须存在 h.ip === targetIp 且有有效 RTT 的跳。
+   *
+   * 1.3.10（止血：手机流量 ICMP 被过滤导致线上数据污染）：以前 lastHopMs 从最后
+   * 一跳往前取第一个有数字的跳，目标不回应时会把热点网关（192.168.43.1，2ms）或
+   * 中途跳（约 35ms）当成「终点延迟」，污染抖动与优势计算。现在只认目标 IP 本身：
+   * 没到目标就返回 null，绝不拿网关 / 中途跳顶替。
+   * targetIp 是域名时无法与跳里的 IP 直接比对，也返回 null（宁可不给值，也不猜）。
+   */
+  function targetHop(hops, targetIp) {
     var list = Array.isArray(hops) ? hops : [];
-    for (var i = list.length - 1; i >= 0; i--) {
+    var t = typeof targetIp === "string" ? targetIp.trim() : "";
+    if (!t) return null;
+    for (var i = 0; i < list.length; i++) {
       var h = list[i];
-      if (h && typeof h.ms === "number" && isFinite(h.ms)) return h.ms;
+      if (!h || typeof h.ip !== "string" || h.ip !== t) continue;
+      if (typeof h.ms === "number" && isFinite(h.ms)) return h;
     }
     return null;
+  }
+
+  /** 终点延迟：只有目标 IP 自己回应了才有值；否则 null（调用方显示「—」） */
+  function lastHopMs(hops, targetIp) {
+    var h = targetHop(hops, targetIp);
+    return h ? h.ms : null;
   }
 
   function hopCount(hops) {
@@ -400,11 +426,13 @@
       exitHop: "—",
       premium: "无",
       confidence: "",
-      lastMs: "",
+      lastMs: "—",
       jitter: "—",
       hitCount: 0,
       note: "",
       hit: false,
+      reachedTarget: false,
+      hitSummary: emptyHitSummary(),
     };
     if (!r.ok) {
       row.confidence = "追踪失败";
@@ -424,9 +452,16 @@
     } else {
       row.confidence = "undetermined";
     }
-    var ms = lastHopMs(r.hops);
-    row.lastMs = ms == null ? "" : String(Math.round(ms * 10) / 10);
+    /* 1.3.10：终点延迟只认 targetIp 自己那一跳；没到目标就「—」并在备注里说明，
+       绝不把网关 / 中途跳的 RTT 当成终点延迟（那会污染抖动与优势计算）。 */
+    var targetIp = (typeof r.target === "string" && r.target) ? r.target : (ip || "");
+    var ms = lastHopMs(r.hops, targetIp);
+    row.reachedTarget = ms != null;
+    row.lastMs = ms == null ? "—" : String(Math.round(ms * 10) / 10);
     var notes = [];
+    if (ms == null) {
+      notes.push("未达终点（路由里没有目标 IP 的应答，终点延迟按「—」计，不把网关/中途跳当终点）");
+    }
     if (r.degraded) notes.push(String(r.degraded));
     if (r.lookupSkipped > 0) notes.push(r.lookupSkipped + " 跳超出查询预算未判 ASN");
     if (ruleC && ruleC.unknownHops > 0) notes.push("未判定 " + ruleC.unknownHops + "/" + ruleC.publicHops);
@@ -568,7 +603,7 @@
   function sampleFromResult(ip, result, meta, at) {
     var m = meta || {};
     var row = recordRow(ip, result, m);
-    var ms = row.lastMs === "" ? null : Number(row.lastMs);
+    var ms = (row.lastMs === "" || row.lastMs === "—") ? null : Number(row.lastMs);
     if (ms != null && !isFinite(ms)) ms = null;
     var stamp;
     if (at instanceof Date) stamp = at.toISOString();
@@ -749,7 +784,7 @@
         exitHop: s.exitHop,
         premium: s.premium || "无",
         confidence: s.confidence,
-        lastMs: s.lastMs == null ? "" : String(s.lastMs),
+        lastMs: s.lastMs == null ? "—" : String(s.lastMs),
         jitter: "—",
         hitCount: 0,
         note: s.note,
@@ -758,6 +793,23 @@
       };
     });
     return applyAggregates(rows, list);
+  }
+
+  /**
+   * 第 12 列「分时段命中」：直接给 by_slot 的紧凑 JSON（键按首次命中顺序，无空格）。
+   * 例：{"晚高峰":2,"深夜":1}；没有命中过是 {}。
+   * 这样导出 CSV 后不用解析中文备注，直接 JSON.parse 就能算各时段命中数与 crossSlotHit
+   * （≥2 个非空时段各有命中且 total ≥ 2）。
+   */
+  function bySlotCell(row) {
+    var by = (row && row.hitSummary && row.hitSummary.by_slot) ? row.hitSummary.by_slot : {};
+    var keys = Object.keys(by);
+    if (!keys.length) return "{}";
+    var parts = [];
+    for (var i = 0; i < keys.length; i++) {
+      parts.push(JSON.stringify(String(keys[i])) + ":" + (Number(by[keys[i]]) || 0));
+    }
+    return "{" + parts.join(",") + "}";
   }
 
   function rowValues(row) {
@@ -773,6 +825,7 @@
       row.jitter || "—",
       String(typeof row.hitCount === "number" ? row.hitCount : 0),
       row.note,
+      bySlotCell(row),
     ];
   }
 
@@ -849,6 +902,9 @@
     p0Preset: p0Preset,
     p0PresetText: p0PresetText,
     RECORD_COLUMNS: RECORD_COLUMNS.slice(),
+    bySlotCell: bySlotCell,
+    lastHopMs: lastHopMs,
+    targetHop: targetHop,
     HUNT_SAMPLE_MAX: HUNT_SAMPLE_MAX,
     recordRow: recordRow,
     buildRecordRows: buildRecordRows,

@@ -74,6 +74,7 @@
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
     lastUpdateCheckAt: 0,
     routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
+    routeProtocol: "icmp",  /* 1.3.10：路由探测协议 icmp（默认）/ tcp（需 nexttrace，绕过手机流量 ICMP 过滤） */
     huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
     huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
     huntSamples: [],       /* 1.3.8：狩猎记录表的测量明细（每次追踪一条，不合并；上限 tracehunt.HUNT_SAMPLE_MAX） */
@@ -967,6 +968,7 @@
     set("yxUpdateMirror", DS.updateMirror || "");
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
     set("yxRouteConc", DS.routeConcurrency || 4);
+    set("yxRouteProto", DS.routeProtocol === "tcp" ? "tcp" : "icmp");
     set("yxHuntLine", DS.huntLine || "联通家宽");
     set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
     /* 1.3.8：读回已保存的测量明细后刷新记录表（安卓没有这张表，typeof 兑底） */
@@ -1034,6 +1036,7 @@
     DS.updateMirror = val("yxUpdateMirror").trim();
     DS.autoUpdateCheck = checked("yxAutoUpdateCheck");
     DS.routeConcurrency = (window.__yxHunt ? window.__yxHunt.normalizeConcurrency(val("yxRouteConc"), 5) : 4);
+    DS.routeProtocol = val("yxRouteProto") === "tcp" ? "tcp" : "icmp";
     DS.huntLine = val("yxHuntLine") || "联通家宽";
     DS.huntPeriod = val("yxHuntPeriod") || "晚高峰";
     saveDS();

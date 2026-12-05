@@ -360,6 +360,8 @@ function registerIpc() {
   // 有 nexttrace 就调它的命令行（--json），没有就用系统 tracert/traceroute，
   // 三网精品段按 ASN/网段兜底识别；在线 ASN 查询有总预算，超时返回未判定，
   // 绝不因为补标签把界面卡住。单次追踪限 45 秒、18 跳。
+  // 1.3.10：opts.protocol = "icmp"（默认）| "tcp"；tcp 走 nexttrace --tcp -p 443，
+  // 没装 nexttrace 直接报 tcp-needs-nexttrace，不偷偷降级成 ICMP。
   ipcMain.handle("native:routeTrace", async (_e, target, opts) => {
     if (typeof target !== "string" || !target) return { ok: false, error: "bad-target" };
     const o = opts || {};
@@ -367,6 +369,8 @@ function registerIpc() {
       return await probe.traceRoute(target, {
         maxHops: o.maxHops,
         method: o.method,
+        protocol: o.protocol,
+        tcpPort: o.tcpPort,
         lookupBudgetMs: o.lookupBudgetMs,
         timeoutMs: o.timeoutMs,
       });

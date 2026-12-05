@@ -42,6 +42,8 @@ const https = require("https");
 
 const ROUTE_DEFAULT_MAX_HOPS = 18;
 const ROUTE_TIMEOUT_MS = 45000; /* 单次追踪命令的总超时 */
+/* 1.3.10：TCP 模式默认探测 443（Cloudflare 段常规端口），nexttrace 参数 --tcp -p 443 */
+const ROUTE_TCP_DEFAULT_PORT = 443;
 const ROUTE_LOOKUP_TIMEOUT_MS = 2500; /* 单条在线 ASN 查询超时 */
 const ROUTE_LOOKUP_BUDGET_MS = 6000; /* 整轮在线查询总预算（超了就返回未判定） */
 const ROUTE_LOOKUP_CONCURRENCY = 3;
@@ -110,6 +112,44 @@ const ORG_RULES = [
   { re: /china\s*mobile\s*international|cmi/i, carrier: "cm", tier: "backbone", label: "CMI" },
   { re: /china\s*mobile|中国移动/i, carrier: "cm", tier: "backbone", label: "CMNET" },
 ];
+
+/* ================= 探测协议（1.3.10） =================
+   protocol:
+     "icmp"（默认）/ "auto"：系统 tracert / traceroute，或 nexttrace 的默认 ICMP 模式；
+       与 1.3.9 及以前完全一致（auto 只为兼容旧调用方，行为等同 icmp）。
+     "tcp"：nexttrace --tcp -p <port>（默认 443），发 TCP SYN 出去。手机流量常把
+       ICMP 过滤掉，ICMP 追踪到不了目标；TCP 443 一般放行，能拿到真实终点。
+       没装 nexttrace 时**必须报错**（tcp-needs-nexttrace），系统自带 tracert /
+       traceroute 不支持 TCP 模式，禁止静默降级成 ICMP。
+   TCP 模式解析不出任何跳时也**不回退**系统工具（那等于降级成 ICMP），直接报
+   tcp-no-output，由用户决定切回 ICMP。 */
+const TCP_NEEDS_NEXTTRACE_MESSAGE = "当前未检测到 nexttrace，系统自带工具不支持 TCP 路由追踪；请先安装 nexttrace（如 winget install nxtrace.nexttrace）或切回 ICMP 模式";
+
+/** 协议名收敛：只认 tcp；icmp / auto / 空 / 其他一律按 icmp（保持旧行为） */
+function normalizeProtocol(v) {
+  return String(v == null ? "" : v).trim().toLowerCase() === "tcp" ? "tcp" : "icmp";
+}
+
+/** TCP 端口收敛到 1–65535，非法给 443 */
+function normalizeTcpPort(v) {
+  const n = Math.round(Number(v));
+  if (!isFinite(n) || n < 1 || n > 65535) return ROUTE_TCP_DEFAULT_PORT;
+  return n;
+}
+
+/**
+ * nexttrace 参数构造（纯函数，可单测）：
+ *   ICMP：--json -m 18 <ip>（与 1.3.9 一致）
+ *   TCP ：--json --tcp -p 443 -m 18 <ip>
+ * --json 必须在，parseNexttrace 靠它拿每跳 ASN；-m 跳数上限两种模式都带。
+ */
+function buildNexttraceArgs(maxHops, ip, protocol, port) {
+  const m = String(Math.max(1, Math.min(64, Math.round(Number(maxHops) || ROUTE_DEFAULT_MAX_HOPS))));
+  if (normalizeProtocol(protocol) === "tcp") {
+    return ["--json", "--tcp", "-p", String(normalizeTcpPort(port)), "-m", m, String(ip)];
+  }
+  return ["--json", "-m", m, String(ip)];
+}
 
 /* ================= IP 工具 ================= */
 
@@ -727,12 +767,14 @@ function resetCaches() {
 /**
  * 追踪本机 → target 的去程路由。
  * opts: {maxHops=18, timeoutMs=45000, method="auto"|"nexttrace"|"tracert"|"traceroute",
+ *        protocol="icmp"|"auto"|"tcp", tcpPort=443,
  *        lookupBudgetMs=6000, lookup=true}
  * deps: {platform, runCommand, lookups:false|undefined, lookupAsn, hasNexttrace, now}
  * 返回：
- *   { ok:true, target, forward:true, method, hops:[…], raw:"…", premium:[…],
+ *   { ok:true, target, forward:true, method, protocol, hops:[…], raw:"…", premium:[…],
  *     carriers:[…], summary:"…", elapsedMs, degraded, lookupSkipped }
- *   { ok:false, error:"bad-target"|"no-route-tool"|"trace-failed"|"empty-output" }
+ *   { ok:false, error:"bad-target"|"no-route-tool"|"trace-failed"|"empty-output"|
+ *     "tcp-needs-nexttrace"|"tcp-no-output", message?, protocol? }
  */
 async function traceRoute(target, opts, deps) {
   const o = opts || {};
@@ -741,25 +783,41 @@ async function traceRoute(target, opts, deps) {
   if (!ip) return { ok: false, error: "bad-target" };
   const maxHops = Math.max(1, Math.min(64, Math.round(Number(o.maxHops) || ROUTE_DEFAULT_MAX_HOPS)));
   const timeoutMs = Math.max(3000, Math.min(180000, Math.round(Number(o.timeoutMs) || ROUTE_TIMEOUT_MS)));
+  const protocol = normalizeProtocol(o.protocol);
   const start = Date.now();
 
   let method = o.method && o.method !== "auto" ? o.method : null;
   let bin = null;
   let args = null;
 
-  if (!method) {
+  if (protocol === "tcp") {
+    /* TCP 模式只认 nexttrace：系统自带工具做不了 TCP SYN 追踪，没装就明确报错，
+       绝不静默降级成 ICMP（那会把手机流量的 ICMP 过滤问题带回来）。 */
+    if (method && method !== "nexttrace") {
+      return { ok: false, error: "tcp-needs-nexttrace", target: ip, forward: true, method: "nexttrace", protocol: "tcp", message: TCP_NEEDS_NEXTTRACE_MESSAGE };
+    }
+    let nt = await hasNexttrace(d);
+    if (nt === true) nt = { bin: "nexttrace" };
+    if (!nt || !nt.bin) {
+      return { ok: false, error: "tcp-needs-nexttrace", target: ip, forward: true, method: "nexttrace", protocol: "tcp", message: TCP_NEEDS_NEXTTRACE_MESSAGE };
+    }
+    method = "nexttrace";
+    bin = nt.bin;
+    args = buildNexttraceArgs(maxHops, ip, "tcp", o.tcpPort);
+  } else if (!method) {
     const nt = await hasNexttrace(d);
     if (nt && nt.bin) {
       method = "nexttrace";
       bin = nt.bin;
-      args = ["--json", "-m", String(maxHops), ip];
+      args = buildNexttraceArgs(maxHops, ip, "icmp");
     } else {
       method = (d.platform || process.platform) === "win32" ? "tracert" : "traceroute";
     }
   } else if (method === "nexttrace") {
     const nt = await hasNexttrace(d);
-    bin = nt && nt.bin ? nt.bin : "nexttrace";
-    args = ["--json", "-m", String(maxHops), ip];
+    if (nt === true) bin = "nexttrace";
+    else bin = (nt && nt.bin) ? nt.bin : "nexttrace";
+    args = buildNexttraceArgs(maxHops, ip, "icmp");
   }
 
   if (method === "tracert") {
@@ -783,12 +841,22 @@ async function traceRoute(target, opts, deps) {
      Windows 自带 tracert、macOS 自带 /usr/sbin/traceroute；Linux 需要装
      traceroute，或者直接装 nexttrace（带每跳 ASN，最准）。 */
   if (!run.ok && /ENOENT/.test(String(run.error))) {
+    /* TCP 模式下 nexttrace 就是唯一可用的工具：找不到它仍按「需要 nexttrace」报，
+       不给一个会被误读成「系统里什么路由工具都没有」的 no-route-tool。 */
+    if (protocol === "tcp") {
+      return { ok: false, error: "tcp-needs-nexttrace", target: ip, forward: true, method, protocol, message: TCP_NEEDS_NEXTTRACE_MESSAGE };
+    }
     return { ok: false, error: "no-route-tool", target: ip, forward: true, method };
   }
 
   let hops = [];
   if (method === "nexttrace") {
     hops = parseNexttrace(run.stdout || "");
+    if (!hops.length && protocol === "tcp") {
+      /* TCP 模式绝不回退系统工具（那等于偷偷降级成 ICMP，手机流量上就是白跑），
+         直接把「没拿到跳」告诉用户，让他自己决定切回 ICMP。 */
+      return { ok: false, error: "tcp-no-output", target: ip, forward: true, method, protocol, detail: String(run.stderr || run.error || "").slice(0, 300), raw: String(raw || "").slice(0, 2000) };
+    }
     if (!hops.length) {
       /* nexttrace 装了但输出解析不了（版本差异 / 没权限发 ICMP）：回退系统工具，
          并在 degraded 里说清楚，不静默假装成功 */
@@ -804,7 +872,7 @@ async function traceRoute(target, opts, deps) {
       const fbHops = parseHopLines(fbRun.stdout || "");
       if (fbHops.length) {
         return finishRoute({
-          ip, method: fallback, hops: fbHops, raw: (fbRun.stdout || ""), start,
+          ip, method: fallback, hops: fbHops, raw: (fbRun.stdout || ""), start, protocol: "icmp",
           degraded: "nexttrace 输出无法解析，已回退系统 " + fallback,
           opts: o, deps: d,
         });
@@ -824,7 +892,7 @@ async function traceRoute(target, opts, deps) {
     return { ok: false, error: "empty-output", target: ip, forward: true, method, raw };
   }
 
-  return finishRoute({ ip, method, hops, raw: run.stdout || "", start, degraded: null, opts: o, deps: d });
+  return finishRoute({ ip, method, hops, raw: run.stdout || "", start, protocol, degraded: null, opts: o, deps: d });
 }
 
 /**
@@ -833,6 +901,7 @@ async function traceRoute(target, opts, deps) {
  */
 async function finishRoute(ctx) {
   const { ip, method, hops, raw, start, degraded } = ctx;
+  const protocol = ctx.protocol === "tcp" ? "tcp" : "icmp";
   const o = ctx.opts || {};
   const d = ctx.deps || {};
   const budgetMs = Math.max(500, Math.round(Number(o.lookupBudgetMs) || ROUTE_LOOKUP_BUDGET_MS));
@@ -924,6 +993,7 @@ async function finishRoute(ctx) {
     target: ip,
     forward: true, /* 去程：本机 → 目标 */
     method,
+    protocol,
     hops: cleanHops,
     premium: sum.premium,
     carriers: sum.carriers,
@@ -938,6 +1008,10 @@ async function finishRoute(ctx) {
 
 module.exports = {
   traceRoute,
+  normalizeProtocol,
+  normalizeTcpPort,
+  buildNexttraceArgs,
+  TCP_NEEDS_NEXTTRACE_MESSAGE,
   parseHopLines,
   parseNexttrace,
   parseAsnNumber,

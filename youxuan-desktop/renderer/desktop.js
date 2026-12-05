@@ -74,6 +74,7 @@
     autoUpdateCheck: true,   /* 每天最多自动查一次，只查不下载 */
     lastUpdateCheckAt: 0,
     routeConcurrency: 4,    /* 1.3.7：去程路由同时跑几条（1–5，默认 4） */
+    routeProtocol: "icmp",  /* 1.3.10：路由探测协议 icmp（默认）/ tcp（需 nexttrace，绕过手机流量 ICMP 过滤） */
     huntLine: "联通家宽",    /* 1.3.7：实验记录表的线路列（联通家宽 / 电信公司 / 手机流量电信 / 中转机） */
     huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
     huntSamples: [],       /* 1.3.8：狩猎记录表的测量明细（每次追踪一条，不合并；上限 tracehunt.HUNT_SAMPLE_MAX） */
@@ -967,6 +968,7 @@
     set("yxUpdateMirror", DS.updateMirror || "");
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
     set("yxRouteConc", DS.routeConcurrency || 4);
+    set("yxRouteProto", DS.routeProtocol === "tcp" ? "tcp" : "icmp");
     set("yxHuntLine", DS.huntLine || "联通家宽");
     set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
     /* 1.3.8：读回已保存的测量明细后刷新记录表（安卓没有这张表，typeof 兑底） */
@@ -1034,6 +1036,7 @@
     DS.updateMirror = val("yxUpdateMirror").trim();
     DS.autoUpdateCheck = checked("yxAutoUpdateCheck");
     DS.routeConcurrency = (window.__yxHunt ? window.__yxHunt.normalizeConcurrency(val("yxRouteConc"), 5) : 4);
+    DS.routeProtocol = val("yxRouteProto") === "tcp" ? "tcp" : "icmp";
     DS.huntLine = val("yxHuntLine") || "联通家宽";
     DS.huntPeriod = val("yxHuntPeriod") || "晚高峰";
     saveDS();
@@ -1214,9 +1217,15 @@
     } else if (!r.ok) {
       head += ' <span class="routehint" style="color:var(--bad)">追踪失败：' + esc(routeErrorText(r.error)) + "</span>";
     } else {
-      head += ' <span class="routehint">' + esc(r.method || "") + " · " + ((r.hops || []).length) + " 跳 · "
+      head += ' <span class="routehint">' + esc(r.method || "") + " · " + (r.protocol === "tcp" ? "TCP" : "ICMP") + " · " + ((r.hops || []).length) + " 跳 · "
         + (Math.round((r.elapsedMs || 0) / 100) / 10) + " 秒 · 去程（本机 → 该 IP）</span>";
       if (r.ruleC) head += " " + ruleCBadgeHtml(r.ruleC);
+      /* 1.3.10：目标自己没回应时，面板明确标「未达终点」，不让网关/中途跳的延迟
+         被误读成终点延迟（终点延迟只认目标 IP 那一跳）。 */
+      var HH = huntModule();
+      if (HH && typeof HH.lastHopMs === "function" && HH.lastHopMs(r.hops, r.target || ip) == null) {
+        head += ' <span class="routehint" style="color:var(--warn)" title="路由里没有目标 IP 的应答：终点延迟按「—」计，不把网关/中途跳当终点">未达终点</span>';
+      }
     }
     head += "</div>";
     if (r.loading || r.cancelled || !r.ok) return '<div class="routecard" id="yxRouteC_' + esc(ip) + '">' + head + "</div>";
@@ -1241,6 +1250,8 @@
       "no-route-tool": "本机找不到 nexttrace / tracert / traceroute（Windows 自带 tracert，macOS 自带 traceroute；Linux 需要先装 traceroute 或 nexttrace）",
       "trace-failed": "追踪命令报错（可能没有权限发 ICMP）",
       "empty-output": "命令没输出任何跳（目标可能禁 ICMP/traceroute）",
+      "tcp-needs-nexttrace": "TCP 模式需要 nexttrace：当前没检测到，系统自带 tracert/traceroute 不支持 TCP。请先安装 nexttrace（winget install nxtrace.nexttrace）或把「探测」切回 ICMP（没有降级成 ICMP，这是故意的）",
+      "tcp-no-output": "TCP 模式没拿到任何跳（nexttrace 可能缺权限、目标不回 TCP 443）；不会自动降级成 ICMP，可切回 ICMP 再试",
       "route-error": "主进程异常"
     };
     var key = String(code || "").split(":")[0];
@@ -1261,9 +1272,15 @@
     renderRouteOut();
   }
 
+  /* 1.3.10：探测协议。面板上的选择同时作用于单 IP 验路由与狩猎面板批量验路由。
+     找不到元素（安卓 / 旧包）时按 icmp，保持旧行为。 */
+  function routeProtocol() {
+    return val("yxRouteProto") === "tcp" ? "tcp" : "icmp";
+  }
+
   function routeRequest(ip) {
     upsertRoute(ip, { loading: true });
-    return NATIVE.routeTrace(ip, { maxHops: 18, lookupBudgetMs: 6000 }).then(function (res) {
+    return NATIVE.routeTrace(ip, { maxHops: 18, lookupBudgetMs: 6000, protocol: routeProtocol() }).then(function (res) {
       var r = res || { ok: false, error: "route-error" };
       /* 1.3.8：先记测量明细再刷新面板/记录表，保证表格里立刻能看到这一条 */
       recordHuntSample(ip, r);
@@ -1374,11 +1391,19 @@
         routeResults = fin.results;
         fin.samples.forEach(function (x) { recordHuntSample(x.ip, x.result); });
       } else {
-        /* 没加载 tracehunt.js（旧包/手改）时的兜底：至少不能把没验的留在 loading */
-        routeOrder.forEach(function (ip) {
+        /* 没加载 tracehunt.js（旧包/手改）时的兜底：与 finishRouteRun 同口径——
+           取消时本轮没跑到的条目（序号 >= completed）一律清成「未验（已停止）」，
+           连上一轮留下的旧值也清掉；正常跑完还停在 loading 的按取消处理。
+           1.3.10（1.3.9 终审 P3 D4）：旧代码只看 !loading，取消时会把上一轮的旧
+           结果当成这轮验过的留在面板里。 */
+        var doneN = (res && typeof res.completed === "number") ? res.completed : routeOrder.length;
+        routeOrder.forEach(function (ip, i) {
           var rr = routeResults[ip];
-          if (rr && !rr.loading) return;
-          routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+          if (routeCancel && i >= doneN) {
+            routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+            return;
+          }
+          if (rr && rr.loading) routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
         });
       }
       renderRouteOut();
@@ -1461,14 +1486,14 @@
       var cells = [
         esc(r.ip), esc(r.line), esc(r.period), esc(String(r.hops)), esc(r.exitHop),
         esc(r.premium), esc(r.confidence), esc(r.lastMs), esc(r.jitter),
-        hitCell, esc(r.note),
+        hitCell, esc(r.note), esc(H.bySlotCell ? H.bySlotCell(r) : "{}"),
       ];
       return '<tr' + (r.hit ? ' class="hit"' : '') + '>' + cells.map(function (c, i) {
-        var cls = i === 10 ? ' class="note"' : (i >= 7 && i <= 9 ? ' class="num"' : '');
+        var cls = i === 11 ? ' class="note"' : (i >= 7 && i <= 10 ? ' class="num"' : '');
         return "<td" + cls + ">" + c + "</td>";
       }).join("") + "</tr>";
     }).join("");
-    if (!shown.length) tbody.innerHTML = '<tr><td colspan="11" class="huntempty">还没有测量记录。验完路由后，每一次追踪都会进这张表。</td></tr>';
+    if (!shown.length) tbody.innerHTML = '<tr><td colspan="12" class="huntempty">还没有测量记录。验完路由后，每一次追踪都会进这张表。</td></tr>';
     if (sum) {
       var s = H.summarizeRows(rows);
       var ips = {};

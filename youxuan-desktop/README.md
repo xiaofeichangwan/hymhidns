@@ -50,6 +50,29 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.10 新增（2026-12-05，终点延迟止血 + TCP 路由 + 第 12 列 by_slot + 1.3.9 P3 收尾）：
+
+- **终点延迟严格校验（止血：手机流量线上数据污染）**：`tracehunt.js` 的 `lastHopMs(hops, targetIp)`
+  不再「从最后一跳往前找第一个有数字的跳」，而是**只认目标 IP 自己那一跳**（存在
+  `h.ip === targetIp` 且有有效 RTT）。目标被手机流量过滤、不回应 ICMP 时返回 `null`：面板与导出显示
+  「—」，备注标「未达终点」，该样本**不写入 latencies**、不参与抖动与优势计算。热点网关
+  （192.168.43.1，2ms）或中途跳（约 35ms）再也不会被当成终点延迟。中间跳的路由分析照旧保留。
+- **TCP 路由追踪模式（治本：绕过移动网络 ICMP 过滤）**：去程路由面板新增「探测」选择——
+  ICMP（默认）/ TCP（需 nexttrace，绕过手机流量过滤），单 IP 验路由与批量验路由都生效。
+  `protocol: "tcp"` 时调用 `nexttrace --json --tcp -p 443 -m <跳数> <目标>`；
+  **没装 nexttrace 直接报 `tcp-needs-nexttrace`**（提示 `winget install nxtrace.nexttrace` 或切回
+  ICMP），nexttrace 跑不出跳时报 `tcp-no-output`，**两种都不静默降级成 ICMP**。
+- **CSV 第 12 列「分时段命中」（用户已拍板）**：前 11 列名称与顺序完全不变，末尾新增
+  `{"晚高峰":2,"深夜":1}` 这样的 by_slot 紧凑 JSON（没有命中是 `{}`）。导出后不用解析中文备注，
+  直接 JSON.parse 就能算各时段命中数与 `crossSlotHit`。面板表格同步加到 12 列。
+- **1.3.9 终审 P3 收尾**：D2/D3——`finishRouteRun` 把 `__error` 判定移到「已验完的值原样保留」
+  之前，并把 `cur.loading` 但 `jobRes` 里已有正常结果的情况写回面板；D4——`desktop.js` 无
+  `tracehunt.js` 模块的兜底分支在取消时按 `completed` 序号清掉旧 loading / 旧值；D5——
+  `ci/workflow-ci-and-build.yml` 头部注释改成 1.3.10 口径。
+- **版本**：桌面 1.3.9 → 1.3.10（package.json、package-lock 顶层、两份 index.html 徽标）；
+  网页版仍 v32、安卓仍 1.2.0。`updates.json` 的 windows 条目**故意仍留 1.3.9**，等推 v1.3.10
+  标签时由 release job 回写真实 version/URL/SHA；本版不打标签、不发 Release。
+
 v1.3.9 新增（2026-12-05，按《1.3.8 评审终审日志》的 P1/P2 条件项）：
 
 - **抖动列改成三元组 + 滚动窗口（P1）**：分组键从 (ip, line) 改成 **(ip, line, period)**，

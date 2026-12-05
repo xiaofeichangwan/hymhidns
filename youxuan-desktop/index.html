@@ -430,7 +430,7 @@
   .rulecbadge.single{background:rgba(47,212,138,.08);color:var(--good);border-color:var(--border)}
   .rulecbadge.low{background:rgba(245,184,76,.16);color:var(--warn);border-color:var(--warn)}
   .rulecbadge.none{background:var(--surface-2);color:var(--dim);border-color:var(--border)}
-  /* 1.3.9 狩猎记录表：11 列（抖动 = (IP,线路,时段) 最近 10 次成功样本；命中次数 = (IP,线路) 跨时段累计） */
+  /* 1.3.9 狩猎记录表：12 列（抖动 = (IP,线路,时段) 最近 10 次成功样本；命中次数 = (IP,线路) 跨时段累计；第 12 列 = by_slot JSON） */
   .huntwrap{margin-top:10px}
   .hunttablebox{max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:6px}
   .hunttable{border-collapse:collapse;width:100%;font-size:11.5px;font-family:ui-monospace,Menlo,Consolas,monospace}
@@ -469,7 +469,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.9 · 基于网页版 v32</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.10 · 基于网页版 v32</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -732,7 +732,7 @@
       <div class="filterchips" id="resultFilters"></div>
       <div class="routebar" id="yxRouteBar" style="display:none">
         <div class="rbhead"><b>去程路由</b>
-          <span class="routehint">只测「本机 → 目标 IP」这一段（traceroute 的去程），测不到回程；装了 nexttrace 就用它，没有就用系统 tracert/traceroute，三网精品段按 ASN / 已知网段推断，不是官方线路证明。</span>
+          <span class="routehint">只测「本机 → 目标 IP」这一段（traceroute 的去程），测不到回程；探测方式：ICMP 用系统 tracert/traceroute 或 nexttrace，TCP 用 nexttrace 发 TCP SYN（手机流量常过滤 ICMP，TCP 443 一般能到目标）。三网精品段按 ASN / 已知网段推断，不是官方线路证明。</span>
         </div>
         <div class="rctrl">
           <button type="button" class="btn grad" id="yxRouteTopBtn">验 Top 10 去程路由</button>
@@ -740,6 +740,11 @@
           <input type="number" id="yxRouteTopN" min="1" max="100" value="10" style="width:72px" aria-label="验路由取前 N 个" title="最多 100 个：第 1 轮 46 个 P0 IP 可以一轮跑完" />
           <label class="routehint" for="yxRouteConc">并发</label>
           <input type="number" id="yxRouteConc" min="1" max="5" value="4" style="width:64px" aria-label="同时跑几条路由" title="同时跑几条 trace（1–5，默认 4）；单条约 17 秒，4 路能省 2/3 时间" />
+          <label class="routehint" for="yxRouteProto">探测</label>
+          <select id="yxRouteProto" aria-label="路由探测协议" title="ICMP（默认）：系统 tracert/traceroute 或 nexttrace 的 ICMP 模式；TCP：nexttrace 发 TCP SYN（默认 443），手机流量屏蔽 ICMP 时用——没装 nexttrace 会直接报错，不会偷偷降级成 ICMP">
+            <option value="icmp" selected>ICMP（默认）</option>
+            <option value="tcp">TCP（需 nexttrace，绕过手机流量过滤）</option>
+          </select>
           <button type="button" class="btn" id="yxRouteStopBtn" disabled>停止</button>
           <span class="routehint" id="yxRouteStatus"></span>
         </div>
@@ -766,12 +771,12 @@
           <button type="button" class="btn" id="yxHuntNewBtn" title="只换一个会话标记：历史测量样本全部保留，抖动与命中次数继续累计（抖动按 IP+线路+时段 的滚动窗口）">新一轮</button>
           <button type="button" class="btn" id="yxHuntClearBtn" title="清空本机保存的全部测量明细（抖动 / 命中次数一起归零），导出前先导出一次 CSV">清空记录</button>
         </div>
-        <p class="routehint" id="yxHuntHint" style="margin-top:6px">记录表 11 列：IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 · 优质ASN（59.43.* 前缀跳单独注明）· 置信度 · 终点延迟ms · 抖动 · 命中次数 · 备注。抖动 = 同一 (IP, 线路, 时段) 下最近 10 次成功终点延迟的样本标准差（分母 n−1，保留 1 位小数；窗口内少于 2 次显示「—」，跨时段绝不混算）；命中次数 = 同一 (IP, 线路) 下 rule C 命中的累计次数（跨时段也累加），备注里带「分时段：晚高峰 2、深夜 1」这样的分时段分布，跨时段命中的行在命中次数后标 ⇄。每次测量都单独留一行、不合并覆盖；「新一轮」只换会话标记，「清空记录」才删明细。</p>
+        <p class="routehint" id="yxHuntHint" style="margin-top:6px">记录表 12 列：IP/前缀 · 线路 · 时段 · 跳数 · 出境跳 · 优质ASN（59.43.* 前缀跳单独注明）· 置信度 · 终点延迟ms · 抖动 · 命中次数 · 备注 · 分时段命中。终点延迟只认目标 IP 自己回的 RTT，目标没回应就是「—」并在备注标「未达终点」，绝不拿网关/中途跳顶替；抖动 = 同一 (IP, 线路, 时段) 下最近 10 次成功终点延迟的样本标准差（分母 n−1，保留 1 位小数；窗口内少于 2 次显示「—」，跨时段绝不混算）；命中次数 = 同一 (IP, 线路) 下 rule C 命中的累计次数（跨时段也累加），备注里带「分时段：晚高峰 2、深夜 1」这样的分时段分布，跨时段命中的行在命中次数后标 ⇄；最后一列「分时段命中」是 {"晚高峰":2,"深夜":1} 这样的 JSON，导出 CSV 后不用解析备注就能直接算各时段命中数与跨时段命中。每次测量都单独留一行、不合并覆盖；「新一轮」只换会话标记，「清空记录」才删明细。</p>
         <div class="huntwrap" id="yxHuntTableWrap">
           <p class="routehint" id="yxHuntSummary">还没有测量记录。验完路由后，每一跳结果都会进这张表。</p>
           <div class="hunttablebox">
             <table class="hunttable" id="yxHuntTable">
-              <thead><tr><th>IP/前缀</th><th>线路</th><th>时段</th><th>跳数</th><th>出境跳</th><th>优质ASN</th><th>置信度</th><th>终点延迟ms</th><th>抖动</th><th>命中次数</th><th>备注</th></tr></thead>
+              <thead><tr><th>IP/前缀</th><th>线路</th><th>时段</th><th>跳数</th><th>出境跳</th><th>优质ASN</th><th>置信度</th><th>终点延迟ms</th><th>抖动</th><th>命中次数</th><th>备注</th><th>分时段命中</th></tr></thead>
               <tbody id="yxHuntTableBody"></tbody>
             </table>
           </div>

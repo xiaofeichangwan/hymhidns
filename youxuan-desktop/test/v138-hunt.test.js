@@ -201,9 +201,9 @@ test("rowsFromSamples：历史明细逐条保留（不合并），抖动只看�
   assert.match(rows[2].note, /累计 3 次测量（2 个时段），命中 2 次（分时段：晚高峰 1、深夜 1；跨时段命中）/);
 });
 
-/* ================= ④ CSV / Markdown 11 列 ================= */
+/* ================= ④ CSV / Markdown 12 列（前 11 列不变 + 分时段命中） ================= */
 
-test("CSV：11 列顺序对齐 §3.4，BOM + CRLF；抖动/命中次数是可直接筛选的值", () => {
+test("CSV：前 11 列顺序对齐 §3.4，第 12 列是分时段命中 JSON；BOM + CRLF", () => {
   const samples = [
     mkSample({ period: "晚高峰", hit: true, lastMs: 205.4 }),
     mkSample({ period: "晚高峰", hit: true, lastMs: 210.4 }),
@@ -213,25 +213,27 @@ test("CSV：11 列顺序对齐 §3.4，BOM + CRLF；抖动/命中次数是可直
   const lines = csv.slice(1).split("\r\n");
   assert.equal(lines.length, 4, "表头 + 2 行 + 末尾空串");
   assert.equal(lines[3], "", "CRLF 结尾");
-  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,抖动,命中次数,备注");
+  assert.equal(lines[0], "IP/前缀,线路,时段,跳数,出境跳,优质ASN(含59.43标注),置信度,终点延迟ms,抖动,命中次数,备注,分时段命中");
   const cells = lines[1].split(",");
-  assert.equal(cells.length, 11);
+  assert.equal(cells.length, 12);
   assert.equal(cells[0], "162.159.128.34");
   assert.equal(cells[7], "205.4");
   assert.equal(cells[8], "3.5");
   assert.equal(cells[9], "2");
-  assert.deepEqual(HUNT.RECORD_COLUMNS, [
+  assert.equal(cells[11], '"{""晚高峰"":2}"', "第 12 列是 by_slot JSON（CSV 引号转义）");
+  assert.deepEqual(HUNT.RECORD_COLUMNS.slice(0, 11), [
     "IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN(含59.43标注)", "置信度", "终点延迟ms", "抖动", "命中次数", "备注",
   ]);
+  assert.equal(HUNT.RECORD_COLUMNS.length, 12);
 });
 
-test("Markdown：11 列表头 + 分隔行，管道符转义；命中次数是整数", () => {
+test("Markdown：12 列表头 + 分隔行，管道符转义；命中次数是整数", () => {
   const rows = HUNT.rowsFromSamples([mkSample({ ip: "a|b", note: "x|y" })]);
   const md = HUNT.rowsToMarkdown(rows);
   const lines = md.trim().split("\n");
   assert.equal(lines.length, 3);
-  assert.equal((lines[0].match(/\|/g) || []).length, 12, "11 列 = 12 个竖线");
-  assert.ok(lines[0].includes("| 抖动 | 命中次数 | 备注 |"));
+  assert.equal((lines[0].match(/\|/g) || []).length, 13, "12 列 = 13 个竖线");
+  assert.ok(lines[0].includes("| 抖动 | 命中次数 | 备注 | 分时段命中 |"));
   assert.ok(md.includes("a\\|b"));
   assert.ok(md.includes("x\\|y"));
   assert.match(lines[2], /\| 1 \|/, "命中次数列应为 1");
@@ -258,14 +260,14 @@ test("接线：每条追踪结果都记样本并持久化，导出走全部历�
   assert.equal(fs.readFileSync(HUNT_JS, "utf8"), fs.readFileSync(HUNT_RENDERER_JS, "utf8"));
 });
 
-test("接线：前端有 11 列表格与「新一轮 / 清空记录」按钮，说明写清公式", () => {
+test("接线：前端有 12 列表格与「新一轮 / 清空记录」按钮，说明写清公式", () => {
   const html = fs.readFileSync(RENDERER, "utf8");
   assert.ok(html.includes('id="yxHuntTable"'));
   assert.ok(html.includes('id="yxHuntTableBody"'));
   assert.ok(html.includes('id="yxHuntSummary"'));
   assert.ok(html.includes('id="yxHuntNewBtn"'));
   assert.ok(html.includes('id="yxHuntClearBtn"'));
-  for (const h of ["IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN", "置信度", "终点延迟ms", "抖动", "命中次数", "备注"]) {
+  for (const h of ["IP/前缀", "线路", "时段", "跳数", "出境跳", "优质ASN", "置信度", "终点延迟ms", "抖动", "命中次数", "备注", "分时段命中"]) {
     assert.ok(html.includes("<th>" + h + "</th>"), "表头缺 " + h);
   }
   assert.ok(html.includes("样本标准差（分母 n−1"));

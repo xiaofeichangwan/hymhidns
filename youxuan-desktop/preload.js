@@ -29,7 +29,8 @@ contextBridge.exposeInMainWorld("youxuanNative", {
   /** 域名解析：{ok, addresses} 或 {ok:false, error} */
   resolve: (host) => ipcRenderer.invoke("native:resolve", host),
 
-  /** 去程路由追踪（本机 → 目标）：{ok, forward:true, method, hops, premium, summary, …} */
+  /** 去程路由追踪（本机 → 目标）：{ok, forward:true, method, protocol, hops, premium, summary, …}
+      opts.protocol = "icmp"|"tcp"（1.3.10；tcp 需要 nexttrace） */
   routeTrace: (target, opts) => ipcRenderer.invoke("native:routeTrace", target, opts || {}),
 
   /** 代理识别：完整检测一次（{reload, baseline}）：{state, proxyOn, egressIp, ...} */

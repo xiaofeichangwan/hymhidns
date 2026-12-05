@@ -676,7 +676,7 @@ test("v28 exportText CSV: 下载列走 dlValueOf + download_src 列标明来源"
 });
 
 test("v28 renderer: 徽章跟随当前版本；社区 IPDB 源已换成 raw 列表", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.9 · 基于网页版 v32"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.10 · 基于网页版 v32"));
   assert.ok(!rendererHtml.includes("ipdb.api.030101.xyz"), "旧 IPDB API 必须已换掉");
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/bestcf.txt"));
   assert.ok(rendererHtml.includes("https://raw.githubusercontent.com/ymyuuu/IPDB/main/BestProxy/bestproxy%26country.txt"));

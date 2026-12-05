@@ -413,3 +413,25 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   本机缺 libnss3/libgtk-3/libasound 等系统库、也没有 apt/root，Electron 真实窗口 smoke 跑不起来，
   以 `node --check`、V8 解析、HTML 结构测试与静态接线断言替代；Windows 上请复验表格、导出与
   应用内更新（开系统代理下载 1.3.8）。
+
+### 桌面版 1.3.10 / 网页版仍 v32（2026-12-05，见 handoff「开发 1.3.10：终点校验、TCP 路由、by_slot 列与 P3 收尾」）
+
+- **全部原创**：本版没有同步任何上游新代码。四个上游项目（CFST-GUI、MIKASA、cfnb、IPDB）
+  2026-12-05 健康检查后无结构变化；nexttrace 仍只调命令行、解析输出，没有复制它的 GPL 源码。
+- **终点延迟严格校验（止血）**：`tracehunt.js` 的 `lastHopMs(hops, targetIp)` 只认目标 IP 自己
+  那一跳（`h.ip === targetIp` 且有有效 RTT），目标不回应就返回 `null`，面板 / 导出显示「—」并
+  在备注标「未达终点」；`sampleFromResult` 因此记 `lastMs: null`，该样本不进 `latencies`、
+  不参与抖动与优势计算。热点网关 / 中途跳的 RTT 不会再冒充终点延迟。
+- **TCP 路由追踪模式**：`netroute.js` 新增 `protocol: "icmp" | "tcp"`（`auto` 等同 icmp），
+  `buildNexttraceArgs` 构造 `--json --tcp -p 443 -m N <ip>`；没装 nexttrace 报
+  `tcp-needs-nexttrace`（不静默降级），TCP 模式解析不出跳报 `tcp-no-output`（不回退系统工具）。
+  面板新增「探测」选择，`main.js` / `preload.js` 透传，单 IP 与批量验路由共用。
+- **CSV 第 12 列「分时段命中」**：前 11 列不变，末尾加 `bySlotCell` 的紧凑 JSON
+  （`{"晚高峰":2,"深夜":1}`，无命中为 `{}`）；面板表格同步 12 列。
+- **1.3.9 终审 P3 收尾**：D2/D3 改 `finishRouteRun` 判定顺序并写回 `jobRes` 正常结果；
+  D4 修 `desktop.js` 无 `tracehunt.js` 兜底分支取消时留旧 loading / 旧值；D5 改
+  `ci/workflow-ci-and-build.yml` 头部注释为 1.3.10 口径（**发版前要人手动覆盖到
+  `.github/workflows/ci-and-build.yml`**，推标签时一致性检查会拦）。
+- **版本**：桌面 1.3.9 → 1.3.10（package.json、package-lock 顶层、两份 index.html 徽标）；
+  网页版仍 v32、安卓仍 1.2.0（未重建）。`updates.json` 的 windows 条目故意仍留 1.3.9。
+- **测试**：新增 `test/v1310-hunt.test.js`；旧的 11 列断言、版本断言与徽标断言同步改到 1.3.10。

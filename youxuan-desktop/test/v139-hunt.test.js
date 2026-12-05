@@ -158,6 +158,29 @@ test("抖动：窗口内 n<2 一律「—」；n≥2 才出值（1 位小数）"
 
 function rowsOf(samples) { return HUNT.rowsFromSamples(samples); }
 
+/** 按 CSV 规则拆一行（尊重双引号里的逗号） */
+function splitCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; } else { quoted = false; }
+      } else { cur += ch; }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ",") {
+      out.push(cur); cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
 test("命中次数：total 是命中次数（不是测量次数），带 by_slot 与 last_hit_slot", () => {
   const samples = [
     mkSample({ period: "晚高峰", hit: true }),
@@ -231,30 +254,35 @@ test("碰撞对比 A/B：备注、by_slot、跨时段判定、CSV 行都必须�
   const csvA = HUNT.rowsToCsv(rowsA).split("\r\n")[1];
   const csvB = HUNT.rowsToCsv(rowsB).split("\r\n")[1];
   assert.notEqual(csvA, csvB);
-  const colsA = csvA.split(",");
-  const colsB = csvB.split(",");
-  assert.equal(colsA.length, 11);
-  assert.equal(colsB.length, 11);
+  /* 第 12 列是带逗号的 JSON，必须按 CSV 规则拆行（不能直接 split(",")） */
+  const colsA = splitCsvLine(csvA);
+  const colsB = splitCsvLine(csvB);
+  assert.equal(colsA.length, 12);
+  assert.equal(colsB.length, 12);
   assert.equal(colsA[9], "2");
   assert.equal(colsB[9], "2");
   assert.ok(colsA[10].includes("晚高峰 2"));
   assert.ok(colsB[10].includes("晚高峰 1、深夜 1"));
+  /* 1.3.10：第 12 列 by_slot 必须能区分 A/B，不用去解析备注 */
+  assert.deepEqual(JSON.parse(colsA[11]), { 晚高峰: 2 });
+  assert.deepEqual(JSON.parse(colsB[11]), { 晚高峰: 1, 深夜: 1 });
 
   /* Markdown 同样带得出来 */
   assert.ok(HUNT.rowsToMarkdown(rowsA).includes("分时段：晚高峰 2"));
   assert.ok(HUNT.rowsToMarkdown(rowsB).includes("分时段：晚高峰 1、深夜 1"));
 });
 
-test("by_slot 在面板与导出里都能看到：汇总函数、11 列不变", () => {
+test("by_slot 在面板与导出里都能看到：汇总函数、前 11 列不变 + 第 12 列", () => {
   assert.equal(HUNT.hitSlotText({ 晚高峰: 2 }), "晚高峰 2");
   assert.equal(HUNT.hitSlotText({ 晚高峰: 1, 深夜: 1 }), "晚高峰 1、深夜 1");
   assert.equal(HUNT.hitSlotText({ "": 2 }), "未标时段 2");
   assert.equal(HUNT.hitSummaryText({ total: 2, by_slot: { 晚高峰: 2 }, last_hit_slot: "晚高峰" }), "分时段：晚高峰 2");
   assert.equal(HUNT.hitSummaryText({ total: 2, by_slot: { 晚高峰: 1, 深夜: 1 }, last_hit_slot: "深夜" }), "分时段：晚高峰 1、深夜 1；跨时段命中");
   assert.equal(HUNT.hitSummaryText({ total: 0, by_slot: {}, last_hit_slot: "" }), "");
-  assert.equal(HUNT.RECORD_COLUMNS.length, 11, "RECORD_COLUMNS 必须保持 11 列");
+  assert.equal(HUNT.RECORD_COLUMNS.length, 12, "1.3.10 起: 前 11 列不变，末尾加「分时段命中」");
   assert.equal(HUNT.RECORD_COLUMNS.indexOf("抖动"), 8);
   assert.equal(HUNT.RECORD_COLUMNS.indexOf("命中次数"), 9);
+  assert.equal(HUNT.RECORD_COLUMNS.indexOf("分时段命中"), 11);
 });
 
 test("面板与导出接线：表格用滚动窗口口径、备注带分时段、Markdown 头部说明新口径", () => {
@@ -376,11 +404,11 @@ test("finishRouteRun：中途停止只清没轮到的行，旧值不许留（§�
 test("版本号：桌面 1.3.9 + 网页版 v32；package / lock / 两份 index.html / README / SYNC-RULES 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.9");
-  assert.equal(lock.version, "1.3.9");
-  assert.equal(lock.packages[""].version, "1.3.9");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.9 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.9 · 基于网页版 v32"));
+  assert.equal(pkg.version, "1.3.10");
+  assert.equal(lock.version, "1.3.10");
+  assert.equal(lock.packages[""].version, "1.3.10");
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.10 · 基于网页版 v32"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.9"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.9"));
   /* 网页版与安卓不跟着动 */
