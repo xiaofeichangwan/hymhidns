@@ -16,7 +16,8 @@ youxuan-desktop/
   main.js / preload.js / probe.js / dns.js / notify.js   Electron 主进程（Windows）
   renderer/                                               渲染器（与 Android 共用）
     index.html        优选页面（网页版 v28 同步：原生探测分支 + 桌面版功能，见 hidden_files/2026-12-04-xingchen-review-log.md 末尾「桌面版 1.3.0 落地」）
-    desktop.js        桥接与桌面版功能（下载段、保留过滤、定时、DNS、Telegram）
+    desktop.js        桥接与桌面版功能（下载段、保留过滤、定时、DNS、Telegram、去程路由面板）
+    tracehunt.js      去程路由的并发池 / 狩猎记录表 / P0 测试集（纯 JS，node 可直接测）
     youxuan-native-android.js   Android 桥接（Electron 下不生效）
     assets/           地球背景图 + 国旗
   android-app/        Android 版（Capacitor 7，见 android-app/BUILD-ANDROID.md）
