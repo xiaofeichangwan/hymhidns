@@ -122,7 +122,6 @@ test("lastHopMs：目标不回应时返回 null，网关 2ms / 中途 35ms 绝�
 test("recordRow：未达终点时终点延迟是「—」、备注写未达终点，不是 2ms / 35ms", () => {
   const row = HUNT.recordRow(TARGET, NO_REPLY_RESULT, { line: LINE, period: PERIOD });
   assert.equal(row.lastMs, "—");
-  assert.equal(row.reachedTarget, false);
   assert.match(row.note, /未达终点/);
   assert.notEqual(row.lastMs, "2");
   assert.notEqual(row.lastMs, "35");
@@ -132,8 +131,10 @@ test("recordRow：未达终点时终点延迟是「—」、备注写未达终�
 
   const ok = HUNT.recordRow(TARGET, REACHED_RESULT, { line: LINE, period: PERIOD });
   assert.equal(ok.lastMs, "205.4");
-  assert.equal(ok.reachedTarget, true);
   assert.ok(!/未达终点/.test(ok.note));
+  /* 1.3.12（P3-1）：reachedTarget 无人读取，已从 recordRow 删掉；是否到达终点只用 lastMs 判 */
+  assert.equal("reachedTarget" in row, false);
+  assert.equal("reachedTarget" in ok, false);
 });
 
 test("sampleFromResult / 聚合：未达终点的样本不进 latencies，不污染抖动与优势计算", () => {
@@ -283,6 +284,37 @@ test("traceRoute TCP：没装 nexttrace 必须报 tcp-needs-nexttrace，一行�
   assert.ok(!calls.run.some((c) => c.cmd === "tracert" || c.cmd === "traceroute"));
 });
 
+/* 1.3.12 P2-1：走生产路径（不注入 hasNexttrace），确认选 TCP 且本机没装 nexttrace 时
+   绝不会去跑任何追踪命令：没有 --json，没有 tracert / traceroute，也不降级 ICMP。
+   真实的「找 nexttrace」是逐个候选路径跑 `<bin> --version`，这里让它全部 ENOENT。 */
+test("P2-1 生产路径：不注入 hasNexttrace 且未装 nexttrace，选 TCP 时零追踪命令、不降级 ICMP", async () => {
+  NR.resetCaches();
+  const calls = [];
+  const deps = {
+    platform: "linux",
+    runCommand: async (cmd, args) => {
+      calls.push({ cmd, args });
+      return { ok: false, code: -1, error: "ENOENT", stdout: "", stderr: "" };
+    },
+    lookupAsn: async () => null,
+  };
+  const r = await NR.traceRoute("1.1.1.1", { protocol: "tcp" }, deps);
+  assert.equal(r.ok, false, "没 nexttrace 就不能假装验完");
+  assert.equal(r.error, "tcp-needs-nexttrace");
+  assert.equal(r.protocol, "tcp", "返回的仍是 tcp，不是悄悄降级后的 icmp");
+  assert.equal(r.method, "nexttrace");
+  /* 生产路径确实去探过 nexttrace（只允许 --version） */
+  assert.ok(calls.length >= 1, "应至少探测一次 nexttrace 是否存在");
+  assert.deepEqual(calls.filter((c) => !(c.args.length === 1 && c.args[0] === "--version")), [],
+    "除 --version 探测外不应执行任何命令：" + JSON.stringify(calls));
+  /* 逐项把「追踪命令」封死 */
+  assert.ok(!calls.some((c) => c.args.indexOf("--json") >= 0), "不应出现 --json 追踪调用");
+  assert.ok(!calls.some((c) => c.args.indexOf("--tcp") >= 0), "不应出现 --tcp 追踪调用");
+  assert.ok(!calls.some((c) => /(^|[\\/])tracert(\.exe)?$/i.test(c.cmd)), "不应调用 tracert");
+  assert.ok(!calls.some((c) => /(^|[\\/])traceroute$/i.test(c.cmd)), "不应调用 traceroute");
+  NR.resetCaches();
+});
+
 test("traceRoute TCP：显式指定系统工具也按「需要 nexttrace」拒绝", async () => {
   const { deps, calls } = makeDeps({ hasNexttrace: { bin: "nexttrace" } });
   const r = await NR.traceRoute("1.1.1.1", { protocol: "tcp", method: "tracert" }, deps);
@@ -380,23 +412,24 @@ test("面板表格：12 列，第 12 列表头是「分时段命中」，空表 
   assert.ok(d.includes('colspan="12"'));
 });
 
-test("D5：ci/workflow-ci-and-build.yml 头部改到 1.3.11 口径，不再提 v1.3.8", () => {
+test("D5：ci/workflow-ci-and-build.yml 头部是「通用 + 当前版本」口径（1.3.12），发版前覆盖要求写明", () => {
   const w = fs.readFileSync(WORKFLOW_MIRROR, "utf8");
-  assert.ok(w.includes("1.3.11"));
+  assert.ok(w.includes("1.3.12"), "头部应写明当前口径 1.3.12");
+  assert.ok(w.includes("当前口径：1.3.12（网页版 v33 / 安卓 1.3.0）"));
   assert.ok(!/1\.3\.8/.test(w.split("\n").slice(0, 12).join("\n")), "头部注释不应再出现 v1.3.8");
-  assert.ok(w.includes("v1.3.11 发版前"), "要写清发版前需覆盖到 .github/workflows");
+  assert.ok(w.includes("推 v* 标签前"), "要写清发版前需覆盖到 .github/workflows");
 });
 
-/* ================= ⑥ 版本（当前 1.3.11） ================ */
+/* ================= ⑥ 版本（当前 1.3.12 / 网页版 v33） ================ */
 
-test("版本号：桌面 1.3.11（package / lock / 两份 index.html / README / SYNC-RULES）", () => {
+test("版本号：桌面 1.3.12（package / lock / 两份 index.html / README / SYNC-RULES）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.11");
-  assert.equal(lock.version, "1.3.11");
-  assert.equal(lock.packages[""].version, "1.3.11");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.equal(pkg.version, "1.3.12");
+  assert.equal(lock.version, "1.3.12");
+  assert.equal(lock.packages[""].version, "1.3.12");
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.11"));
   assert.ok(pkg.scripts.test.includes("test/v1310-hunt.test.js"));

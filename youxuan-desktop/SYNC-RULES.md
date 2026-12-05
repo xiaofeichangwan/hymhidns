@@ -467,3 +467,36 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   isTrueCfIp v6 与 /29 位比较、源列表与卡面文案、URL 占位、版本与 updates.json 不变量）。
   旧用例相应更新：N7 的「v6 记无效」改成「v6 进池」、v29 的源列表 5→7 与 mock 补两个新源、
   v135 的 parsePoolText 沙箱改用块首锚点、v31 的 parsePoolText 提取范围、各版本徽标断言。
+
+### 桌面版 1.3.12 / 网页版 v33 / 安卓 1.3.0（2026-12-05，见 handoff「评审收尾 + IPv6 全同步」）
+
+- **全部原创**：本版没有同步任何上游新代码；两个 v6 数据源仍只拉公开数据文件、不搬代码。
+- **嵌入式 IPv4 拦截（用户定口径）**：`parsePoolText` 对 `::ffff:1.2.3.4` 这类 IPv4-mapped /
+  IPv4-compatible 写法（`[::ffff:1.2.3.4]:443`、带 `#标注`、大写都算）直接拦截并计入
+  `invalid` + `invalidV6`，不再落到后面的「IPv4 子串回退」把尾巴 `1.2.3.4` 抠进候选池；
+  新增 `isIPv4MappedV6`，桌面渲染器与网页版 v33 同一套。
+- **P2-1（TCP 生产路径断言）**：`test/v1310-hunt.test.js` 补一条不注入 `hasNexttrace` 的用例，
+  走真实探测（`nexttrace --version` 全 ENOENT）确认选 TCP 且未装 nexttrace 时只跑过 `--version`，
+  没有 `--json` / `--tcp` / `tracert` / `traceroute`，也不降级 ICMP。
+- **P3-1（清理冗余字段）**：`tracehunt.js`（含 `renderer/` 副本）的 `recordRow` 删掉无人读取的
+  `reachedTarget`；是否到达终点只用 `lastMs` 判。
+- **P3（空源 200 按失败）**：`fetchQualitySource("yilovezy")` 四个文件均 200 但有效条目为 0 时抛错，
+  不再静默记「获得 0 个」当成功；全 404 仍报「四个文件全部拉取失败」。
+- **CF_IPS6_CIDRS 快照可见性**：新增 `CF_IPS6_SNAPSHOT_AT = "2026-12-05"`；`fetchQualityLive` 开头
+  打印「IPv6 官方段快照 2026-12-05（7 段）」，某源 v6 候选全被段过滤、或部分未命中已知段时各记一行提示。
+- **网页版 v33（`youxuan/index.html`）**：同步 1.3.11 的 IPv6 解析器整块（含本次 `::ffff:` 拦截）、
+  `CF_IPS6_CIDRS` 七段与 `ipv6ToHex` / `ipv6InCidr` / `isTrueCfIp` 的 v6 分支、`urlHostOf` 包方括号的
+  浏览器探测与 vless/trojan 节点链接、`liaowan001` 与 `yilovezy`（四文件 + `parseIpPoolCsv`）两个实时源、
+  资产/边缘池/手填 IP/FOFA 改用 `normalizeIpAny`；**补回 v32 缺失的 `normalizePort` / `resolveProbePort`**
+  （v32 已有调用却没定义，会让「开始优选」直接 ReferenceError）。标题与徽标 v33。
+- **测试清理**：`test/v1311-sources.test.js` 补齐「缺组」样本（9 组 v6）、CSV 真实空行、`/29` 下界
+  `2a06:98bf::1` 断言；`test/v30-phase2.test.js` 版本标题跟进（1.3.12 · v33）。
+- **工作流正本头部**：`ci/workflow-ci-and-build.yml` 头部改成「通用 + 当前版本」口径（当前 1.3.12），
+  发版前仍需人工整份覆盖到 `.github/workflows/ci-and-build.yml`。
+- **安卓 1.3.0**：`android-app/android/app/build.gradle` 的 `versionName 1.3.0` / `versionCode 4`
+  （`android-app/package.json` 同步 1.3.0），跑 `ci/sync-android-www.py` 生成 www 与 assets。
+- **版本**：桌面 1.3.11 → 1.3.12（package.json、package-lock 顶层、两份 index.html 徽标、README）；
+  网页版 v32 → v33、安卓 1.2.0 → 1.3.0。`updates.json` 的 windows（1.3.11）与 android（1.2.0）
+  条目**保持已发版版本不变**，本版不打标签、不发 Release。
+- **测试**：新增 `test/v1312-review.test.js`（嵌入式拦截两侧同口径、P2-1/P3/P3-1、快照日志、
+  网页版 v33 同步与版本纪律 23 个用例）。

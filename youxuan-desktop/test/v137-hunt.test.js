@@ -488,18 +488,27 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
   assert.ok(paths.includes("<external-files-path"), "缺 external-files-path，getUriForFile 会抛异常");
 });
 
-test("安卓版本：1.2.0 / versionCode 3（build.gradle 与 package.json 两处）", () => {
+test("安卓版本：1.3.0 / versionCode 4（build.gradle 与 package.json 两处；1.3.12 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 3/);
-  assert.match(gradle, /versionName "1\.2\.0"/);
+  assert.match(gradle, /versionCode 4/);
+  assert.match(gradle, /versionName "1\.3\.0"/);
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(pkg.version, "1.2.0");
+  assert.equal(pkg.version, "1.3.0");
 });
 
-test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNotes 不再声称 1.1.0 能应用内检查更新", () => {
+test("updates.json：android 条目仍指已发版的 1.2.0 资产（未发版不提前写 1.3.0）", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(m.android.version, pkg.version, "清单 android.version 应与 android-app/package.json 一致");
+  /* 1.3.12 起安卓包已升到 1.3.0 但还没发版：清单必须留 1.2.0，
+     否则线上的 1.2.0 用户会被提示下载一个 404 的 1.3.0 资产（1.3.6 定下的发版纪律） */
+  assert.equal(m.android.version, "1.2.0", "未发版的 1.3.0 不得提前写进清单");
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmp(m.android.version, pkg.version) <= 0, "清单 android.version 不能超前于 android-app/package.json");
   assert.ok(m.android.downloadUrl.includes("youxuan-android-" + m.android.version + "-debug.apk"), "下载地址应与版本号一致");
   assert.ok(!/应用内检查更新（每天最多一次/.test(m.android.releaseNotes), "旧文案把没接上的功能说成有");
   assert.ok(m.android.releaseNotes.includes("1.2.0 起应用内检查更新与下载可用"));
@@ -510,16 +519,16 @@ test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNote
 
 test("版本号：桌面 1.3.9 + 网页版 v32，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.11");
+  assert.equal(pkg.version, "1.3.12");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.11");
-  assert.equal(lock.packages[""].version, "1.3.11");
+  assert.equal(lock.version, "1.3.12");
+  assert.equal(lock.packages[""].version, "1.3.12");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
-  assert.ok(web.includes("<title>在线优选静态版 v32</title>"), "网页版标题未升 v32");
-  assert.ok(web.includes('>v32</span>'), "网页版徽标未升 v32");
+  assert.ok(web.includes("<title>在线优选静态版 v33</title>"), "网页版标题未升 v32");
+  assert.ok(web.includes('>v33</span>'), "网页版徽标未升 v32");
 });
 
 test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -First 1", () => {
@@ -529,11 +538,12 @@ test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -F
   assert.ok(ps.includes("Test-Path -LiteralPath $expected"));
 });
 
-test("工作流正本：setup-java 升到 v6，头部说明当前版本的同步状态（1.3.11）", () => {
+test("工作流正本：setup-java 升到 v6，头部是「通用 + 当前版本」口径（1.3.12）", () => {
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("1.3.11 起：正本只改了这段头部说明"), "头部应说明 1.3.11 的状态");
+  assert.ok(y.includes("当前口径：1.3.12（网页版 v33 / 安卓 1.3.0）"), "头部应写明当前口径");
+  assert.ok(y.includes("推 v* 标签前"), "头部要写清发版前覆盖要求");
   assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
   assert.ok(!y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "不该再留 1.3.8 的过时措辞");
   assert.match(y, /needs: \[test, android, windows\]/);

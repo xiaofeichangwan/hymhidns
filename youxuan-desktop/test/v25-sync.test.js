@@ -353,9 +353,15 @@ test("updates.json 草稿: Windows 条目版本合法、下载链接与版本号
     "windows 下载地址应指向 GitHub Releases 的 latest/download");
   assert.ok(d.windows.downloadUrl.endsWith("youxuan-desktop-" + v + "-portable.exe"), "下载文件名应与版本号一致");
   assert.ok(!/r2\.dev/.test(d.windows.downloadUrl), "不该再指向 CF R2（pub-*.r2.dev）");
-  /* 安卓版本以 android-app/package.json 为准（1.3.7 已升 1.2.0）；不要在这里锁死具体版本 */
+  /* 安卓版本：1.3.12 起 android-app/package.json 升到 1.3.0（未发版），清单仍留已发版的 1.2.0，
+     不锁死具体版本：只断言「清单版本不超前于应用版本」（发版纪律，1.3.6 起） */
   const androidPkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "android-app", "package.json"), "utf8"));
-  assert.equal(d.android.version, androidPkg.version, "清单 android.version 应与 android-app/package.json 一致");
+  const cmpv = (a, b) => {
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmpv(d.android.version, androidPkg.version) <= 0, "清单 android.version 不能超前于 android-app/package.json");
   assert.ok(d.android.downloadUrl.startsWith("https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/"));
   assert.ok(d.android.downloadUrl.endsWith("youxuan-android-" + d.android.version + "-debug.apk"));
   assert.match(d.android.sha256, /^[0-9a-f]{64}$/);

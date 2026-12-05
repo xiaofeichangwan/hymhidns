@@ -521,9 +521,10 @@ test("N7 提示链：mergeEntries 与 IPDB/优质库日志带 IPv6 行数（桌�
   assert.ok(rendererScript.includes("totalInvalidV6"), "桌面缺 totalInvalidV6 累计");
   assert.ok(rendererScript.includes("invalidV6:parsed.invalidV6||0") || rendererScript.includes("invalidV6:invalidV6"),
     "桌面 fetchQualitySource 返回缺 invalidV6");
-  /* 网页版仍是 v32 口径：不解 IPv6、只记 invalidV6，等网页版同步（v33）时一起改 */
-  assert.ok(webScript.includes('其中 IPv6 行 "+invalidV6+" 个，暂不支持 IPv6 解析'),
-    "网页版 v32 的旧措辞不该在这一轮被改动");
+  /* 网页版 v33 起已同步 1.3.11 的 IPv6 解析：措辞与桌面一致，旧口径（暂不支持 IPv6 解析）必须消失 */
+  assert.ok(webScript.includes('其中 IPv6 行 "+invalidV6+" 个写法无法解析'),
+    "网页版 v33 应改称「写法无法解析」");
+  assert.ok(!webScript.includes("暂不支持 IPv6 解析"), "网页版旧措辞应已删除");
 });
 
 /* ================= N8: “恢复默认设置”改 toast + 分按钮 ================= */
@@ -746,12 +747,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.9 · 基于网页版 v32 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v32</title>"));
-  assert.ok(webHtml.includes(">v32</span>"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v33</title>"));
+  assert.ok(webHtml.includes(">v33</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.11");
+  assert.equal(pkg.version, "1.3.12");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

@@ -205,17 +205,18 @@ test("1.3.11 parsePoolText：[IPv4]:端口 这种方括号写法也认（订阅�
 
 test("1.3.11 parsePoolText：写坏的 v6 仍记 invalidV6（半截方括号 / 缺组 / v6 CIDR），时间串不算", () => {
   const r = R.parsePoolText([
-    "[2606:4700::1",
-    "[2400:cb00]",
-    "2606:4700::/32",
-    "12:30:45",
+    "[2606:4700::1",                              /* 半截方括号 */
+    "[2400:cb00]",                                /* 方括号里缺组 */
+    "2606:4700::/32",                             /* v6 CIDR 不当地址收 */
+    "2606:4700:abcd:1:2:3",                       /* 只有 6 组、又没有 ::，缺组 */
+    "12:30:45",                                   /* 时间串不算 IPv6 */
     "104.18.39.241:443#CleanIP优选 | 电信 | 48ms",
   ].join("\n"));
   assert.equal(r.entries.length, 1);
   assert.equal(r.entries[0].port, 443);
   assert.equal(r.entries[0].carrier, "CTCC"); /* 行里的「电信」进了分线标签 */
-  assert.equal(r.invalidV6, 3);
-  assert.equal(r.invalid, 3);
+  assert.equal(r.invalidV6, 4);
+  assert.equal(r.invalid, 4);
 });
 
 test("1.3.11 parsePoolText：IPv6 行不再被当成「无效」吞掉（旧 N7 口径的回归）", () => {
@@ -233,7 +234,9 @@ const CSV_SAMPLE = "\uFEFF\"IP\",\"Family\",\"Network\",\"Latency\",\"Speed\",\"
   "\"172.64.95.159\",\"v4\",\"cernet\",\"66.24\",\"14.06\",\"HKG\",\"2026-10-20 12:57\",\"2026-10-20 12:57\",\"1\"\n" +
   "\"172.64.95.159\",\"v4\",\"cernet\",\"66.24\",\"14.06\",\"HKG\",\"2026-10-20 12:57\",\"2026-10-20 12:57\",\"1\"\n" +
   "\"\",\"v6\",\"cernet\",\"\",\"\",\"\",\"\",\"\",\"\"\n" +
-  "\"not-an-ip\",\"v4\",\"other\",\"\",\"\",\"\",\"\",\"\",\"\"\n";
+  "\"not-an-ip\",\"v4\",\"other\",\"\",\"\",\"\",\"\",\"\",\"\"\n" +
+  /* 真实空行（上游 CSV 收尾常多一个换行）：必须跳过，不能拿空字符串去解析 */
+  "\n";
 
 test("1.3.11 parseIpPoolCsv：表头不当 IP、空行/坏行跳过，重复地址只留一条", () => {
   const r = R.parseIpPoolCsv(CSV_SAMPLE);
@@ -368,6 +371,8 @@ test("1.3.11 ipv6InCidr：/29 前缀按位比较（不是按 /32 截断）", () 
   assert.equal(R.ipv6InCidr("2a06:98c0::1", "2a06:98c0::/29"), true);
   assert.equal(R.ipv6InCidr("2a06:98c7:ffff::1", "2a06:98c0::/29"), true);
   assert.equal(R.ipv6InCidr("2a06:98c8::1", "2a06:98c0::/29"), false);
+  /* /29 下界外侧（2a06:98bf::/32 一整段都在 2a06:98c0::/29 之外）也必须判假 */
+  assert.equal(R.ipv6InCidr("2a06:98bf::1", "2a06:98c0::/29"), false);
   assert.equal(R.ipv6InCidr("not-an-ip", "2a06:98c0::/29"), false);
 });
 
@@ -419,11 +424,11 @@ test("1.3.11 结果读回 / 资产 / 边缘池接受 IPv6（不再按 isIPv4 一
 test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SYNC-RULES", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.11");
-  assert.equal(lock.version, "1.3.11");
-  assert.equal(lock.packages[""].version, "1.3.11");
-  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.equal(pkg.version, "1.3.12");
+  assert.equal(lock.version, "1.3.12");
+  assert.equal(lock.packages[""].version, "1.3.12");
+  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.12 · 基于网页版 v33"));
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });

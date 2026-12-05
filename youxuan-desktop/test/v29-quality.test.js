@@ -152,6 +152,9 @@ function loadRenderer() {
     extractVar(rendererScript, "CSV_NET_CARRIER"),
     extractArrayVar(rendererScript, "CF_SPECTRUM_CIDRS"),
     extractArrayVar(rendererScript, "CF_IPS6_CIDRS"),
+    /* 1.3.12：fetchQualityLive 要打快照日期、并统计 v6 是否被段过滤 */
+    extractRegexVar(rendererScript, /var CF_IPS6_SNAPSHOT_AT = "[^"]*";/),
+    extractFunction(rendererScript, "isIpTextV6"),
     extractFunction(rendererScript, "ipInCidr"),
     extractFunction(rendererScript, "ipv6ToHex"),
     extractFunction(rendererScript, "ipv6InCidr"),
@@ -367,9 +370,12 @@ function mockFetchAllSuccess() {
     if (url.includes("cf.090227.xyz/cmcc")) return { ok: true, text: async () => bodies.cf090227Cmcc };
     if (url.includes("cf.090227.xyz/cu")) return { ok: true, text: async () => bodies.cf090227Cu };
     if (url.includes("cf.090227.xyz/ct")) return { ok: true, text: async () => bodies.cf090227Ct };
-    /* 1.3.11 新增的两个源：这个用例只验原来 5 个源的合并/过滤口径，新源给空正文
-       （真解析在 test/v1311-sources.test.js 里单独测），空正文不影响计数与状态 */
-    if (url.includes("liaowan001/cf-best-ip")) return { ok: true, text: async () => "" };
+    /* 1.3.11 新增的两个源：这个用例只验原来 5 个源的合并/过滤口径，所以让新源各回一条
+       已有的重复 IP（真解析在 test/v1311-sources.test.js 里单独测）。
+       1.3.12 起不能再回空正文——yilovezy 四文件全 200 却 0 条有效条目会按失败抛错（P3） */
+    if (url.includes("liaowan001/cf-best-ip")) return { ok: true, text: async () => "1.1.1.1:443#CleanIP优选 | 电信 | 48ms\n" };
+    /* 注意 fetchChain 先试 jsDelivr 镜像（.../@main/...），所以按仓库名 + 文件名匹配 */
+    if (url.includes("yilovezy/cf-best-ipv6") && url.includes("best_ips.txt")) return { ok: true, text: async () => "1.1.1.2:443#EDU-v4-HKG-13.9MB\n" };
     if (url.includes("yilovezy/cf-best-ipv6")) return { ok: true, text: async () => "" };
     return { ok: false, status: 404, text: async () => "" };
   };
@@ -386,9 +392,9 @@ test("1.3.2 fetchQualityLive 全成功：合并数正确，8.8.8.8 被段过滤�
   const impl = mockFetchAllSuccess();
   R.fetch = impl;
   await R.fetchQualityLive();
-  // 解析总数 5+3+3+4+4=19，过滤掉 8.8.8.8 一个，合并 18 个
+  // 原 5 源解析总数 5+3+3+4+4=19，过滤掉 8.8.8.8 一个（留 18）；新增两源各回一条重复 IP（20 条、仍 18 个）
   assert.equal(R.srcStats.quality.status, "ok");
-  assert.equal(R.srcStats.quality.fetched, 18);
+  assert.equal(R.srcStats.quality.fetched, 20);
   assert.equal(R.srcStats.quality.added, 18);
   assert.equal(R.pool.size, 18);
   assert.ok(!R.pool.has("8.8.8.8"), "不在真 CF 段内的 8.8.8.8 必须被过滤掉");
@@ -432,8 +438,8 @@ test("1.3.2 fetchQualityLive：单源失败记 partial，其余照常合并", as
   };
   await R.fetchQualityLive();
   assert.equal(R.srcStats.quality.status, "partial");
-  // 解析总数 19-3=16，过滤 8.8.8.8，合并 15 个
-  assert.equal(R.srcStats.quality.fetched, 15);
+  // 原 5 源解析总数 19-3=16，过滤 8.8.8.8（留 15）；新增两源各一条重复 IP → 17 条、仍 15 个
+  assert.equal(R.srcStats.quality.fetched, 17);
   assert.equal(R.pool.size, 15);
   assert.ok(!R.pool.has("4.4.4.4"), "失败的微测网 IP 不应进池");
   assert.ok(R.pool.has("1.1.1.1"), "其他源照常合并");
@@ -453,7 +459,7 @@ test("1.3.2 fetchQualityLive：官方段拉不到时不过滤、照常合并，�
     return impl(url, options);
   };
   await R.fetchQualityLive();
-  assert.equal(R.srcStats.quality.fetched, 19); // 不过滤，全量合并
+  assert.equal(R.srcStats.quality.fetched, 21); // 不过滤，全量合并（原 19 + 新源两条重复 IP）
   assert.equal(R.pool.size, 19);
   assert.ok(R.pool.has("8.8.8.8"), "不过滤时 8.8.8.8 也照常进池");
   assert.ok(String(R.srcNotice).includes("官方段未拉到，本次不过滤"), R.srcNotice);
@@ -496,8 +502,8 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
 test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.11");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.12");
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
   assert.deepEqual(keys, ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
@@ -527,6 +533,6 @@ test("版本跟随：徽标 1.3.9 · 基于网页版 v32；package.json 1.3.9；
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.11 · 基于网页版 v32"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.12 · 基于网页版 v33"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

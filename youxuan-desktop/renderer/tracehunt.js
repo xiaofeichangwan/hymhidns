@@ -431,7 +431,6 @@
       hitCount: 0,
       note: "",
       hit: false,
-      reachedTarget: false,
       hitSummary: emptyHitSummary(),
     };
     if (!r.ok) {
@@ -456,7 +455,6 @@
        绝不把网关 / 中途跳的 RTT 当成终点延迟（那会污染抖动与优势计算）。 */
     var targetIp = (typeof r.target === "string" && r.target) ? r.target : (ip || "");
     var ms = lastHopMs(r.hops, targetIp);
-    row.reachedTarget = ms != null;
     row.lastMs = ms == null ? "—" : String(Math.round(ms * 10) / 10);
     var notes = [];
     if (ms == null) {

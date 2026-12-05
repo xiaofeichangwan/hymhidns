@@ -50,6 +50,35 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.12 新增（2026-12-05，评审收尾 + 网页版 v33 + 安卓 1.3.0）：
+
+- **嵌入式 IPv4 拦截（用户定口径）**：`parsePoolText` 对 `::ffff:1.2.3.4` 这类 IPv4-mapped /
+  IPv4-compatible IPv6 写法（含 `[::ffff:1.2.3.4]:443`、带 `#标注`）直接拦截，计入
+  `invalid` + `invalidV6`；不再落到后面的「IPv4 子串回退」把尾巴 `1.2.3.4` 抠进候选池。
+  桌面渲染器与网页版 v33 同口径。
+- **P2-1（TCP 生产路径断言）**：新增一条不注入 `hasNexttrace` 的用例，走真实探测（`nexttrace --version`
+  全 ENOENT）确认选 TCP 且未装 nexttrace 时零追踪命令（无 `--json` / `--tcp` / `tracert` / `traceroute`），
+  且不降级 ICMP。
+- **P3-1（清理冗余字段）**：`tracehunt.js` 的 `recordRow` 删掉无人读取的 `reachedTarget`
+  （是否到达终点只用 `lastMs` 判），两份副本同步。
+- **P3（空源 200 按失败处理）**：`fetchQualitySource("yilovezy")` 四文件均 200 但有效条目为 0 时抛错，
+  不再静默记「获得 0 个」当成功。
+- **`CF_IPS6_CIDRS` 快照可见性**：`fetchQualityLive` 开头打印 IPv6 官方段快照日期与段数（2026-12-05 · 7 段）；
+  某源 v6 候选被段过滤全部筛掉、或部分未命中已知段时各记一行提示日志。
+- **网页版升 v33**：`youxuan/index.html` 同步 1.3.11 的 IPv6 解析器（含本次 `::ffff:` 拦截）、
+  `CF_IPS6_CIDRS` 七段与 `ipv6InCidr`、浏览器探测的方括号 URL（与 vless/trojan 节点链接）、
+  `liaowan001` 与 `yilovezy`（含 `ip_pool.csv`）两个实时源；补回缺失的 `normalizePort` / `resolveProbePort`
+  （v32 已有调用但没定义，会让「开始优选」直接抛 ReferenceError）。
+- **测试清理**：`test/v30-phase2.test.js` 的版本标题跟进；`test/v1311-sources.test.js` 的
+  「缺组」样本、真实空行 CSV 样本、`/29` 下界 `2a06:98bf::1` 断言补齐。
+- **工作流正本头部**：`ci/workflow-ci-and-build.yml` 头部改成「通用 + 当前版本」口径，
+  发版前仍需人工整份覆盖到 `.github/workflows/ci-and-build.yml`。
+- **安卓 1.3.0**：`android-app/android/app/build.gradle` 的 `versionName` 1.3.0 / `versionCode` 4，
+  跑 `ci/sync-android-www.py` 同步 www。
+- **版本**：桌面 1.3.11 → 1.3.12、网页版 v32 → v33、安卓 1.2.0 → 1.3.0；
+  `updates.json` 的 windows 与 android 条目**保持已发版版本不变**（1.3.11 / 1.2.0），
+  本版不打标签、不发 Release。
+
 v1.3.11 新增（2026-12-05，IPv6 方括号解析 + v5 两个新数据源）：
 
 - **IPv6 候选解析（解析器首次真正支持 v6）**：`parsePoolText` 认 `[2606:4700::1]:443#EDU-v6-HKG`、
