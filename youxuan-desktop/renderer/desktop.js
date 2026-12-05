@@ -1365,11 +1365,29 @@
       if (stopBtn) stopBtn.disabled = true;
       /* 没轮到的条目显式标成「未验（已停止）」；但如果 worker 是同步抛错，
          runPool 只在 results[i] 里放 {__error}，routeResults 里还停在 loading——
-         这种要标「追踪失败」，不能误标成用户停的「未验」。 */
+         这种要标「追踪失败」，不能误标成用户停的「未验」。
+         1.3.8 评审修复（§九 9.4）：中途停止时，本轮没轮到的行不能留上一轮旧值——
+         没开跑的条目在 results 里是 undefined（runPool 注释），开跑后立刻因取消
+         短路的条目是 {cancelled:true}，串行退路用 completed 序号判断；没轮到的
+         统一标「未验（已停止）」，不要只改还停在 loading 的行。 */
       routeOrder.forEach(function (ip, i) {
         var r = routeResults[ip];
-        if (r && !r.loading) return;
         var raw = (res && Array.isArray(res.results)) ? res.results[i] : undefined;
+        if (routeCancel) {
+          var started;
+          if (raw !== undefined) {
+            started = !raw.cancelled;
+          } else if (res && typeof res.completed === "number") {
+            started = i < res.completed;
+          } else {
+            started = true;
+          }
+          if (!started) {
+            routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
+            return;
+          }
+        }
+        if (r && !r.loading) return;
         if (raw && raw.__error) {
           var failed = { ok: false, error: "trace-exception:" + (raw.message || "unknown") };
           routeResults[ip] = failed;

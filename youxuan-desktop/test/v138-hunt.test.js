@@ -284,3 +284,22 @@ test("发版纪律：updates.json 的 windows 仍指已发版的 1.3.7，不提�
   assert.ok(m.windows.downloadUrl.includes("1.3.7"), "下载地址必须与清单版本一致");
   assert.ok(m._note.includes("1.3.7"));
 });
+
+/* ================= ⑧ 1.3.8 评审直接修复 ================= */
+
+test("评审修复 9.5：CUG 备注措辞已改成「未计入三网命中」", () => {
+  const h = fs.readFileSync(HUNT_JS, "utf8");
+  assert.ok(h.includes("路径有优质段（CUG 等）但未计入三网命中"));
+  assert.ok(!h.includes("路径有优质段但不在出境跳后"), "旧措辞不应残留");
+  const hr = fs.readFileSync(path.join(ROOT, "renderer", "tracehunt.js"), "utf8");
+  assert.equal(hr, h, "两份 tracehunt.js 须一致");
+});
+
+test("评审修复 9.4：中途停止时没轮到的行标「未验（已停止）」，不留上一轮旧值", () => {
+  const d = fs.readFileSync(DESKTOP_JS, "utf8");
+  assert.ok(d.includes("没开跑的条目在 results 里是 undefined"), "应按 results 判没轮到");
+  assert.ok(d.includes("started = !raw.cancelled"), "取消短路的伪结果不算真正验过");
+  assert.ok(d.includes("if (routeCancel) {"), "只在取消时清旧值，正常跑完不受影响");
+  const r = fs.readFileSync(RENDERER_JS, "utf8");
+  assert.equal(r, d, "两份 desktop.js 须一致");
+});

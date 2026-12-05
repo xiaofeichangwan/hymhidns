@@ -379,7 +379,7 @@
     if (ruleC && ruleC.unknownHops > 0) notes.push("未判定 " + ruleC.unknownHops + "/" + ruleC.publicHops);
     /* 没命中但有前端精品标签（老字段 premium）时提示一句，避免看表的人以为漏了 */
     if (ruleC && !ruleC.hit && Array.isArray(r.premium) && r.premium.length) {
-      notes.push("路径有优质段但不在出境跳后");
+      notes.push("路径有优质段（CUG 等）但未计入三网命中");
     }
     row.note = notes.join("；");
     return row;
