@@ -142,6 +142,23 @@
     "104.18.46.111",
   ];
 
+  /* meishero 电信档的 12 个 NRT（路由器实测，清单见 premium-hunt-iplists.md §4c；
+     狩猎方案要求优先纳入——硬编码进预设，不靠运行时池状态） */
+  var P0_PRIORITY_NRT = [
+    "172.64.229.66",
+    "172.64.229.82",
+    "172.64.229.96",
+    "172.64.229.118",
+    "172.64.229.120",
+    "172.64.229.144",
+    "172.64.229.155",
+    "172.64.229.159",
+    "172.64.229.166",
+    "172.64.229.180",
+    "172.64.229.191",
+    "172.64.229.225",
+  ];
+
   var P0_PREFIX = "172.64.229.";
   var P0_PER_GROUP = 10; /* 末段 0–255 分 4 段，每段抽 10 个 = 40 */
 
@@ -166,13 +183,24 @@
    * 一个 /24 按末段四段各抽 perGroup 个，段内等间距。
    * opts.priority：优先纳入的 IP（同一 /24 内，.0/.255 会被丢掉；如 meishero 的
    *   NRT 那批）——每段先放这些，再用等间距的补满 perGroup。
+   * opts.keepPriority：永不被截断的优先 IP（priority 本身超每段上限时也保留）。
    * 返回按末段升序排好的 IP 数组。
    */
   function samplePrefix24(prefix, opts) {
     var o = opts || {};
     var perGroup = Math.max(1, Math.round(Number(o.perGroup) || P0_PER_GROUP));
     var pri = Array.isArray(o.priority) ? o.priority : [];
+    var keep = Array.isArray(o.keepPriority) ? o.keepPriority : [];
+    var keepOctets = {};
     var groups = [[], [], [], []];
+
+    keep.forEach(function (ip) {
+      if (!isPrefix24Ip(ip, prefix)) return;
+      var n = lastOctet(ip);
+      if (groupOfLastOctet(n) < 0) return;
+      keepOctets[n] = true;
+    });
+    pri = keep.concat(pri);
 
     pri.forEach(function (ip) {
       if (!isPrefix24Ip(ip, prefix)) return;
@@ -201,7 +229,12 @@
         if (groups[g].indexOf(n) < 0) groups[g].push(n);
       }
       groups[g].sort(function (a, b) { return a - b; });
-      groups[g] = groups[g].slice(0, perGroup);
+      if (groups[g].length > perGroup) {
+        /* 超上限时先保住 keepPriority 的末段，再用其余的补满 */
+        var must = groups[g].filter(function (n) { return keepOctets[n]; });
+        var rest = groups[g].filter(function (n) { return !keepOctets[n]; });
+        groups[g] = must.concat(rest).slice(0, perGroup);
+      }
     }
 
     var out = [];
@@ -213,11 +246,17 @@
 
   /**
    * P0 狩猎测试集：6 个两档重叠 IP + 172.64.229.0/24 抽样 40 个 = 46。
-   * opts.priority：优先纳入的 /24 内 IP（meishero 的 12 个 NRT 有清单时传进来）。
+   * meishero 的 12 个 NRT（P0_PRIORITY_NRT）永远优先纳入；opts.priority 是调用方
+   * 追加的优先 IP（如池里已有的同段 IP）。
    * 返回 { ips, overlap, sampled }。
    */
   function p0Preset(opts) {
-    var sampled = samplePrefix24(P0_PREFIX, opts);
+    var o = opts || {};
+    var sampled = samplePrefix24(P0_PREFIX, {
+      perGroup: o.perGroup,
+      priority: Array.isArray(o.priority) ? o.priority : [],
+      keepPriority: P0_PRIORITY_NRT,
+    });
     return {
       ips: P0_OVERLAP.concat(sampled),
       overlap: P0_OVERLAP.slice(),
@@ -422,6 +461,7 @@
     normalizeTopN: normalizeTopN,
     runPool: runPool,
     P0_OVERLAP: P0_OVERLAP.slice(),
+    P0_PRIORITY_NRT: P0_PRIORITY_NRT.slice(),
     P0_PREFIX: P0_PREFIX,
     P0_PER_GROUP: P0_PER_GROUP,
     samplePrefix24: samplePrefix24,

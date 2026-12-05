@@ -149,7 +149,7 @@ test("rule C：只有一跳优质段 → transit_single_hop", () => {
   assert.equal(rc.consecutive, 1);
 });
 
-test("rule C：优质段出现在出境跳之前不算命中（国内段里的 CN2 不能当国际段证据）", () => {
+test("rule C：优质段本身就是出境跳时算命中（出境跳参与计数）", () => {
   /* 构造：59.43 之后又回到国内 169，出境跳在 169 之后 */
   const rc = nr.evaluateRuleC([
     hop(1, "59.43.10.1", { carrier: "ct", tier: "premium", label: "CN2" }),
@@ -274,6 +274,28 @@ test("P0 预设：池里已有的 /24 IP（如 meishero 那批 NRT）优先占�
   assert.ok(p.sampled.indexOf("172.64.229.0") < 0, ".0 必须排除");
   assert.ok(p.sampled.indexOf("172.64.229.255") < 0, ".255 必须排除");
   assert.equal(new Set(p.sampled).size, 40);
+  assert.equal(p.ips.length, 46);
+});
+
+test("P0 预设：默认就含 meishero 的 12 个 NRT（硬编码优先纳入，不靠池状态）", () => {
+  const p = HUNT.p0Preset();
+  HUNT.P0_PRIORITY_NRT.forEach((ip) => {
+    assert.ok(p.sampled.indexOf(ip) >= 0, ip + " 应在默认抽样里");
+  });
+  assert.equal(p.sampled.length, 40);
+  assert.equal(p.ips.length, 46);
+});
+
+test("P0 预设：优先 IP 超出每段上限时 meishero 的 12 个也不被截断", () => {
+  /* 第 3 段（128–191）塞 8 个小末段优先 IP + 该段 6 个 meishero = 14 个优先，超 10 个上限 */
+  const pri = ["172.64.229.128", "172.64.229.129", "172.64.229.130", "172.64.229.131",
+    "172.64.229.132", "172.64.229.133", "172.64.229.134", "172.64.229.135"];
+  const p = HUNT.p0Preset({ priority: pri });
+  ["172.64.229.144", "172.64.229.155", "172.64.229.159",
+    "172.64.229.166", "172.64.229.180", "172.64.229.191"].forEach((ip) => {
+    assert.ok(p.sampled.indexOf(ip) >= 0, ip + " 是优先纳入的，不应被截断");
+  });
+  assert.equal(p.sampled.length, 40);
   assert.equal(p.ips.length, 46);
 });
 
@@ -470,14 +492,14 @@ test("安卓版本：1.2.0 / versionCode 3（build.gradle 与 package.json 两�
   assert.equal(pkg.version, "1.2.0");
 });
 
-test("updates.json：android.releaseNotes 不再声称 1.1.0 能应用内检查更新，且不写不存在的资产", () => {
+test("updates.json：android 条目指向已发版的 1.2.0 资产，releaseNotes 不再声称 1.1.0 能应用内检查更新", () => {
   const m = JSON.parse(fs.readFileSync(UPDATES, "utf8"));
-  assert.equal(m.android.version, "1.1.0", "未发版前 android 条目仍应指向可下载的 1.1.0");
-  assert.ok(m.android.downloadUrl.includes("youxuan-android-1.1.0-debug.apk"));
-  assert.ok(!m.android.downloadUrl.includes("1.2.0"), "1.2.0 资产还不存在，写了就是 404");
+  const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
+  assert.equal(m.android.version, pkg.version, "清单 android.version 应与 android-app/package.json 一致");
+  assert.ok(m.android.downloadUrl.includes("youxuan-android-" + m.android.version + "-debug.apk"), "下载地址应与版本号一致");
   assert.ok(!/应用内检查更新（每天最多一次/.test(m.android.releaseNotes), "旧文案把没接上的功能说成有");
   assert.ok(m.android.releaseNotes.includes("1.2.0 起应用内检查更新与下载可用"));
-  assert.ok(m._note.includes("1.3.7"), "_note 应说明 1.3.7 尚未打标签");
+  assert.ok(m._note.includes("1.3.7"), "_note 应说明 1.3.7 状态");
 });
 
 /* ================= 8. 版本号与发版链路 ================= */

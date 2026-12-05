@@ -1428,8 +1428,8 @@
     });
   }
 
-  /* 池里已有的 172.64.229.* 当作优先样本（例如先拉过 meishero 那批 NRT），
-     没有也不影响：纯均匀抽样 40 个，事后再看 /24 内相关性。 */
+  /* 池里已有的 172.64.229.* 追加为优先样本；meishero 的 12 个 NRT 已由
+     tracehunt.js 的 P0_PRIORITY_NRT 内置优先纳入，池空也不影响。 */
   function huntPriorityIps() {
     var H = huntModule();
     var out = [];
