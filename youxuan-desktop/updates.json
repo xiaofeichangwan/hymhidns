@@ -1,5 +1,5 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（2026-12-05 v1.3.6 已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。1.3.7 开发完成但尚未打标签：本文件仍指向线上可下载的 1.3.6 exe 与 1.1.0 APK，故意不写 1.3.7 / 1.2.0 的地址（资产还不存在，写了就是 404）。打 v1.3.7 标签后会自动变成 windows 1.3.7 + android 1.2.0。releaseNotes 目前仍靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7 均已实测自动回写成功；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.7 + android 1.2.0（v1.3.7 已发版，Release 标记 Latest）。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.2.0-debug.apk",
     "minVersion": "1.0.0",
@@ -12,7 +12,7 @@
   "windows": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.7-portable.exe",
     "minVersion": "1.1.0",
-    "releaseNotes": "1.3.6：逐端口探测（条目自带端口 > 探测端口 > 443，非 443 写进 URL、直连失败不否决 443）；扫描→候选→通过→达标 阶段漏斗与总耗时；出站端点校验（回环/内网/链路本地/云元数据/CGNAT/非 http(s) 一律拦下）；更新下载进度条；轻量金丝雀巡检（到点只复测边缘池，池空自动补货，不弹窗不写历史）。安卓 1.1.0 与桌面渲染器同步（端口透传、www 由 ci/sync-android-www.py 生成）。网页版同步端口解析 / 漏斗 / 出站校验。",
+    "releaseNotes": "1.3.7：路由追踪并发 1–5 路（默认 4，可随时停止，面板顺序按目标列表固定）；Rule C 判定出境跳后的 CN2/CUII/CMIN2，分高/中/低置信，全超时或全私网路径标「未判定」并写明原因；狩猎记录表九列（IP/线路/时段/跳数/出境跳/优质ASN/置信度/延迟/备注），可导出 CSV（UTF-8 BOM）或复制 Markdown；P0 预设 46 条「导入并验」直接开验、不被 Top N 抽走；Top N 上限 30→100；冻结 223.120.* 的 CMIN2 前缀映射，只认实查 ASN（AS58807 CMIN2 / AS58453 CMI）；安卓 1.2.0：应用内检查更新与下载桥接补齐（下载后校验 SHA256，对上才开系统安装器，不静默安装）；测试用自签证书改为运行时生成，仓库不再带私钥；网页版同步 v32。",
     "sha256": "f6696c75b315e2fbcde72e5563199732c94f30c80f30af9b118d0de78575cf0c",
     "version": "1.3.7"
   }
