@@ -1293,6 +1293,16 @@
     var n = H ? H.normalizeTopN(val("yxRouteTopN")) : ROUTE_TOP_DEFAULT;
     var list = keptResults().slice(0, n);
     if (!list.length) { toast("还没有可验的结果，先跑一次优选"); return Promise.resolve(); }
+    return traceList(list.map(function (x) { return x.ip; }));
+  }
+
+  /* 验一个明确的 IP 列表（保留名单 Top N / P0 46 条都走这里） */
+  function traceList(ips) {
+    if (!window.__yxRouteReady) { toast("当前端不支持原生路由追踪"); return Promise.resolve(); }
+    if (routeRunning) { toast("正在验路由，等这一轮跑完"); return Promise.resolve(); }
+    var H = huntModule();
+    var list = (ips || []).map(function (ip) { return { ip: ip }; });
+    if (!list.length) return Promise.resolve();
     var conc = H ? H.normalizeConcurrency(val("yxRouteConc") || DS.routeConcurrency, list.length) : 1;
     routeRunning = true;
     routeCancel = false;
@@ -1444,8 +1454,19 @@
     try { renderSources(); } catch (e) { /* ignore */ }
     try { renderRegions(); } catch (e) { /* ignore */ }
     log("P0 狩猎测试集：" + preset.ips.length + " 个（新增 " + res.added + "，已在池 " + res.dup + "）", "ok");
-    toast("已导入 P0 46 条：新增 " + res.added + " 个，候选池现在 " + pool.size + " 个。去总览跑一次优选，回来点「验 Top 100」");
-    routeStatus("P0 46 条已进候选池（6 个重叠 + 172.64.229.0/24 抽样 40）。跑一次优选后把取前改成 100，一轮跑完。");
+    if (routeRunning) {
+      /* 正在跑别的就只导入，不去抢那一轮（否则 traceList 会直接返回） */
+      toast("已导入 P0 46 条（候选池现在 " + pool.size + " 个）；等当前这轮验完再点一次就会直接开验");
+      routeStatus("P0 46 条已进候选池。当前有一轮在跑，跑完后再点一次「导入并验 P0 46 条」。");
+      return;
+    }
+    /* 直接验这 46 条：路由追踪不依赖先跑优选，一条命令就是一次去程，没有候选池延迟数据也能跑。
+       这样第 1 轮不会因为池里还有别的 IP 而被「Top N」抽走，记录表也正好是这 46 行。 */
+    toast("已导入 P0 46 条（新增 " + res.added + " 个），正在开验这 46 条…");
+    traceList(preset.ips).then(function () {
+      var s = huntModule() ? huntModule().summarizeRows(huntRows()) : null;
+      if (s) log("P0 46 条验完：" + s.total + " 条，命中 " + s.hit + "（high " + s.high + "），失败 " + s.failed, "ok");
+    });
   }
 
   function initRouteSection() {

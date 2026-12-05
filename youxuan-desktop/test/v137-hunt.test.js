@@ -286,6 +286,7 @@ test("Top N 上限放到 100（46 个 P0 IP 一轮跑完），默认仍是 10", 
   const html = fs.readFileSync(RENDERER, "utf8");
   assert.match(html, /id="yxRouteTopN" min="1" max="100"/);
   assert.match(html, /id="yxRouteConc" min="1" max="5" value="4"/);
+  assert.ok(html.includes("导入并验 P0 46 条"), "P0 按钮文案应说清会直接开验");
 });
 
 /* ================= 5. 记录表 ================= */
@@ -398,6 +399,9 @@ test("接线：desktop.js 用 runPool 跑并发、有停止开关、顺序在开
   /* 没有 tracehunt.js 时还能退回串行，不能因为少个文件就不能验 */
   assert.ok(d.includes("没加载 tracehunt.js"), "应保留串行兜底");
   assert.ok(d.includes("importP0Preset"));
+  /* 导入不只是进候选池：直接开验这 46 条，不依赖先跑一次优选、也不会被 Top N 抽走 */
+  assert.ok(d.includes("traceList(preset.ips)"), "导入后应直接验这 46 条");
+  assert.ok(d.includes("function traceList(ips)"));
   assert.ok(d.includes("exportHuntCsv"));
   assert.ok(d.includes("exportHuntMarkdown"));
   assert.ok(d.includes("addToPool(entries, \"hunt-p0\")"));
