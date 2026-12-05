@@ -24,15 +24,17 @@
  *
  * 在线查询（只在没装 nexttrace 或 nexttrace 没给 ASN 时才发）：
  *   ipwho.is（HTTPS，免费、无 key，返回 connection.asn / org / isp）→
- *   失败才试 ip-api.com（HTTP，免费版 45 次/分钟）。结果按 IP 进内存缓存，
- *   同一跳不再重复查；每条查询 2.5 秒超时，整轮还有总预算（默认 6 秒），
- *   超预算就把剩下的跳按“未判定”返回——**绝不为了补 ASN 把界面卡住**。
+ *   失败才试 ipapi.co（HTTPS，免费、无 key，返回 asn / org）。
+ *   **一律 HTTPS**：早先的 ip-api.com 明文 HTTP 备援已删除（明文会被中间人
+ *   改写 ASN 标签，也会在浏览器/网关侧被拦），代码里不再留 http 分支。
+ *   结果按 IP 进内存缓存，同一跳不再重复查；每条查询 2.5 秒超时，整轮还有
+ *   总预算（默认 6 秒），超预算就把剩下的跳按“未判定”返回——**绝不为了补
+ *   ASN 把界面卡住**。
  */
 "use strict";
 
 const { execFile } = require("child_process");
 const https = require("https");
-const http = require("http");
 
 /* ================= 常量 ================= */
 
@@ -55,7 +57,9 @@ const ASN_TABLE = {
   17621: { carrier: "cu", tier: "backbone", label: "169" },
   17816: { carrier: "cu", tier: "backbone", label: "169" },
   58807: { carrier: "cm", tier: "premium", label: "CMIN2" },
-  9808: { carrier: "cm", tier: "backbone", label: "CMI" },
+  /* AS9808 是中国移动国内骨干 CMNET，不是国际出口 CMI（评审纠偏，2026-12-05）；
+     国际出口/境外段才是 AS58453 / AS56040（CMI）。 */
+  9808: { carrier: "cm", tier: "backbone", label: "CMNET" },
   58453: { carrier: "cm", tier: "backbone", label: "CMI" },
   56040: { carrier: "cm", tier: "backbone", label: "CMI" },
   13335: { carrier: null, tier: "cdn", label: "Cloudflare" },
@@ -72,16 +76,19 @@ const CARRIER_NAMES = { ct: "电信", cu: "联通", cm: "移动" };
  * 官方名字），asn 给 0，所以 CN2 主要靠网段 + org 关键词识别。
  */
 const SEGMENT_RULES = [
-  { re: /^59\.43\.(1[89]\d)\./, carrier: "ct", tier: "premium", label: "CN2 GIA" },
+  /* 59.43.* 统一保守标 CN2：仅凭网段/AS4809 分不出 GT 还是 GIA，
+     界面说明也是这个口径（2026-12-05 评审：去掉 59.43.18x/19x 硬标 GIA）。 */
   { re: /^59\.43\./, carrier: "ct", tier: "premium", label: "CN2" },
   { re: /^210\.51\./, carrier: "cu", tier: "premium", label: "CUII" },
   { re: /^218\.105\./, carrier: "cu", tier: "premium", label: "CUII" },
   { re: /^223\.120\./, carrier: "cm", tier: "premium", label: "CMIN2" },
   { re: /^202\.97\./, carrier: "ct", tier: "backbone", label: "163" },
   { re: /^219\.158\./, carrier: "cu", tier: "backbone", label: "169" },
-  { re: /^221\.183\./, carrier: "cm", tier: "backbone", label: "CMI" },
-  { re: /^221\.176\./, carrier: "cm", tier: "backbone", label: "CMI" },
-  { re: /^211\.136\./, carrier: "cm", tier: "backbone", label: "CMI" },
+  /* 221.183 / 221.176 / 211.136 都是中国移动国内骨干 CMNET 的网段（AS9808），
+     与 AS58453/56040 的国际出口 CMI 区分开。 */
+  { re: /^221\.183\./, carrier: "cm", tier: "backbone", label: "CMNET" },
+  { re: /^221\.176\./, carrier: "cm", tier: "backbone", label: "CMNET" },
+  { re: /^211\.136\./, carrier: "cm", tier: "backbone", label: "CMNET" },
 ];
 
 /* 在线查询只给 org/isp 时按关键词判运营商（顺序敏感） */
@@ -89,7 +96,8 @@ const ORG_RULES = [
   { re: /next\s*carrying|cn2|4809/i, carrier: "ct", tier: "premium", label: "CN2" },
   { re: /china\s*telecom|chinatelecom|chinanet|中国电信/i, carrier: "ct", tier: "backbone", label: "163" },
   { re: /china\s*unicom|chinaunicom|unicom|中国联通|中国网通/i, carrier: "cu", tier: "backbone", label: "169" },
-  { re: /china\s*mobile|cmi|中国移动/i, carrier: "cm", tier: "backbone", label: "CMI" },
+  { re: /china\s*mobile\s*international|cmi/i, carrier: "cm", tier: "backbone", label: "CMI" },
+  { re: /china\s*mobile|中国移动/i, carrier: "cm", tier: "backbone", label: "CMNET" },
 ];
 
 /* ================= IP 工具 ================= */
@@ -411,8 +419,9 @@ function summarizeRoute(hops) {
       if (h.carrier && carriers.indexOf(h.carrier) < 0) carriers.push(h.carrier);
       continue;
     }
-    /* 同一运营商只报一次：有更具体的说法（CN2 GIA / CMIN2）时换掉笼统的 */
-    if (h.label && /GIA|CMIN2|CUII|CUG/.test(h.label) && !/GIA|CMIN2|CUII|CUG/.test(prev.label)) {
+    /* 同一运营商只报一次：有更具体的说法（CMIN2 / CUII / CUG）时换掉笼统的；
+     CN2 不再硬拆 GT/GIA（见 SEGMENT_RULES），所以这里也不再拿 GIA 做优先级。 */
+    if (h.label && /CMIN2|CUII|CUG/.test(h.label) && !/CMIN2|CUII|CUG/.test(prev.label)) {
       prev.label = h.label;
       prev.ip = h.ip;
     }
@@ -453,12 +462,13 @@ function defaultHttpGetText(url, timeoutMs) {
       reject(new Error("bad-url"));
       return;
     }
-    const lib = u.protocol === "https:" ? https : u.protocol === "http:" ? http : null;
-    if (!lib) {
-      reject(new Error("bad-protocol"));
+    /* 只允许 HTTPS：ASN 标签走明文 HTTP 会被中间人改写，也过不了有些网关。
+       想加新查询源就加 https 地址，不要在这里开 http 口子。 */
+    if (u.protocol !== "https:") {
+      reject(new Error("https-only"));
       return;
     }
-    const req = lib.get(u, { timeout: timeoutMs, headers: { "User-Agent": "youxuan-desktop/route" } }, (res) => {
+    const req = https.get(u, { timeout: timeoutMs, headers: { "User-Agent": "youxuan-desktop/route" } }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         reject(new Error("http-" + res.statusCode));
@@ -488,42 +498,49 @@ function defaultHttpGetText(url, timeoutMs) {
  * 返回 {asn, org, isp, cc} 或 null。任何失败都静默返回 null——追踪结果里
  * 少一个 ASN 标签没关系，卡住或抛错才不行。
  */
-async function lookupAsn(ip, deps) {
-  if (!isIPv4(ip) || isPrivateIp(ip)) return null;
-  if (asnCache.has(ip)) return asnCache.get(ip);
-  const timeoutMs = (deps && deps.timeoutMs) || ROUTE_LOOKUP_TIMEOUT_MS;
-  let out = null;
-  try {
-    const text = await httpGetText("https://ipwho.is/" + ip, timeoutMs, deps);
-    const j = JSON.parse(text);
-    if (j && j.success !== false) {
+/* 全部是 HTTPS 源（顺序 = 尝试顺序）：ipwho.is 主查询，ipapi.co 备援。
+   两家都免费、无 key；一个 IP 查失败才试下一家，都失败就静默返回 null。 */
+const ASN_LOOKUP_PROVIDERS = [
+  {
+    name: "ipwho.is",
+    url: (ip) => "https://ipwho.is/" + ip,
+    parse: (j) => {
+      if (!j || j.success === false) return null;
       const c = j.connection || {};
       const asn = parseAsnNumber(c.asn);
       const org = typeof c.org === "string" ? c.org : "";
       const isp = typeof c.isp === "string" ? c.isp : "";
       const cc = typeof j.country_code === "string" ? j.country_code : "";
-      if (asn || org || isp) out = { asn, org, isp, cc };
-    }
-  } catch (e) {
-    out = null;
-  }
-  if (!out) {
-    /* 只在 ipwho.is 完全没给出信息时才打第二枪（免费版 45 次/分钟） */
+      return (asn || org || isp) ? { asn, org, isp, cc } : null;
+    },
+  },
+  {
+    name: "ipapi.co",
+    url: (ip) => "https://ipapi.co/" + ip + "/json/",
+    parse: (j) => {
+      if (!j || j.error) return null;
+      const asn = parseAsnNumber(j.asn);
+      const org = typeof j.org === "string" ? j.org : "";
+      const isp = typeof j.org === "string" ? j.org : "";
+      const cc = typeof j.country_code === "string" ? j.country_code : "";
+      return (asn || org) ? { asn, org, isp, cc } : null;
+    },
+  },
+];
+
+async function lookupAsn(ip, deps) {
+  if (!isIPv4(ip) || isPrivateIp(ip)) return null;
+  if (asnCache.has(ip)) return asnCache.get(ip);
+  const timeoutMs = (deps && deps.timeoutMs) || ROUTE_LOOKUP_TIMEOUT_MS;
+  let out = null;
+  for (const p of ASN_LOOKUP_PROVIDERS) {
     try {
-      const text = await httpGetText("http://ip-api.com/json/" + ip + "?fields=status,countryCode,as,asname,isp", timeoutMs, deps);
-      const j = JSON.parse(text);
-      if (j && j.status === "success") {
-        out = {
-          asn: parseAsnNumber(j.as),
-          org: typeof j.asname === "string" ? j.asname : "",
-          isp: typeof j.isp === "string" ? j.isp : "",
-          cc: typeof j.countryCode === "string" ? j.countryCode : "",
-        };
-        if (!out.asn && !out.org && !out.isp) out = null;
-      }
+      const text = await httpGetText(p.url(ip), timeoutMs, deps);
+      out = p.parse(JSON.parse(text));
     } catch (e) {
       out = null;
     }
+    if (out) break;
   }
   cacheSet(ip, out);
   return out;

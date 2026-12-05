@@ -164,11 +164,25 @@ test("classifyHop: AS4809 / AS9929 / AS58807 分别是电信 / 联通 / 移动�
   }
 });
 
-test("classifyHop: 59.43.* 没有 ASN 也认成电信 CN2；59.43.18x 判 CN2 GIA", () => {
+test("classifyHop: AS9808 是国内骨干 CMNET，不是国际出口 CMI；AS58453 仍是 CMI", () => {
+  /* 2026-12-05 评审纠偏：AS9808 = 中国移动国内骨干 CMNET；AS58453 / AS56040 = 国际出口 CMI；
+     AS58807 = CMIN2（精品）。 */
+  const domestic = nr.classifyHop("8.8.8.8", { asn: 9808 });
+  assert.equal(domestic.carrier, "cm");
+  assert.equal(domestic.tier, "backbone");
+  assert.equal(domestic.label, "CMNET");
+  assert.equal(nr.classifyHop("8.8.8.8", { asn: 58453 }).label, "CMI");
+  assert.equal(nr.classifyHop("8.8.8.8", { asn: 56040 }).label, "CMI");
+  assert.equal(nr.classifyHop("8.8.8.8", { asn: 58807 }).label, "CMIN2");
+});
+
+test("classifyHop: 59.43.* 没有 ASN 也认成电信 CN2；59.43.18x 不再硬标 CN2 GIA", () => {
+  /* 2026-12-05 评审：仅凭 59.43.18x/19x 网段没有充分依据分 GT/GIA，统一保守标 CN2，
+     与界面说明「仅凭 AS4809/网段不硬拆 GT/GIA」一致 */
   const gia = nr.classifyHop("59.43.186.1", null);
   assert.equal(gia.carrier, "ct");
   assert.equal(gia.tier, "premium");
-  assert.equal(gia.label, "CN2 GIA");
+  assert.equal(gia.label, "CN2");
   assert.equal(gia.source, "segment");
   const gt = nr.classifyHop("59.43.80.1", null);
   assert.equal(gt.label, "CN2");
@@ -185,10 +199,10 @@ test("classifyHop: 210.51.* 与 218.105.* 是联通 CUII，223.120.* 是移动 C
   }
 });
 
-test("classifyHop: 普通骨干段不算精品——202.97=163、219.158=169、221.183=CMI", () => {
+test("classifyHop: 普通骨干段不算精品——202.97=163、219.158=169、221.183=CMNET", () => {
   assert.equal(nr.classifyHop("202.97.1.1", null).label, "163");
   assert.equal(nr.classifyHop("219.158.1.1", null).label, "169");
-  assert.equal(nr.classifyHop("221.183.1.1", null).label, "CMI");
+  assert.equal(nr.classifyHop("221.183.1.1", null).label, "CMNET");
   for (const ip of ["202.97.1.1", "219.158.1.1", "221.183.1.1"]) {
     assert.equal(nr.classifyHop(ip, null).tier, "backbone", ip + " 应为骨干段");
   }
@@ -196,7 +210,7 @@ test("classifyHop: 普通骨干段不算精品——202.97=163、219.158=169、2
 
 test("classifyHop: 网段优先于在线查询给错的 ASN（59.43 报成 0 时仍判 CN2）", () => {
   const c = nr.classifyHop("59.43.186.1", { asn: 0, org: "Chinatelecom Next Carrying Network backbone", isp: "" });
-  assert.equal(c.label, "CN2 GIA");
+  assert.equal(c.label, "CN2");
   assert.equal(c.tier, "premium");
 });
 
@@ -231,15 +245,15 @@ test("isPrivateIp: 内网 / 回环 / CGNAT 不查 ASN；公网不算私网", () 
   }
 });
 
-test("summarizeRoute: 同一运营商只报一次，优先更具体的 CN2 GIA；空路径如实说没命中", () => {
+test("summarizeRoute: 同一运营商只报一次，优先更具体的 CMIN2；空路径如实说没命中", () => {
   const hits = nr.summarizeRoute([
-    { ip: "59.43.80.1", tier: "premium", carrier: "ct", label: "CN2" },
-    { ip: "59.43.186.1", tier: "premium", carrier: "ct", label: "CN2 GIA" },
+    { ip: "223.120.1.1", tier: "premium", carrier: "cm", label: "CMIN2" },
+    { ip: "223.120.2.1", tier: "premium", carrier: "cm", label: "CMIN2" },
     { ip: "202.97.1.1", tier: "backbone", carrier: "ct", label: "163" },
   ]);
   assert.equal(hits.premium.length, 1);
-  assert.equal(hits.premium[0].label, "CN2 GIA");
-  assert.deepEqual(hits.carriers, ["ct"]);
+  assert.equal(hits.premium[0].label, "CMIN2");
+  assert.deepEqual(hits.carriers, ["cm"]);
   const none = nr.summarizeRoute([{ ip: "202.97.1.1", tier: "backbone", carrier: "ct", label: "163" }]);
   assert.equal(none.premium.length, 0);
   assert.match(none.text, /去程未见三网精品段/);
@@ -298,7 +312,7 @@ test("traceRoute: Windows 没装 nexttrace 时用 tracert -d -w 800 -h 18", asyn
   assert.equal(calls.run[0].cmd, "tracert");
   assert.deepEqual(calls.run[0].args, ["-d", "-w", "800", "-h", "18", "1.1.1.1"]);
   assert.equal(r.hops[3].ip, "59.43.182.9");
-  assert.equal(r.hops[3].label, "CN2 GIA");
+  assert.equal(r.hops[3].label, "CN2");
 });
 
 test("traceRoute: 有 nexttrace 时优先它（--json -m 18），并读每跳自带 ASN", async () => {
@@ -312,7 +326,7 @@ test("traceRoute: 有 nexttrace 时优先它（--json -m 18），并读每跳自
   assert.equal(calls.run[0].cmd, "/usr/local/bin/nexttrace");
   assert.deepEqual(calls.run[0].args, ["--json", "-m", "18", "1.1.1.1"]);
   assert.equal(r.hops[2].asn, 4809);
-  assert.equal(r.hops[2].label, "CN2 GIA");
+  assert.equal(r.hops[2].label, "CN2");
   assert.equal(r.hops[3].tier, "cdn");
   assert.deepEqual(calls.lookups, []); /* nexttrace 自带 ASN，不再在线查 */
 });
@@ -384,6 +398,31 @@ test("traceRoute: lookup:false 时完全不发在线查询（离线可用）", a
   assert.equal(r.ok, true);
   assert.equal(calls.lookups.length, 0);
   assert.equal(r.hops[1].timeout, true);
+});
+
+test("lookupAsn: 主查询 ipwho.is、备援 ipapi.co，全部 HTTPS；不发任何明文 http 请求", async () => {
+  nr.resetCaches();
+  const urls = [];
+  const deps = {
+    httpGetText: async (url) => {
+      urls.push(url);
+      if (url.indexOf("ipwho.is") >= 0) throw new Error("blocked");
+      return JSON.stringify({ asn: "AS9808", org: "China Mobile Communications Group", country_code: "CN" });
+    },
+  };
+  const info = await nr.lookupAsn("221.183.1.9", deps);
+  assert.equal(info.asn, 9808);
+  assert.match(info.org, /China Mobile/);
+  assert.equal(urls.length, 2);
+  for (const u of urls) assert.equal(new URL(u).protocol, "https:", u);
+  assert.ok(urls[0].indexOf("https://ipwho.is/") === 0, urls[0]);
+  assert.ok(urls[1].indexOf("https://ipapi.co/") === 0, urls[1]);
+});
+
+test("lookupAsn: 两家都失败时静默返回 null，不抛错", async () => {
+  nr.resetCaches();
+  const deps = { httpGetText: async () => { throw new Error("offline"); } };
+  assert.equal(await nr.lookupAsn("221.183.1.10", deps), null);
 });
 
 test("traceRoute: 系统里根本没有 traceroute 时返回 no-route-tool（与 trace-failed 分开）", async () => {
