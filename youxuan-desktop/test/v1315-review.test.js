@@ -10,7 +10,7 @@
  *     cfhub 的 published / national v4 硬跳过保留不删；
  *  ④ 稳定性复测（借鉴 MIKASA v1.1.1 想法、代码原创）：纯函数口径、只展示不改判定、0–5 轮、桌面接线；
  *  ⑤ 手动停止保留结果：finishStoppedRun 在四处停止分支接管、结果可看可导、仍不写历史/不发通知；
- *  ⑥ 结果复制默认带端口（含 IPv6 方括号）；⑦ 版本与发版纪律（updates.json / .github 工作流不动）。
+ *  ⑥ 结果复制默认带端口（含 IPv6 方括号）；⑦ 版本与发版纪律（updates.json 不超前、.github 副本口径合法）。
  *
  * 全部离线：渲染器与网页版函数从交付文件原样抽出，桌面阶段函数用桩探测跑行为。
  */
@@ -556,7 +556,7 @@ test("1.3.15 ⑦：安卓 www / assets 已按新徽标与本次改动同步，�
 });
 
 /* 1.3.15 评审修复（F1）：同 v1314 文件——原来写死 "1.3.14" / "1.3.2"，发版回写后必红；改成不变量（见该文件注释）。 */
-test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），.github 工作流不动", () => {
+test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），.github 副本口径合法且不超前", () => {
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
   const cmp = (a, b) => {
     const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
@@ -572,11 +572,17 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
   assert.match(up.android.version, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
   assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
   assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
-  /* GitHub App 没有 workflows 权限：本版只改 ci/ 正本，.github 副本等发版前由 Lei 手动覆盖 */
+  /* GitHub App 没有 workflows 权限：本版只改 ci/ 正本，.github 副本由发版前人工覆盖。
+     原来这里断言副本仍是 1.3.14，人工覆盖后必红（且与发版闸门矛盾）。
+     改成不变量：副本存在、头部「当前口径」是合法三端声明，且版本落在 [1.3.14, package.json] 区间——
+     发版前（未覆盖）与发版后（已覆盖）都恒成立，下一轮 1.3.16 开发时也不会误红。 */
   const wf = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(wf.includes("当前口径：1.3.15（网页版 v36 / 安卓 1.3.3）"), "工作流正本头部没跟进");
   const gh = fs.readFileSync(path.join(ROOT, "..", ".github", "workflows", "ci-and-build.yml"), "utf8");
-  assert.ok(gh.includes("当前口径：1.3.14"), ".github 副本本版不应被改（GitHub App 无 workflows 权限）");
+  const m = gh.match(/当前口径：(\d+\.\d+\.\d+)（网页版 v(\d+) \/ 安卓 (\d+\.\d+\.\d+)）/);
+  assert.ok(m, ".github 副本缺少合法的「当前口径：X.Y.Z（网页版 vNN / 安卓 X.Y.Z）」三端声明");
+  assert.ok(cmp(m[1], "1.3.14") >= 0, ".github 副本口径不能低于 1.3.14（从 1.3.14 起头部跟版本走）");
+  assert.ok(cmp(m[1], pkg.version) <= 0, ".github 副本口径不能超前于 package.json 当前版本");
 });
 
 test("1.3.15 ⑦：package.json 的 test 脚本已收录本文件", () => {
