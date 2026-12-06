@@ -617,7 +617,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **替换式刷新（MIKASA v1.1.1）**：`refreshReplace`（默认关）+ 优质源卡片「刷新方式」+ 纯函数
   `qualityReplaceDrop(pool, srcOfIp, keepIps, "quality")`；只删「上一轮优质源写入、本轮未再出现」的条目，
   手动粘贴 / 反代 / 狩猎来源保留。上游是每个来源族都直接覆盖，我们的来源族（CM / FOFA / Censys / 网络链接）
-  没有一一对应的独立池，先只在优质源上提供该模式，其余来源继续合并，等需要再逐族评估。
+  没有一一对应的独立池，先只在优质源上提供该模式，其余来源继续合并，等有需要再逐族评估。
 - **DNS 半成功（CFST-GUI v2.2.7 的 `half_success`）**：`dns.js` 三个 provider 的 `applyPlan` 一条失败后
   继续下一条，统一用 `applySummary()` 返回 `{ok:false, half:true, applied, failed}`；桌面版手动推送、
   定时自动推送都按「🟡 半成功：成功 N 条，失败 M 条」记日志/提示，且不解锁定时自动推送。
