@@ -337,6 +337,14 @@ test("1.3.15 ④：稳定标签只展示、标题写明不参与判定；档位�
     assert.ok(mid.includes("稳定 50%"), name);
     assert.ok(good.includes("var(--good)"), name + " 100% 应绿色");
     assert.ok(mid.includes("var(--bad)"), name + " <60% 应红色");
+    /* 1.3.15 评审修复：黄带断言（P2 注记：60–89% 仅 ≥3 轮可达，默认 1 轮无黄带）+ 未完成态断言（P1） */
+    const yellow = H.stabTagHtml({ stab: { rounds: 4, ok: 3, pct: 75 } });
+    assert.ok(yellow.includes("稳定 75%"), name + " 75% 应显示");
+    assert.ok(yellow.includes("#f5b84c"), name + " 60–89% 应黄色");
+    const aborted = H.stabTagHtml({ stab: { rounds: 5, ok: 2, pct: null, state: "aborted" } });
+    assert.ok(aborted.includes("未完成"), name + " 中途停止应标未完成");
+    assert.ok(!aborted.includes("稳定 40%"), name + " 未完成不得显示半成品百分比");
+    assert.ok(aborted.includes("var(--dim)"), name + " 未完成用灰色");
     assert.ok(good.includes("不参与保留名单与排序判定"), name + " 标题要写清只作参考");
   }
 });
@@ -409,6 +417,37 @@ test("1.3.15 ④：稳定性轮的三个约束——0 轮不探测、无候选�
   assert.ok(r.logs.some((m) => m.includes("没有下载测速通过的候选")));
   r = await run({ stabilityRounds: 2 }, one, { aborted: true });
   assert.equal(r.probes.length, 0, "已停止时不再开新探测");
+});
+
+test("1.3.15 ④：稳定性复测中途停止——在飞候选不写半成品百分比、标未完成、不计完成（行为级，评审修复 P1）", async () => {
+  const fn = extractAssignedFunction(desktopJs, "__yxStabilityStage");
+  const roundsFn = extractAssignedFunction(desktopJs, "__yxStabilityRounds");
+  const probes = [], logs = [];
+  const signal = { aborted: false };
+  const byIp = new Map([["1.1.1.1", { ip: "1.1.1.1", ok: true, dl: 20 }]]);
+  const sandbox = {
+    console, Math, Promise, window: {}, DS: { stabilityRounds: 5 },
+    log: (m, lv) => logs.push({ m, lv }), renderRanking: () => {},
+    probeOnce: async (ip) => {
+      probes.push(ip);
+      /* 前 2 轮成功，第 2 轮返回后点停止；后 3 轮应被每轮步骤的 aborted 检查拦下 */
+      if (probes.length === 2) signal.aborted = true;
+      return 30;
+    },
+    stabilityCandidatesOf: (map) => Array.from(map.values()).filter((r) => r && r.ok && r.dl > 0),
+    stabilityPctOf: (ok, r) => (r > 0 ? Math.round(ok / r * 100) : null),
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(roundsFn + "\n" + fn, sandbox);
+  await sandbox.window.__yxStabilityStage(byIp, signal);
+  assert.equal(probes.length, 2, "停止后不再开新探测");
+  const r = byIp.get("1.1.1.1");
+  assert.equal(r.stab.state, "aborted", "中途停止应标未完成态");
+  assert.equal(r.stab.pct, null, "未完成不得写半成品百分比");
+  assert.equal(r.stab.ok, 2, "已跑轮数如实保留");
+  assert.equal(r.stab.rounds, 5, "总轮数如实保留");
+  assert.ok(logs.some((x) => x.m.includes("只测了 0/1 个")), "完成数不得把未完成候选计入");
+  assert.ok(!logs.some((x) => x.m.includes("稳定性复测完成")), "中途停止不得记完成日志");
 });
 
 test("1.3.15 ④：接线顺序——下载段 → 稳定性段 → WS 段，且停止分支在写 runs 之前", () => {
@@ -516,13 +555,23 @@ test("1.3.15 ⑦：安卓 www / assets 已按新徽标与本次改动同步，�
   }
 });
 
-test("1.3.15 ⑦：updates.json 不动（windows 1.3.14 / android 1.3.2），.github 工作流不动", () => {
+/* 1.3.15 评审修复（F1）：同 v1314 文件——原来写死 "1.3.14" / "1.3.2"，发版回写后必红；改成不变量（见该文件注释）。 */
+test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），.github 工作流不动", () => {
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
-  assert.equal(up.windows.version, "1.3.14", "1.3.15 未发版，清单 windows 不能提前改");
-  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-1.3.14-portable.exe"));
-  assert.equal(up.android.version, "1.3.2", "安卓 1.3.3 未发版，清单不能提前改");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-1.3.2-debug.apk"));
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
+  assert.match(up.windows.version, /^\d+\.\d+\.\d+$/, "清单版本应为合法 semver");
+  assert.ok(cmp(up.windows.version, pkg.version) <= 0, "清单 windows 不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
+  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-" + up.windows.version + "-portable.exe"), "下载地址必须与清单版本一致");
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
+  const apkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version;
+  assert.match(up.android.version, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
+  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
+  assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
   /* GitHub App 没有 workflows 权限：本版只改 ci/ 正本，.github 副本等发版前由 Lei 手动覆盖 */
   const wf = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(wf.includes("当前口径：1.3.15（网页版 v36 / 安卓 1.3.3）"), "工作流正本头部没跟进");

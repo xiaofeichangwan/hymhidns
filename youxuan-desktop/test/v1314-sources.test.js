@@ -441,13 +441,26 @@ test("1.3.14 安卓 www 与 assets 同步了新徽标与本次改动", () => {
   }
 });
 
-test("1.3.15 发版纪律：updates.json 不动（windows 1.3.14 / android 1.3.2），不打标签", () => {
+/* 1.3.15 评审修复（F1）：上面这处原来写死 "1.3.14" / "1.3.2"，推 v1.3.15 标签、清单回写后会在
+   main 上变红——1.3.9 评审修过同款写死 "1.3.8" 的断言（D1，b9055766），1.3.11 评审又修过
+   写死 "1.3.9" 的（v1311-sources.test.js），本轮是第三次。改成不变量：清单版本只许是已发版
+   版本（不超前于开发中版本）+ 下载地址与清单版本自洽 + sha256 格式；发版回写后本用例保持绿。 */
+test("1.3.15 发版纪律：updates.json 的版本不超前于开发版本（只断言不变量，不锁死已发版版本）", () => {
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
-  assert.equal(up.windows.version, "1.3.14", "1.3.15 未发版，清单 windows 不能提前改");
-  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-1.3.14-portable.exe"));
-  assert.equal(up.android.version, "1.3.2", "安卓 1.3.3 未发版，清单不能提前改");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-1.3.2-debug.apk"));
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
+  assert.match(up.windows.version, /^\d+\.\d+\.\d+$/, "清单版本应为合法 semver");
+  assert.ok(cmp(up.windows.version, pkg.version) <= 0, "清单 windows 不能超前于桌面版 package.json，否则就是提前写了未发版的版本");
+  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-" + up.windows.version + "-portable.exe"), "下载地址必须与清单版本一致");
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
+  const apkg = JSON.parse(fs.readFileSync(path.join(ROOT, "android-app", "package.json"), "utf8")).version;
+  assert.match(up.android.version, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
+  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
+  assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
 });
 
 test("1.3.14 package.json 的 test 脚本已收录 v1314 文件", () => {

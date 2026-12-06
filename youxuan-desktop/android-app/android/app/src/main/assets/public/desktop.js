@@ -243,7 +243,7 @@
   };
 
   /* ================= 稳定性复测段（1.3.15，借鉴 MIKASA v1.1.1 的想法，代码原创） =================
-     只对下载测速通过的候选（r.dl 有值）再做 rounds 轮短期延迟复测（默认 1，0 = 关，最多 5），
+     只对下载测速通过的候选（r.ok 且 r.dl>0）再做 rounds 轮短期延迟复测（默认 1，0 = 关，最多 5），
      稳定百分比 = 成功轮数 / 轮数。结果只写回 r.stab 供结果行展示，不改保留名单 / 排序 / 导出判定。
      停止语义与下载段一致：停止后不再开新 IP，已跑完的保留，由 runTest 判定不写历史。 */
   window.__yxStabilityRounds = function () {
@@ -274,6 +274,16 @@
         })();
       }
       return chain.then(function () {
+        /* 1.3.15 评审修复（P1）：停止发生在复测进行中时，链尾不能再写“完整”百分比。
+           已停止的候选只标未完成态（pct 留空、不计入完成数），不写半成品百分比进定版；
+           写回前查 aborted（与 lane 开头、每轮步骤的检查成对），abort 后 resolve 的半成品一律丢弃。 */
+        if (signal && signal.aborted) {
+          var abortedStab = { rounds: rounds, ok: okN, pct: null, state: "aborted" };
+          r.stab = abortedStab;
+          var au = byIp.get(r.ip);
+          if (au) au.stab = abortedStab;
+          return lane();
+        }
         var stab = { rounds: rounds, ok: okN, pct: stabilityPctOf(okN, rounds) };
         r.stab = stab;
         var u = byIp.get(r.ip);

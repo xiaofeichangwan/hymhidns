@@ -5503,7 +5503,7 @@ function portTagHtml(r){
   return '<span style="'+base+';color:var(--bad);background:rgba(255,90,90,.08)" title="'+p+' 端口直连失败只说明这个端口不通，不代表该 IP 的 443 不可用；要验 443 请把该条目的端口去掉或改成 443 再测">端口 '+p+' 直连失败</span>';
 }
 /* ================= 1.3.15：下载测速候选的稳定性复测（借鉴 MIKASA v1.1.1 的想法，代码原创） =================
-   只对「下载测速通过」的候选（r.dl 有值）追加短期延迟复测：稳定百分比 = 成功轮数 / 复测轮数。
+   只对「下载测速通过」的候选（r.ok 且 r.dl>0）追加短期延迟复测：稳定百分比 = 成功轮数 / 复测轮数。
    轮数默认 1、可设 0–5（0 = 关闭），只在结果行展示与参考：不改保留名单、不改排序、不参与导出判定。
    网页版没有逐 IP 下载段，候选恒为空，整段跳过（不伪造稳定性）。 */
 var STAB_ROUNDS_DEFAULT = 1;
@@ -5530,7 +5530,10 @@ function stabilityCandidatesOf(byIp){
   return out;
 }
 function stabTagHtml(r){
-  if(!r || !r.stab || typeof r.stab.pct!=="number") return "";
+  if(!r || !r.stab) return "";
+  /* 1.3.15 评审修复（P1）：复测中途被手动停止的候选标“未完成”，不显示半成品百分比 */
+  if(r.stab.state==="aborted") return '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:12px;border:1px solid var(--border);color:var(--dim)" title="稳定性：复测 '+r.stab.rounds+' 轮中成功 '+r.stab.ok+' 轮后被手动停止，未完成。只作参考，不参与保留名单与排序判定">稳定 未完成</span>';
+  if(typeof r.stab.pct!=="number") return "";
   var pct=r.stab.pct, ok=r.stab.ok, rounds=r.stab.rounds;
   var color = pct>=90? "var(--good)" : (pct>=60? "#f5b84c" : "var(--bad)");
   return '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:12px;border:1px solid var(--border);color:'+color+'" title="稳定性：下载测速通过后又复测 '+rounds+' 轮，成功 '+ok+' 轮（'+pct+'%）。只作参考，不参与保留名单与排序判定">稳定 '+pct+'%</span>';
