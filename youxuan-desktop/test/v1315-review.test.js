@@ -587,7 +587,12 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
      ③ 去掉头部 # 注释后的正文必须与 ci 正本逐字节一致（构建步骤自 1.3.7 起没变）。 */
   const lastReleased = up.windows.version;
   const wf = fs.readFileSync(WORKFLOW, "utf8");
-  assert.ok(wf.includes("当前口径：1.3.16（网页版 v37 / 安卓 1.3.4）"), "工作流正本头部没跟进");
+  /* 正本头部三端版本不写死：解析后分别与 package.json / 网页版 title / android-app/package.json 比对，下版改版本号时自动跟随。 */
+  const wm = wf.match(/当前口径：(\d+\.\d+\.\d+)（网页版 v(\d+) \/ 安卓 (\d+\.\d+\.\d+)）/);
+  assert.ok(wm, "工作流正本缺少合法的「当前口径：X.Y.Z（网页版 vNN / 安卓 X.Y.Z）」三端声明");
+  assert.equal(wm[1], pkg.version, "工作流正本头部桌面版没跟进 package.json");
+  assert.equal(wm[2], webHtml.match(/<title>在线优选静态版 v(\d+)<\/title>/)[1], "工作流正本头部网页版没跟进 youxuan/index.html");
+  assert.equal(wm[3], apkg, "工作流正本头部安卓版没跟进 android-app/package.json");
   const gh = fs.readFileSync(path.join(ROOT, "..", ".github", "workflows", "ci-and-build.yml"), "utf8");
   const m = gh.match(/当前口径：(\d+\.\d+\.\d+)（网页版 v(\d+) \/ 安卓 (\d+\.\d+\.\d+)）/);
   assert.ok(m, ".github 副本缺少合法的「当前口径：X.Y.Z（网页版 vNN / 安卓 X.Y.Z）」三端声明");
@@ -596,7 +601,13 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
   if (cmp(m[1], pkg.version) !== 0) {
     assert.equal(cmp(m[1], lastReleased), 0, ".github 副本低于当前版本时必须正好是上一发版版本 " + lastReleased + "，不能停在更早口径");
   }
-  const bodyOf = (text) => text.split(/\n/).filter((l) => !l.startsWith("#")).join("\n").trim();
+  /* 只剥掉开头的连续 # 注释行与空行（头部说明块），其余逐字节比对：正文里若单侧加了 # 行也应被发现。 */
+  const bodyOf = (text) => {
+    const lines = text.split(/\n/);
+    let i = 0;
+    while (i < lines.length && (lines[i].startsWith("#") || lines[i].trim() === "")) i++;
+    return lines.slice(i).join("\n").trim();
+  };
   assert.equal(bodyOf(gh), bodyOf(wf), ".github 副本正文（去掉头部 # 注释）必须与 ci 正本一致");
 });
 
