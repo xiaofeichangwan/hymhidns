@@ -28,8 +28,8 @@
 
 | # | 项目 | 仓库 | 许可证 | 借鉴的功能想法 | 首次登记 |
 |---|---|---|---|---|---|
-| 1 | CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 四段式测速、丢包上限、地区允许/屏蔽、下载阈值、定时跑、DNS 推送、Telegram 通知、手动提前终止保留结果、复制默认带端口等（见下“上次同步基线”） | 2026-12-03 |
-| 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计、下载测速候选的稳定性复测（v1.1.1） | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
+| 1 | CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 四段式测速、丢包上限、地区允许/屏蔽、下载阈值、定时跑、DNS 推送、Telegram 通知、手动提前终止保留结果、复制带端口（1.3.16 起可开关）、CSV 端口写法、DNS 半成功通知等（见下“上次同步基线”） | 2026-12-03 |
+| 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计、下载测速候选的稳定性复测、来源全量刷新改替换式写入（v1.1.1；我们做成可选、默认关） | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
 | 3 | IPDB | https://github.com/ymyuuu/IPDB | MIT | 数据源：bestproxy.txt（优选反代 IP）与 bestcf.txt（优选官方 IP）作为 IP 来源页新数据源；只拉公开原始文件，不用其 API | 2026-12-03 |
 | 4 | cfnb | https://github.com/xinyitang3/cfnb | MIT | 万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签 + DNS 推送过滤、端口前置过滤、源拉取重试 | 2026-12-03 |
 
@@ -511,7 +511,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **优质库实时源 7 → 19**：`QUALITY_SOURCES` 新增 lancelot / leilaomi / uouin / vvhan / lzj /
   yuanxiawan / ipdbapi / cml090227 / jonamev6 / cleanip / cfhub / nirevil；`fetchQualitySource`
   对应分支全部返回 `{entries, invalid, invalidV6, netZero}`，多文件源统一走新的 `fetchQualityFiles`
-  （单个失败只记日志、全失败或 200 但 0 条有效才抛错）。
+  （单个失败只记日志、全失败或 200 但 0 条有效才抛错）。（1.3.16 补记：1.3.15 起 joname1 v6 已移除，实时源为 18 个；本段保留 1.3.13 当时口径。）
 - **页面 / JSON 型源**：`parseCleanIpHtml` 只取「电信 / 联通 / 移动 / IPv6」四个分列精选、严格跳过
   「全网」（29 条云厂商非 CF IP）；`parseCfhubPools` 只取 `published === true`（跳过 `other` 与
   `national` v4），标签 `cfhub-<isp>-v<family>`，`median_ms` 只作跨线参考；`parseNirevilV4` 取
@@ -552,7 +552,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   是更早一份快照，行数会随上游更新）。处理：源保留（LeilaoMi 挂了还有冗余），但 `QUALITY_SOURCES` 给
   `jonamev6` 与 `leilaomi` 同标中性上游键 `upstream:"shared-v6-set"`（派生方向无法确定，不代表 LeilaoMi 派生；两源同组，去重计分），`pruneEntriesBySlash24` 的「多源交叉 ×10」按 `e.srcUpstream || e.src`
   数上游，同一个上游不会被两个源键撑成两分。IPv6 本来不参与 `/24` 精简，这条改动对当前保留数没有影响，
-  是为以后 v6 也精简时不虚高。
+  是为以后 v6 也精简时不虚高。（1.3.16 补记：1.3.15 起 joname1 v6 整条移除、`shared-v6-set` 作废，改为 `QUALITY_UPSTREAM_GROUPS` 的 leilaomi-cml / lzj 两组；本段保留 1.3.14 当时口径。）
 - **C8：CleanIP「全网」不是四列并集**（实拉核实 2026-12-06）：页面 189 张卡 = 全网 118 + 电信 21 + 联通 20 +
   移动 20 + IPv6 10；**全网与四列交集 0**，是另起一份的聚合榜。全网 118 个里 84 个在官方 `ips-v4` 内、
   34 个不在（含 `8.6.112.77/.234/.243` 这三个 AS13335 段外地址 + 约 30 个云厂商 VPS IP）；四列 66 个（71 张卡去重后）里只有
@@ -599,3 +599,42 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   `updates.json` 的 windows（1.3.14）与 android（1.3.2）条目保持已发版版本不变；不打标签、不发 Release。
   `ci/workflow-ci-and-build.yml` 头部跟进 1.3.15（**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
 - **测试**：新增 `test/v1315-review.test.js`；旧用例的版本 / 徽标 / 源列表 / 停止文案断言同步跟进。
+
+### 桌面版 1.3.16 / 网页版 v37 / 安卓 1.3.4（2026-12-06，TXT 导出 IPv6 方括号、复制带端口开关、CSV 端口写法、替换式刷新与 DNS 半成功）
+
+- **上游复查（2026-12-06 23:40 CST）**：CFST-GUI 发 v2.2.7 正式版（2026-12-06 12:45 UTC 发布，构建提交
+  `1566c1785d87afe4d5522780d3bbea5c84427543`，功能提交 `4137008` / `ebe93d4`）；MIKASA 仍 v1.1.1
+  （11:25 发布，稳定性 1.3.15 已同步）；cfnb 最新提交仍是 `e4674e1b`（2026-11-29），无新想法；
+  IPDB 原始数据文件无结构变化。本版没有搬任何上游代码。
+- **TXT 导出 IPv6 方括号（P3，Lei 定）**：`exportText` 的 TXT 分支改用 `urlHostOf(r.ip)`，IPv6 由
+  `2606:4700::1:443#…` 变成 `[2606:4700::1]:443#…`，与单条复制 `copyAddrOf` 统一；五份文件同步，
+  CSV 的 `ip` 列不变（端口本来就是单列）。
+- **复制带端口开关（CFST-GUI v2.2.7）**：`copyWithPortOn()` + 导出页 `expCopyPort` 复选框（默认勾选，
+  存 `exp.copyPort`）；关掉时 `copyAddrOf` 返回裸地址。上游的剪贴板回退我们在 v25 已有同思路实现；
+  「防重复拼接」不适用（我们的条目 IP 不带端口）。
+- **CSV 端口写法（CFST-GUI v2.2.7 的 `export.port_policy`）**：`csvPortSameCol()` + 导出页 `expCsvPort`
+  （`separate` 默认 / `same`），同列时 `ip` 列写 `urlHostOf(ip):port`、`port` 列留空，表头不变。
+- **替换式刷新（MIKASA v1.1.1）**：`refreshReplace`（默认关）+ 优质源卡片「刷新方式」+ 纯函数
+  `qualityReplaceDrop(pool, srcOfIp, keepIps, "quality")`；只删「上一轮优质源写入、本轮未再出现」的条目，
+  手动粘贴 / 反代 / 狩猎来源保留。上游是每个来源族都直接覆盖，我们的来源族（CM / FOFA / Censys / 网络链接）
+  没有一一对应的独立池，先只在优质源上提供该模式，其余来源继续合并，等需要再逐族评估。
+- **DNS 半成功（CFST-GUI v2.2.7 的 `half_success`）**：`dns.js` 三个 provider 的 `applyPlan` 一条失败后
+  继续下一条，统一用 `applySummary()` 返回 `{ok:false, half:true, applied, failed}`；桌面版手动推送、
+  定时自动推送都按「🟡 半成功：成功 N 条，失败 M 条」记日志/提示，且不解锁定时自动推送。
+- **稳定性说明（P2）**：桌面版页说明补「黄色档位（60–89%）需设 ≥3 轮才可达，默认 1 轮只会出现 0% 或 100%」。
+- **死代码（P4）**：两份桌面 `index.html` 删掉零调用的 `stabilityRoundsVal()` 与 `STAB_ROUNDS_DEFAULT`；
+  网页版同名纯函数保留（测试锁口径），全仓复查没有其它零调用 stability 辅助函数。
+- **评审遗留（F3 / #131）**：README / 本文件 1.3.14、1.3.13 历史段落行尾各补一句指向 1.3.15 的说明；
+  `test/v1315-review.test.js` ⑦ 的 `.github` 副本检查改为：口径版本 ≥ `updates.json` 上一发版版本、
+  不等于当前版本时必须正好等于上一发版版本、正文（去掉 `#` 头部口径注释块）与 `ci/workflow-ci-and-build.yml`
+  逐字节一致。全程不读本机时钟，发版前后都恒成立。
+- **未同步的上游项与理由（CFST-GUI v2.2.7）**：输入组 `CFST1:` 分享口令——我们没有「命名输入组」概念
+  （候选池只有一份 + 来源合并），做口令等于新造一套概念；金丝雀高峰期 3 级冷却——我们的金丝雀只有轮次开关，
+  没有 1/2/3 级巡检模型；有界并发 DNS + 同目标锁——计划最多 6 条、顺序执行已天然串行；
+  GitHub 自定义 API / 启动自动检查更新——我们用自有 `updates.json` 清单、不用 GitHub API 导出；
+  阶段三提前截止后询问推送——1.3.15 已做「停止保留结果、可导出」，按 v25 口径不自动询问推送；
+  CSV 追加对齐 / GitHub CSV 导出——我们没有追加写本地文件或 GitHub 导出功能。
+- **版本**：桌面 1.3.15 → 1.3.16、网页版 v36 → v37、安卓 1.3.3 → 1.3.4（versionCode 8）；
+  `updates.json` 保持已发版版本不变；`ci/workflow-ci-and-build.yml` 头部跟进 1.3.16
+  （**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
+- **测试**：新增 `test/v1316-review.test.js`；旧用例的版本 / 徽标 / 移动复制 / `.github` 不变量断言同步跟进。

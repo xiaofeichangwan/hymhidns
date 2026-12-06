@@ -150,12 +150,32 @@ function buildPlan(records, targets) {
   return plan;
 }
 
+/* 1.3.16（借鉴 CFST-GUI v2.2.7 的 half_success 想法，代码原创）：
+   一条目标失败不再中断后面的目标——分流模式（ct/cm/cu）或 A+AAAA 时，
+   前面写入成功、后面失败也能落一部分；返回 half=true 让调用方提示「🟡 半成功」，
+   而不是笼统报失败。全部失败仍是 ok:false、half:false（与旧行为一致）。 */
+function applySummary(applied, failed, error) {
+  const wrote = (applied || []).filter((a) => a && a.result !== "noop").length;
+  if (failed && failed.length) {
+    return {
+      ok: false,
+      half: wrote > 0,
+      applied: applied || [],
+      failed,
+      error: error || failed[0].error,
+      detail: failed[0].detail || null,
+    };
+  }
+  return { ok: true, applied: applied || [], failed: [] };
+}
+
 async function cfApplyPlan(cfg, plan, opts) {
   const impl = fetchImpl(opts);
   const zoneId = (cfg.zoneId || "").trim();
   if (!cfg.token || !zoneId) return { ok: false, error: "missing-config" };
   const base = "https://api.cloudflare.com/client/v4/zones/" + encodeURIComponent(zoneId) + "/dns_records";
   const applied = [];
+  const failed = [];
   for (const item of plan || []) {
     if (item.action === "noop") { applied.push({ ...item, result: "noop" }); continue; }
     const body = {
@@ -180,11 +200,12 @@ async function cfApplyPlan(cfg, plan, opts) {
       }, impl);
     }
     if (!r.ok || !r.data || r.data.success !== true) {
-      return { ok: false, error: "cf-apply-failed:" + r.status, applied, detail: r.data && r.data.errors ? r.data.errors : null };
+      failed.push({ ...item, error: "cf-apply-failed:" + r.status, detail: r.data && r.data.errors ? r.data.errors : null });
+      continue;
     }
     applied.push({ ...item, result: "ok", id: r.data.result && r.data.result.id });
   }
-  return { ok: true, applied };
+  return applySummary(applied, failed);
 }
 
 async function cfValidate(cfg, opts) {
@@ -237,6 +258,7 @@ async function dnspodApplyPlan(cfg, plan, opts) {
   const domain = (cfg.dnspodDomain || "").trim();
   if (!loginToken || !domain) return { ok: false, error: "missing-config" };
   const applied = [];
+  const failed = [];
   for (const item of plan || []) {
     if (item.action === "noop") { applied.push({ ...item, result: "noop" }); continue; }
     const sub = item.target.name === domain ? "@" : item.target.name.replace(new RegExp("\\." + domain.replace(/\./g, "\\.") + "$"), "");
@@ -264,11 +286,12 @@ async function dnspodApplyPlan(cfg, plan, opts) {
       }, impl);
     }
     if (!r.ok || !r.data || r.data.status.code !== "1") {
-      return { ok: false, error: "dnspod-apply-failed", applied };
+      failed.push({ ...item, error: "dnspod-apply-failed", detail: r.data && r.data.status ? r.data.status : null });
+      continue;
     }
     applied.push({ ...item, result: "ok" });
   }
-  return { ok: true, applied };
+  return applySummary(applied, failed);
 }
 
 /* ================= 阿里云 DNS =================
@@ -327,6 +350,7 @@ async function aliyunListRecords(cfg, opts) {
 async function aliyunApplyPlan(cfg, plan, opts) {
   if (!cfg.aliyunKey || !cfg.aliyunSecret || !cfg.aliyunDomain) return { ok: false, error: "missing-config" };
   const applied = [];
+  const failed = [];
   for (const item of plan || []) {
     if (item.action === "noop") { applied.push({ ...item, result: "noop" }); continue; }
     const rr = item.target.name === cfg.aliyunDomain ? "@" : item.target.name.replace(new RegExp("\\." + cfg.aliyunDomain.replace(/\./g, "\\.") + "$"), "");
@@ -343,11 +367,12 @@ async function aliyunApplyPlan(cfg, plan, opts) {
       }, opts);
     }
     if (!r.ok || !r.data || r.data.RecordId === undefined && r.data.Code) {
-      return { ok: false, error: "aliyun-apply-failed", applied };
+      failed.push({ ...item, error: "aliyun-apply-failed", detail: r.data && r.data.Code ? r.data : null });
+      continue;
     }
     applied.push({ ...item, result: "ok" });
   }
-  return { ok: true, applied };
+  return applySummary(applied, failed);
 }
 
 /* 统一入口：按 provider 分发 */

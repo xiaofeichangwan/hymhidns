@@ -10,11 +10,11 @@ android {
         applicationId "com.youxuan.optimizer"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        /* 1.3.7 起 APK 与桌面版分轴，本版追平到 1.3.3（versionCode 7）：APK 侧
-           1.3.3 = 桌面 1.3.15 的 www（网页版 v36 口径）。应用内 checkUpdate 比的是
+        /* 1.3.7 起 APK 与桌面版分轴，本版追平到 1.3.4（versionCode 8）：APK 侧
+           1.3.4 = 桌面 1.3.16 的 www（网页版 v37 口径）。应用内 checkUpdate 比的是
            VersionName，版本号只许升不许回退。 */
-        versionCode 7
-        versionName "1.3.3"
+        versionCode 8
+        versionName "1.3.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

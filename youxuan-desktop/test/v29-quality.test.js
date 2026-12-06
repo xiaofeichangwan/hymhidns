@@ -199,6 +199,10 @@ function loadRenderer() {
       return m[0];
     }),
     extractFunction(rendererScript, "fetchQualitySource"),
+    /* 1.3.16：fetchQualityLive 里新增替换式刷新分支（默认关），缺这三样会 ReferenceError */
+    extractRegexVar(rendererScript, /var REFRESH_REPLACE_DEFAULT = false;/),
+    extractRegexVar(rendererScript, /var refreshReplace = REFRESH_REPLACE_DEFAULT;/),
+    extractFunction(rendererScript, "qualityReplaceDrop"),
     extractFunction(rendererScript, "fetchQualityLive"),
   ];
   vm.createContext(sandbox);
@@ -545,9 +549,9 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
-test("版本跟随：徽标 1.3.15 · 基于网页版 v36；package.json 1.3.15；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.15");
+test("版本跟随：徽标 1.3.16 · 基于网页版 v37；package.json 1.3.16；接线齐全", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.16");
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
   assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
@@ -578,6 +582,6 @@ test("版本跟随：徽标 1.3.15 · 基于网页版 v36；package.json 1.3.15�
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

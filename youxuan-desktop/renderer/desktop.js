@@ -404,6 +404,14 @@
     }
   };
 
+  /* 1.3.16：DNS 推送结果计数——只算真正写了的条目（noop 不算），失败条数给「🟡 半成功」用 */
+  function dnsApplyCounts(res) {
+    var okN = 0, badN = 0;
+    ((res && res.applied) || []).forEach(function (a) { if (a && a.result !== "noop") okN++; });
+    badN = ((res && res.failed) || []).length;
+    return { ok: okN, bad: badN };
+  }
+
   function dnsCfg() {
     return {
       provider: DS.dnsProvider,
@@ -426,7 +434,10 @@
       if (!writes.length) { log("定时自动推送：DNS 记录已是最新，不用改", "ok"); return; }
       return NATIVE.dnsPush(dnsCfg(), pv.plan).then(function (res) {
         if (res && res.ok) log("定时自动推送完成：" + DS.dnsRecordName + " → " + top[0].ip, "ok");
-        else log("定时自动推送失败：" + (res && res.error ? res.error : "未知"), "err");
+        else if (res && res.half) {
+          var c = dnsApplyCounts(res);
+          log("定时自动推送半成功（🟡）：成功 " + c.ok + " 条，失败 " + c.bad + " 条（" + (res.error || "未知") + "）；没成功的请检查 Token / 域名后在 DNS 面板补", "warn");
+        } else log("定时自动推送失败：" + (res && res.error ? res.error : "未知"), "err");
       });
     }).catch(function () { /* ignore */ });
   }
@@ -919,7 +930,7 @@
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载测速数量（保留前 N 个）</span><span class="b" style="display:block">只对保留名单里最快的前 N 个测下载</span></span><input type="number" id="yxDlStageTopN" min="0" max="100" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">每次下载字节数</span><span class="b" style="display:block">默认 5242880（5 MB）</span></span><input type="number" id="yxDlStageBytes" min="1048576" step="1048576" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载分片数</span><span class="b" style="display:block">Range 分片并行数，不支持 Range 时自动回退完整 GET</span></span><input type="number" id="yxDlStageShards" min="1" max="8" /></div>'
-      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">稳定性复测轮数</span><span class="b" style="display:block">下载测速通过的候选再短期复测几轮，算稳定性百分比（默认 1，0 = 关闭，最多 5）；只作展示与参考，不改保留名单、不改排序</span></span><select id="yxStabRounds"><option value="0">0（关闭）</option><option value="1">1 轮</option><option value="2">2 轮</option><option value="3">3 轮</option><option value="4">4 轮</option><option value="5">5 轮</option></select></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">稳定性复测轮数</span><span class="b" style="display:block">下载测速通过的候选再短期复测几轮，算稳定性百分比（默认 1，0 = 关闭，最多 5）；只作展示与参考，不改保留名单、不改排序。黄色档位（60–89%）需设 ≥3 轮才可达，默认 1 轮只会出现 0% 或 100%</span></span><select id="yxStabRounds"><option value="0">0（关闭）</option><option value="1">1 轮</option><option value="2">2 轮</option><option value="3">3 轮</option><option value="4">4 轮</option><option value="5">5 轮</option></select></div>'
       + '</section>'
 
       + '<section class="panel" id="yxWsSection"><h2>WS 握手探测（桌面版专属）</h2>'
@@ -1931,6 +1942,14 @@
           toast("DNS 推送完成");
           var plan = el("yxDnsPlan");
           if (plan) plan.innerHTML = '<p class="desc" style="color:var(--good)">已推送。定时自动推送已解锁（分流模式除外）。</p>';
+        } else if (res && res.half) {
+          /* 1.3.16：有写入也有失败 → 🟡 半成功。定时自动推送仍不解锁，避免拿残缺记录去自动跑 */
+          var c2 = dnsApplyCounts(res);
+          log("DNS 推送半成功（🟡）：成功 " + c2.ok + " 条，失败 " + c2.bad + " 条（" + (res.error || "未知") + "）；没成功的请检查后在 DNS 面板手动补", "warn");
+          toast("🟡 DNS 半成功：成功 " + c2.ok + " 条、失败 " + c2.bad + " 条");
+          var plan2 = el("yxDnsPlan");
+          if (plan2) plan2.innerHTML = '<p class="desc" style="color:#f5b84c">🟡 半成功：成功 ' + c2.ok + " 条，失败 " + c2.bad + " 条。定时自动推送仍未解锁，请先在某次完整成功后再说。</p>";
+          el("yxDnsPush").disabled = false;
         } else {
           log("DNS 推送失败：" + (res && res.error ? res.error : "未知"), "err");
           toast("DNS 推送失败");

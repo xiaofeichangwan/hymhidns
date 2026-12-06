@@ -1,5 +1,5 @@
 /**
- * test/v1315-review.test.js — 桌面版 1.3.15 / 网页版 v36 / 安卓 1.3.3
+ * test/v1315-review.test.js — 1.3.15 起的评审收尾用例（版本断言跟当前版本走）
  * 「删 joname1 v6、上游归组、稳定性复测、提前终止保留结果与复制带端口」
  *
  * 覆盖（对应交付 brief 的一～四节）：
@@ -276,11 +276,14 @@ function loadStability(src) {
     extractFunction(src, "isIpTextV6"),
     extractFunction(src, "normalizeIpV6"),
     "var STAB_ROUNDS_DEFAULT = 1;",
-    extractFunction(src, "stabilityRoundsVal"),
+    /* 1.3.16：桌面渲染器删掉了零调用的 stabilityRoundsVal（P4，实际轮数由 desktop.js 的
+       __yxStabilityRounds 直读并夹紧）；纯函数口径只从网页版抽一份，两侧同一套定义。 */
+    extractFunction(webScript, "stabilityRoundsVal"),
     extractFunction(src, "stabilityPctOf"),
     extractFunction(src, "stabilityCandidatesOf"),
     extractFunction(src, "stabTagHtml"),
     extractFunction(src, "copyPortOf"),
+    extractFunction(webScript, "copyWithPortOn"),
     extractFunction(src, "copyAddrOf"),
   ].join("\n"), sandbox);
   return sandbox;
@@ -313,18 +316,23 @@ test("1.3.15 ④：候选只认「下载测速通过」（r.ok 且有 r.dl > 0�
   }
 });
 
-test("1.3.15 ④：轮数默认 1，桌面桥接传 0–5 并按边界夹紧；网页版无桥接按默认", () => {
-  const H = loadStability(rendererScript);
-  assert.equal(H.stabilityRoundsVal(), 1, "没有桥接时默认 1 轮");
-  H.window.__yxStabilityRounds = () => 3;
-  assert.equal(H.stabilityRoundsVal(), 3);
-  H.window.__yxStabilityRounds = () => 9;
-  assert.equal(H.stabilityRoundsVal(), 5, "最多 5 轮");
-  H.window.__yxStabilityRounds = () => -2;
-  assert.equal(H.stabilityRoundsVal(), 0, "0 = 关闭");
-  H.window.__yxStabilityRounds = () => "abc";
-  assert.equal(H.stabilityRoundsVal(), 1, "非法值回落默认");
-  delete H.window.__yxStabilityRounds;
+test("1.3.16 ④：桌面渲染器不再有零调用的 stabilityRoundsVal；轮数 0–5 夹紧由 desktop.js 桥接负责", () => {
+  assert.ok(!/function stabilityRoundsVal\s*\(/.test(rendererScript), "桌面渲染器还留着零调用的 stabilityRoundsVal");
+  assert.ok(!rendererScript.includes("STAB_ROUNDS_DEFAULT"), "桌面渲染器还留着只服务死代码的 STAB_ROUNDS_DEFAULT");
+  const H = loadStability(webScript);
+  assert.equal(H.stabilityRoundsVal(), 1, "网页版没有桥接，口径默认 1 轮");
+  const sb = { DS: {}, window: {} };
+  vm.createContext(sb);
+  vm.runInContext(extractAssignedFunction(desktopJs, "__yxStabilityRounds"), sb);
+  assert.equal(sb.window.__yxStabilityRounds(), 1, "未设置时默认 1 轮");
+  sb.DS.stabilityRounds = 3;
+  assert.equal(sb.window.__yxStabilityRounds(), 3);
+  sb.DS.stabilityRounds = 9;
+  assert.equal(sb.window.__yxStabilityRounds(), 5, "最多 5 轮");
+  sb.DS.stabilityRounds = -2;
+  assert.equal(sb.window.__yxStabilityRounds(), 0, "0 = 关闭");
+  sb.DS.stabilityRounds = "abc";
+  assert.equal(sb.window.__yxStabilityRounds(), 1, "非法值回落默认");
 });
 
 test("1.3.15 ④：稳定标签只展示、标题写明不参与判定；档位越高颜色越差", () => {
@@ -522,31 +530,31 @@ test("1.3.15 ⑥：复制地址默认带端口——自带端口优先、没有�
 
 /* ================= ⑦ 版本与发版纪律 ================= */
 
-test("1.3.15 ⑦：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
+test("1.3.15 ⑦：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
-  assert.equal(lock.version, "1.3.15");
-  assert.equal(lock.packages[""].version, "1.3.15");
+  assert.equal(pkg.version, "1.3.16");
+  assert.equal(lock.version, "1.3.16");
+  assert.equal(lock.packages[""].version, "1.3.16");
   assert.equal(rootHtml, rendererHtml, "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
-  assert.ok(webHtml.includes(">v36</span>"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
+  assert.ok(webHtml.includes(">v37</span>"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 7/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.match(gradle, /versionCode 8/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
   const apkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(apkg.version, "1.3.3");
-  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.15"));
-  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.15"));
+  assert.equal(apkg.version, "1.3.4");
+  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.16"));
+  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.16"));
 });
 
 test("1.3.15 ⑦：安卓 www / assets 已按新徽标与本次改动同步，且不带桌面专属面板", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
     assert.ok(html.includes("18 个实时源"), p + " 未同步源清理");
     assert.ok(!html.includes('{key:"jonamev6"'), p + " 还留着 jonamev6 源键");
     assert.ok(html.includes('id="stoppedNotice"'), p + " 缺停止提示位");
@@ -573,16 +581,23 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
   assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
   assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
   /* GitHub App 没有 workflows 权限：本版只改 ci/ 正本，.github 副本由发版前人工覆盖。
-     原来这里断言副本仍是 1.3.14，人工覆盖后必红（且与发版闸门矛盾）。
-     改成不变量：副本存在、头部「当前口径」是合法三端声明，且版本落在 [1.3.14, package.json] 区间——
-     发版前（未覆盖）与发版后（已覆盖）都恒成立，下一轮 1.3.16 开发时也不会误红。 */
+     #131：把「副本新鲜度」从写死 1.3.14 改成不依赖本机时钟的不变量——
+     ① 口径版本不得低于 updates.json 里的上一发版版本（发版回写后下界自动抬高）；
+     ② 低于当前版本时必须正好等于上一发版版本（不许停在更早的旧口径）；
+     ③ 去掉头部 # 注释后的正文必须与 ci 正本逐字节一致（构建步骤自 1.3.7 起没变）。 */
+  const lastReleased = up.windows.version;
   const wf = fs.readFileSync(WORKFLOW, "utf8");
-  assert.ok(wf.includes("当前口径：1.3.15（网页版 v36 / 安卓 1.3.3）"), "工作流正本头部没跟进");
+  assert.ok(wf.includes("当前口径：1.3.16（网页版 v37 / 安卓 1.3.4）"), "工作流正本头部没跟进");
   const gh = fs.readFileSync(path.join(ROOT, "..", ".github", "workflows", "ci-and-build.yml"), "utf8");
   const m = gh.match(/当前口径：(\d+\.\d+\.\d+)（网页版 v(\d+) \/ 安卓 (\d+\.\d+\.\d+)）/);
   assert.ok(m, ".github 副本缺少合法的「当前口径：X.Y.Z（网页版 vNN / 安卓 X.Y.Z）」三端声明");
-  assert.ok(cmp(m[1], "1.3.14") >= 0, ".github 副本口径不能低于 1.3.14（从 1.3.14 起头部跟版本走）");
+  assert.ok(cmp(m[1], lastReleased) >= 0, ".github 副本口径低于上一发版版本 " + lastReleased + "，说明发版前没覆盖");
   assert.ok(cmp(m[1], pkg.version) <= 0, ".github 副本口径不能超前于 package.json 当前版本");
+  if (cmp(m[1], pkg.version) !== 0) {
+    assert.equal(cmp(m[1], lastReleased), 0, ".github 副本低于当前版本时必须正好是上一发版版本 " + lastReleased + "，不能停在更早口径");
+  }
+  const bodyOf = (text) => text.split(/\n/).filter((l) => !l.startsWith("#")).join("\n").trim();
+  assert.equal(bodyOf(gh), bodyOf(wf), ".github 副本正文（去掉头部 # 注释）必须与 ci 正本一致");
 });
 
 test("1.3.15 ⑦：package.json 的 test 脚本已收录本文件", () => {

@@ -118,7 +118,7 @@ test("cfApplyPlan: update 走 PUT，create 走 POST，noop 跳过", async () => 
   assert.equal(putBody.content, "2.2.2.2");
 });
 
-test("cfApplyPlan: 一条失败就停下并返回已应用的部分", async () => {
+test("cfApplyPlan: 一条失败不再中断后面的目标；全失败是 ok:false、half:false", async () => {
   const impl = mockFetch([
     {
       match: () => true,
@@ -131,8 +131,48 @@ test("cfApplyPlan: 一条失败就停下并返回已应用的部分", async () =
   ];
   const r = await dns.cfApplyPlan({ token: "tok", zoneId: "zone" }, plan, { fetchImpl: impl });
   assert.equal(r.ok, false);
+  assert.equal(r.half, false, "一条都没写成不算半成功");
   assert.equal(r.applied.length, 0);
-  assert.equal(impl.calls.length, 1);
+  assert.equal(r.failed.length, 2, "后面的目标也要尝试（1.3.16 起不再一条失败就停）");
+  assert.equal(impl.calls.length, 2);
+});
+
+test("cfApplyPlan: 前一条成功、后一条失败 → half:true（🟡 半成功）", async () => {
+  let n = 0;
+  const impl = mockFetch([
+    {
+      match: () => true,
+      respond: () => (++n === 1
+        ? jsonResponse({ success: true, result: { id: "a1" } }, 200)
+        : jsonResponse({ success: false, errors: [{ message: "bad" }] }, 400)),
+    },
+  ]);
+  const plan = [
+    { action: "update", target: { type: "A", name: "yx.example.com", content: "2.2.2.2" }, existing: { id: "a1" } },
+    { action: "create", target: { type: "A", name: "cm.yx.example.com", content: "2.2.2.2" }, existing: null },
+  ];
+  const r = await dns.cfApplyPlan({ token: "tok", zoneId: "zone" }, plan, { fetchImpl: impl });
+  assert.equal(r.ok, false);
+  assert.equal(r.half, true, "有写入也有失败就是半成功");
+  assert.equal(r.applied.length, 1);
+  assert.equal(r.applied[0].result, "ok");
+  assert.equal(r.failed.length, 1);
+  assert.ok(r.error.includes("cf-apply-failed"));
+});
+
+test("cfApplyPlan: 只有 noop 没有写入时失败不算半成功", async () => {
+  const impl = mockFetch([
+    { match: () => true, respond: () => jsonResponse({ success: false, errors: [{ message: "bad" }] }, 400) },
+  ]);
+  const plan = [
+    { action: "noop", target: { type: "A", name: "yx.example.com", content: "2.2.2.2" }, existing: { id: "a1" } },
+    { action: "create", target: { type: "A", name: "cm.yx.example.com", content: "2.2.2.2" }, existing: null },
+  ];
+  const r = await dns.cfApplyPlan({ token: "tok", zoneId: "zone" }, plan, { fetchImpl: impl });
+  assert.equal(r.ok, false);
+  assert.equal(r.half, false);
+  assert.equal(r.applied.length, 1, "noop 条目仍在 applied 里");
+  assert.equal(r.failed.length, 1);
 });
 
 test("cfValidate: success=true 通过", async () => {

@@ -489,15 +489,15 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
   assert.ok(paths.includes("<external-files-path"), "缺 external-files-path，getUriForFile 会抛异常");
 });
 
-test("安卓版本：1.3.3 / versionCode 7（build.gradle、package.json、package-lock.json 三处；1.3.15 追平桌面）", () => {
+test("安卓版本：1.3.4 / versionCode 8（build.gradle、package.json、package-lock.json 三处；1.3.16 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 7/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.match(gradle, /versionCode 8/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.3");
+  assert.equal(pkg.version, "1.3.4");
   const lock = JSON.parse(fs.readFileSync(ANDROID_LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.3");
-  assert.equal(lock.packages[""].version, "1.3.3");
+  assert.equal(lock.version, "1.3.4");
+  assert.equal(lock.packages[""].version, "1.3.4");
 });
 
 test("updates.json：android 条目只指已发版资产（不提前写未发版版本）", () => {
@@ -522,16 +522,16 @@ test("updates.json：android 条目只指已发版资产（不提前写未发版
 
 test("版本号：桌面 1.3.13 + 网页版 v34，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
+  assert.equal(pkg.version, "1.3.16");
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.15");
-  assert.equal(lock.packages[""].version, "1.3.15");
+  assert.equal(lock.version, "1.3.16");
+  assert.equal(lock.packages[""].version, "1.3.16");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
-  assert.ok(web.includes("<title>在线优选静态版 v36</title>"), "网页版标题未升 v32");
-  assert.ok(web.includes('>v36</span>'), "网页版徽标未升 v32");
+  assert.ok(web.includes("<title>在线优选静态版 v37</title>"), "网页版标题未升 v32");
+  assert.ok(web.includes('>v37</span>'), "网页版徽标未升 v32");
 });
 
 test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -First 1", () => {

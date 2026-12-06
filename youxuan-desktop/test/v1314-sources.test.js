@@ -14,7 +14,7 @@
  *       joname1 v6 已整条移除（19 → 18），它的旧过渡键 shared-v6-set 一并作废；
  *  C8  CleanIP「全网」不是四列并集（实测口径写进注释）；
  *  C9  辣子鸡 73.3%（33/45）出处写在文档与面板上；
- *  版本与发版纪律：桌面 1.3.15 / 网页 v36 / 安卓 1.3.3，updates.json 不动、不打标签。
+ *  版本与发版纪律：桌面 1.3.16 / 网页 v37 / 安卓 1.3.4，updates.json 不动、不打标签。
  *
  * 渲染器函数从交付文件原样抽出（与 v1311 / v1312 / v1313 同一套路）。
  */
@@ -411,22 +411,22 @@ test("1.3.14 C9：辣子鸡 73.3% 的面板措辞保留，SYNC-RULES 记明出�
 
 /* ================= 版本与发版纪律 ================= */
 
-test("1.3.14 版本：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
+test("1.3.14 版本：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
-  assert.equal(lock.version, "1.3.15");
-  assert.equal(lock.packages[""].version, "1.3.15");
+  assert.equal(pkg.version, "1.3.16");
+  assert.equal(lock.version, "1.3.16");
+  assert.equal(lock.packages[""].version, "1.3.16");
   assert.equal(rootHtml, rendererHtml, "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
-  assert.ok(webHtml.includes(">v36</span>"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
+  assert.ok(webHtml.includes(">v37</span>"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 7/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.3");
+  assert.match(gradle, /versionCode 8/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.14"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.14"));
 });
@@ -434,7 +434,7 @@ test("1.3.14 版本：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode
 test("1.3.14 安卓 www 与 assets 同步了新徽标与本次改动", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
     assert.ok(html.includes("五个社区公开源聚合"), p + " 未同步社区源清理");
     assert.ok(!/raw\.githubusercontent\.com\/svip-s\//.test(html), p + " 仍有 svip-s");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");

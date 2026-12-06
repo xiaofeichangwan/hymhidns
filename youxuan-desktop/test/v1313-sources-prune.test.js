@@ -710,20 +710,20 @@ test("1.3.13 网页版跨域兜底：corsRelayUrl / webFetchChain 存在，且�
   assert.ok(src.includes("（网页版可能被跨域拦"), "失败文案要说明网页版跨域限制");
 });
 
-test("1.3.14 版本：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
+test("1.3.14 版本：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
-  assert.equal(lock.version, "1.3.15");
-  assert.equal(lock.packages[""].version, "1.3.15");
-  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
-  assert.ok(webHtml.includes(">v36</span>"));
+  assert.equal(pkg.version, "1.3.16");
+  assert.equal(lock.version, "1.3.16");
+  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
+  assert.ok(webHtml.includes(">v37</span>"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 7/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.3");
+  assert.match(gradle, /versionCode 8/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.13"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.13"));
 });
@@ -751,7 +751,7 @@ test("1.3.13 两份 index.html 逐字节一致；安卓 www 已按新徽标与�
     path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html"),
   ]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
     assert.ok(html.includes("function parseCleanIpHtml"), p + " 未同步 CleanIP 解析器");
     assert.ok(html.includes("function pruneEntriesBySlash24"), p + " 未同步 /24 精简");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");

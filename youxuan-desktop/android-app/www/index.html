@@ -434,7 +434,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.15 · 基于网页版 v36</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.16 · 基于网页版 v37</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -715,6 +715,10 @@
             <select id="expFormat"><option value="txt" selected>TXT</option><option value="csv">CSV</option><option value="nodes">v2rayN 节点链接</option><option value="sub">v2rayN 订阅（Base64）</option></select></div>
           <div class="field"><label for="expPort">端口</label>
             <select id="expPort"><option selected>443</option><option>8443</option><option>2053</option><option>2083</option><option>2087</option><option>2096</option><option>8880</option><option>80</option></select></div>
+          <div class="field"><label>结果行复制</label>
+            <label class="expchip" style="height:38px"><input type="checkbox" id="expCopyPort" checked /> 复制带端口（IP:端口）</label></div>
+          <div class="field"><label for="expCsvPort">CSV 端口写法</label>
+            <select id="expCsvPort"><option value="separate" selected>独立端口列</option><option value="same">与 IP 同列（IP:端口）</option></select></div>
           <div class="field"><label for="expPer">每地区最多</label>
             <select id="expPer"><option>5</option><option>10</option><option selected>20</option><option>50</option><option>100</option><option value="10000">不限</option></select></div>
           <div class="field"><label for="expCap">延迟上限（ms，空 = 不限）</label>
@@ -1679,11 +1683,13 @@ function collectState(){
       range:elVal("rangeSpec", ""), sample:sampleCount
     },
     prune24:prunePer24,
+    refreshReplace:refreshReplace,
     regions:Array.from(selectedRegions),
     sortMode:sortMode,
     carrier:carrierFilter,
     expSel:Array.from(exportRegionSel),
     exp:{format:elVal("expFormat", "txt"), per:+elVal("expPer", 20), cap:elVal("expCap", ""), remark:elVal("expRemark", "region"),
+      copyPort:copyWithPortOn(), csvPort:(elVal("expCsvPort", "separate")==="same"? "same" : "separate"),
       minDl:elVal("expMinDl", ""), topDl:+elVal("expTopDl", 0), template:elVal("expTemplate", ""), carrier:expCarrierFilter,
       fields:{city:expFieldOn("city"), speed:expFieldOn("speed"), lat:expFieldOn("lat"), colo:expFieldOn("colo"), src:expFieldOn("src"), line:expFieldOn("line"), loss:expFieldOn("loss")}},
     px:{size:pxSize, sort:pxSort, dir:pxSortDir, tls:pxOnlyTls, carrier:pxCarrierFilter, pageSize:pxPageSize, prem:pxPremOnly, apac:pxApacOnly},
@@ -1762,6 +1768,7 @@ function loadState(){
   if(typeof p.range==="string") $("rangeSpec").value=p.range;
   if(p.sample!=null && !isNaN(+p.sample)) sampleCount=Math.min(2000, Math.max(1, Math.round(+p.sample)||100));
   if(d.prune24===0 || d.prune24===1 || d.prune24===2) prunePer24=d.prune24;
+  if(typeof d.refreshReplace==="boolean") refreshReplace=d.refreshReplace;
   var validCodes={}; REGIONS.forEach(function(r){ validCodes[r.code]=true; });
   if(Array.isArray(d.regions)){
     var sel=d.regions.filter(function(c){ return validCodes[c]; });
@@ -1779,6 +1786,8 @@ function loadState(){
   if(ex.per!=null) setSelectValue($("expPer"), +ex.per);
   if(typeof ex.cap==="string") $("expCap").value=ex.cap;
   if(ex.remark==="region" || ex.remark==="latency" || ex.remark==="both") $("expRemark").value=ex.remark;
+  if(typeof ex.copyPort==="boolean") $("expCopyPort").checked=ex.copyPort;
+  if(ex.csvPort==="same" || ex.csvPort==="separate") $("expCsvPort").value=ex.csvPort;
   if(typeof ex.minDl==="string") $("expMinDl").value=ex.minDl;
   if(ex.topDl!=null) setSelectValue($("expTopDl"), +ex.topDl);
   if(carrierValid(ex.carrier)) expCarrierFilter=ex.carrier;
@@ -1879,6 +1888,7 @@ function resetBrowserDefaults(silent){
   exportRegionSel=new Set(REGIONS.map(function(r){ return r.code; }));
   sortMode="quality"; resultFilter="ALL";
   $("expFormat").value="txt"; setSelectValue($("expPer"), 20); $("expCap").value=""; $("expRemark").value="region";
+  $("expCopyPort").checked=true; $("expCsvPort").value="separate";
   $("expMinDl").value=""; setSelectValue($("expTopDl"), 0); $("expTemplate").value="";
   ["city","speed","lat","colo","src","line","loss"].forEach(function(k){ var el=$("expF-"+k); if(el) el.checked=false; });
   pxSize=500; pxSort="score"; pxSortDir="desc"; pxOnlyTls=false; pxPageSize=100; pxPage=1;
@@ -3139,6 +3149,10 @@ function renderSrcPanel(){
       +'<div>⑩ cfhub 的 median_ms 是多探针 ECH 握手中位值，只能跨线参考，不能当本线延迟排序；它的 X-Real-IP 未校验、线路可伪造，靠投票规则兜底。</div>'
       +'<div>⑪ 页面 / JSON 型源（CleanIP、cfhub、NiREvil）没有独立接口，抓的是页面与公开 JSON，上游改版会解析失败并记在源健康里。</div></div>'
       +'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px">'
+      +'<label for="refreshModeSel" style="font-size:13px">刷新方式</label>'
+      +'<select id="refreshModeSel" style="width:auto"><option value="merge">合并到现有候选池（默认）</option><option value="replace">替换上一轮优质源候选（保留手动粘贴）</option></select>'
+      +'<span style="font-size:12px;color:var(--dim)">替换模式只清掉上一轮优质源写入、本轮没有的条目；手动粘贴 / 反代 / 狩猎来源不动</span></div>'
+      +'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px">'
       +'<label for="prunePer24Sel" style="font-size:13px">按 /24 网段精简</label>'
       +'<select id="prunePer24Sel" style="width:auto"><option value="2">每段 2 个（默认）</option><option value="1">每段 1 个</option><option value="0">关闭（全量入池）</option></select>'
       +'<span style="font-size:12px;color:var(--dim)">多源汇总入池前按 IPv4 /24 抽样，优先多源交叉 / 带分线标签；IPv6 全保留；日志会打印精简前后数量</span></div>'
@@ -3148,6 +3162,16 @@ function renderSrcPanel(){
     body.innerHTML=h;
     $("btnQualityPool").addEventListener("click", function(){ fetchQualityPool(); });
     $("btnQualityLive").addEventListener("click", function(){ fetchQualityLive(); });
+    var rsel=$("refreshModeSel");
+    if(rsel){
+      rsel.value=refreshReplace? "replace" : "merge";
+      rsel.addEventListener("change", function(){
+        refreshReplace=(this.value==="replace");
+        saveState();
+        srcNotice=refreshReplace? "刷新方式：替换上一轮优质源候选（手动粘贴等其它来源保留）" : "刷新方式：合并到现有候选池（默认）";
+        renderSources();
+      });
+    }
     var psel=$("prunePer24Sel");
     if(psel){
       psel.value=String(prunePer24);
@@ -3543,6 +3567,22 @@ function parseNirevilV4(json){
    上游组、lzj 单独一组（见 QUALITY_UPSTREAM_GROUPS），两个源键不能把同一个上游撑成两分。 */
 var PRUNE_PER24_DEFAULT = 2;
 var prunePer24 = PRUNE_PER24_DEFAULT;   /* 0 = 全量（关）；1 = 每段 1 个；2 = 每段 2 个（默认） */
+/* 1.3.16（借鉴 MIKASA v1.1.1「来源全量刷新改为替换式写入」的想法，代码原创、默认关）：
+   开启后，优质源成功刷新时先清掉「上一轮由优质源写入、本轮不再出现」的旧条目，避免候选池无限增长；
+   手动粘贴（paste）、反代榜单（proxy）、狩猎（hunt-p0）等其它来源一律保留——这是与上游直接覆盖的关键差别。 */
+var REFRESH_REPLACE_DEFAULT = false;
+var refreshReplace = REFRESH_REPLACE_DEFAULT;
+function qualityReplaceDrop(poolMap, srcMap, keepIps, sourceKey){
+  var drop=[];
+  if(!poolMap || typeof poolMap.forEach!=="function") return drop;
+  var keep={}, srcKey=sourceKey||"quality";
+  (keepIps||[]).forEach(function(ip){ if(ip) keep[ip]=true; });
+  poolMap.forEach(function(v,k){
+    var src=(srcMap && typeof srcMap.get==="function")? srcMap.get(k) : null;
+    if(src===srcKey && !keep[k]) drop.push(k);
+  });
+  return drop;
+}
 function slash24Of(ip){
   var s=String(ip==null? "" : ip);
   if(!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(s)) return null;
@@ -4039,12 +4079,22 @@ function fetchQualityLive(){
       var pruned=pruneEntriesBySlash24(allEntries, prunePer24);
       allEntries=pruned.entries;
       if(pruned.dropped) log("优质 IP 库：/24 网段精简 "+pruned.before+" → "+pruned.kept+"（每段最多 "+pruned.per24+" 个，优先多源交叉 / 带分线标签；IPv6 全保留）", "info");
+      /* 1.3.16：替换式刷新（可选，默认关）——只清上一轮优质源写入、本轮没再出现的条目 */
+      var dropped=0;
+      if(refreshReplace){
+        var keepIps=allEntries.map(function(e){ return e.ip; });
+        var dropKeys=qualityReplaceDrop(pool, srcOfIp, keepIps, "quality");
+        dropKeys.forEach(function(k){ pool.delete(k); srcOfIp.delete(k); });
+        dropped=dropKeys.length;
+        if(dropped) log("替换式刷新：清掉上一轮优质源写入的 "+dropped+" 个旧候选（手动粘贴 / 反代 / 狩猎来源保留）", "info");
+        else log("替换式刷新：上一轮优质源候选本轮都还在，无需清理", "info");
+      }
       var res=addToPool(allEntries, "quality");
       totalNetZero+=(res.netZero||0);
       var status=failLabels.length? "partial" : (totalInvalid>0? "partial" : "ok");
-      st.pool_count+=res.added; st.fetched=allEntries.length; st.added=res.added; st.dup=res.dup; st.invalid=totalInvalid; st.status=status; st.updated=new Date(); st.lastOkAt=new Date(); st.lastError=null;
+      st.pool_count=Math.max(0, st.pool_count+res.added-dropped); st.fetched=allEntries.length; st.added=res.added; st.dup=res.dup; st.invalid=totalInvalid; st.status=status; st.updated=new Date(); st.lastOkAt=new Date(); st.lastError=null;
       var note=prefixesOk? "" : "；官方段未拉到，本次不过滤";
-      log("优质 IP 库（实时源）：获得 "+allEntries.length+" 个，新增 "+res.added+"，重复 "+res.dup+"，无效 "+totalInvalid+(totalInvalidV6? "（其中 IPv6 行 "+totalInvalidV6+" 个写法无法解析）" : "")+(totalNetZero? "，网段地址 .0 剔除 "+totalNetZero+" 个" : "")+(totalFiltered? "，段过滤掉 "+totalFiltered+" 个" : "")+(failLabels.length? "；失败："+failLabels.join("、") : "")+note, status==="ok"?"ok":"warn");
+      log("优质 IP 库（实时源）：获得 "+allEntries.length+" 个，新增 "+res.added+(dropped? "，替换旧候选 "+dropped+" 个" : "")+"，重复 "+res.dup+"，无效 "+totalInvalid+(totalInvalidV6? "（其中 IPv6 行 "+totalInvalidV6+" 个写法无法解析）" : "")+(totalNetZero? "，网段地址 .0 剔除 "+totalNetZero+" 个" : "")+(totalFiltered? "，段过滤掉 "+totalFiltered+" 个" : "")+(failLabels.length? "；失败："+failLabels.join("、") : "")+note, status==="ok"?"ok":"warn");
       srcNotice="优质 IP 库（实时源）已合并：新增 "+res.added+" 个，重复 "+res.dup+" 个"+(totalFiltered? "，段过滤掉 "+totalFiltered+" 个" : "")+(failLabels.length? "，"+failLabels.join("、")+" 拉取失败" : "")+note+"，候选池现有 "+pool.size+" 个";
       renderSources(); renderRegions();
     });
@@ -5506,15 +5556,8 @@ function portTagHtml(r){
    只对「下载测速通过」的候选（r.ok 且 r.dl>0）追加短期延迟复测：稳定百分比 = 成功轮数 / 复测轮数。
    轮数默认 1、可设 0–5（0 = 关闭），只在结果行展示与参考：不改保留名单、不改排序、不参与导出判定。
    网页版没有逐 IP 下载段，候选恒为空，整段跳过（不伪造稳定性）。 */
-var STAB_ROUNDS_DEFAULT = 1;
-function stabilityRoundsVal(){
-  /* __DESKTOP__ 桌面版页的「稳定性复测轮数」经桥接读（0 = 关，1–5）；无桥接按默认 1 */
-  if(typeof window!=="undefined" && typeof window.__yxStabilityRounds==="function"){
-    var n=Math.round(+window.__yxStabilityRounds());
-    if(isFinite(n)) return Math.min(5, Math.max(0, n));
-  }
-  return STAB_ROUNDS_DEFAULT;
-}
+/* 1.3.16（P4）：桌面版这里原来有一份零调用的 stabilityRoundsVal() 包装，已删除——
+   实际轮数由 desktop.js 的 window.__yxStabilityRounds() 直接读取并按 0–5 夹紧（见 __yxStabilityStage）。 */
 function stabilityPctOf(okN, rounds){
   var r=Math.round(+rounds);
   if(!(r>0)) return null;
@@ -5549,8 +5592,15 @@ function copyPortOf(r){
   }
   return p;
 }
+/* 1.3.16（借鉴 CFST-GUI v2.2.7 的「复制带端口开关」想法，代码原创）：导出页可关掉带端口，
+   关掉时复制裸地址（IPv6 不带方括号，因为不带端口时方括号只是多余字符）。默认开，设置存本地。 */
+function copyWithPortOn(){
+  var el=$("expCopyPort");
+  return (el && typeof el.checked==="boolean")? !!el.checked : true;
+}
 function copyAddrOf(r){
   if(!r) return "";
+  if(!copyWithPortOn()) return String(r.ip==null? "" : r.ip);
   return urlHostOf(r.ip)+":"+copyPortOf(r);
 }
 function resultRow(r, i, dlHtml, showParts, usableMed){
@@ -5562,7 +5612,7 @@ function resultRow(r, i, dlHtml, showParts, usableMed){
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
-    +'<button type="button" class="iconbtn" data-copy="'+esc(copyAddrOf(r))+'" aria-label="复制 '+esc(copyAddrOf(r))+'（带端口）" title="复制 '+esc(copyAddrOf(r))+'（默认带端口）">'+ICONS.copy+"</button>"
+    +'<button type="button" class="iconbtn" data-copy="'+esc(copyAddrOf(r))+'" aria-label="复制 '+esc(copyAddrOf(r))+'（是否带端口看导出页设置）" title="复制 '+esc(copyAddrOf(r))+'（带不带端口按导出页「复制带端口」设置）">'+ICONS.copy+"</button>"
     +'<button type="button" class="iconbtn'+(saved?" saved":"")+'" data-save="'+esc(r.ip)+'" data-region="'+esc(r.region||(r.geo?r.geo.cc:"")||"")+'" data-lat="'+(r.avg==null?"":r.avg)+'" aria-label="收藏 '+esc(r.ip)+'" aria-pressed="'+saved+'">'+ICONS.heart(saved)+"</button></li>";
 }
 function bindRowButtons(scope){
@@ -5783,6 +5833,11 @@ function csvCell(s){
   s=String(s==null? "" : s);
   return /[",\n]/.test(s)? '"'+s.replace(/"/g,'""')+'"' : s;
 }
+/* 1.3.16：CSV 端口写法（导出页 expCsvPort）——只认 "same"，其余一律按独立列处理 */
+function csvPortSameCol(){
+  var el=$("expCsvPort");
+  return !!(el && el.value==="same");
+}
 function exportText(){
   var list=exportKept();
   /* 最低下载筛选：只有反代榜单里有实测速度的 IP 能证明达标，没数据的过滤掉 */
@@ -5801,6 +5856,9 @@ function exportText(){
     return {text:links.join("\n"), count:list.length, list:list};
   }
   if(fmt==="csv"){
+    /* 1.3.16（借鉴 CFST-GUI v2.2.7 的 export.port_policy 想法，代码原创）：
+       separate = 端口单列（默认，保持旧文件格式）；same = IP 列写成 IP:端口 / [v6]:端口，端口列留空。 */
+    var samePortCol=csvPortSameCol();
     var lines=["ip,port,region,region_name,city,latency_ms,tcp_ms,tls_ms,loss_pct,download_mbps,colo,source,asn,carrier,line,premium,download_src"]; /* __DESKTOP__ 增加 tcp_ms / tls_ms 两列；v28 增加 download_src 列 */
     list.forEach(function(r){
       /* 下载列与排名口径一致：逐 IP 实测（r.dl）优先于榜单，其次线路速度兜底；download_src 标明这一列的数值来自哪 */
@@ -5809,12 +5867,12 @@ function exportText(){
       var vsrc=(typeof bv==="number" && isFinite(bv))? "board" : (v!=null? "line" : "");
       var cp=carrierInfoOf(resultAsn(r));
       var lp=lossPct(r);
-      lines.push([r.ip, port, effCc(r)||"", regionName(effCc(r)), (r.geo? r.geo.city : ""), (r.avg==null? "" : r.avg), (r.tcp==null? "" : r.tcp), (r.tls==null? "" : r.tls), (lp==null? "" : lp),
+      lines.push([(samePortCol? urlHostOf(r.ip)+":"+port : r.ip), (samePortCol? "" : port), effCc(r)||"", regionName(effCc(r)), (r.geo? r.geo.city : ""), (r.avg==null? "" : r.avg), (r.tcp==null? "" : r.tcp), (r.tls==null? "" : r.tls), (lp==null? "" : lp),
         (v!=null? v : ""), pxColoOf(r.ip)||"", sourceLabelOf(r.ip), resultAsn(r)||"", cp? cp.carrier : "", cp? cp.line : "", cp? (cp.premium? "yes" : "no") : "no", vsrc].map(csvCell).join(","));
     });
     return {text:lines.join("\n"), count:list.length, list:list};
   }
-  return {text:list.map(function(r){ return r.ip+":"+port+"#"+remarkText(r); }).join("\n"), count:list.length, list:list};
+  return {text:list.map(function(r){ return urlHostOf(r.ip)+":"+port+"#"+remarkText(r); }).join("\n"), count:list.length, list:list};
 }
 function renderExport(){
   var eh="";
@@ -6511,10 +6569,12 @@ $("portFilterSel").addEventListener("change", function(){ setPortFilter(+this.va
   $(id).addEventListener("change", saveState);
   $(id).addEventListener("input", saveState);
 });
-["expFormat","expPer","expRemark"].forEach(function(id){ $(id).addEventListener("change", saveState); });
+["expFormat","expPer","expRemark","expCsvPort"].forEach(function(id){ $(id).addEventListener("change", saveState); });
+$("expCopyPort").addEventListener("change", saveState);
 $("expCap").addEventListener("input", saveState);
 $("expPort").addEventListener("change", saveState);
-["expFormat","expPer","expRemark"].forEach(function(id){ $(id).addEventListener("change", renderExport); });
+["expFormat","expPer","expRemark","expCsvPort"].forEach(function(id){ $(id).addEventListener("change", renderExport); });
+$("expCopyPort").addEventListener("change", renderExport);
 $("expTopDl").addEventListener("change", function(){ saveState(); renderExport(); });
 $("expMinDl").addEventListener("input", function(){ saveState(); renderExport(); });
 $("expTemplate").addEventListener("input", function(){ saveState(); renderExport(); });

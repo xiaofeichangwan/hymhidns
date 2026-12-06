@@ -748,12 +748,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.13 · 基于网页版 v34 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
-  assert.ok(webHtml.includes(">v36</span>"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
+  assert.ok(webHtml.includes(">v37</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
+  assert.equal(pkg.version, "1.3.16");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

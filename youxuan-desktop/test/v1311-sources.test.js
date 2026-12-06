@@ -427,11 +427,11 @@ test("1.3.11 结果读回 / 资产 / 边缘池接受 IPv6（不再按 isIPv4 一
 test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SYNC-RULES", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.15");
-  assert.equal(lock.version, "1.3.15");
-  assert.equal(lock.packages[""].version, "1.3.15");
-  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.equal(pkg.version, "1.3.16");
+  assert.equal(lock.version, "1.3.16");
+  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });
