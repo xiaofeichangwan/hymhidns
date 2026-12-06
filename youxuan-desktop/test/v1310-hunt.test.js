@@ -412,10 +412,13 @@ test("面板表格：12 列，第 12 列表头是「分时段命中」，空表 
   assert.ok(d.includes('colspan="12"'));
 });
 
-test("D5：ci/workflow-ci-and-build.yml 头部是「通用 + 当前版本」口径（1.3.12），发版前覆盖要求写明", () => {
+test("D5：ci/workflow-ci-and-build.yml 头部是「通用 + 当前版本」口径，发版前覆盖要求写明", () => {
   const w = fs.readFileSync(WORKFLOW_MIRROR, "utf8");
-  assert.ok(w.includes("1.3.13"), "头部应写明当前口径 1.3.12");
-  assert.ok(w.includes("当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）"));
+  const desktop = JSON.parse(fs.readFileSync(PKG, "utf8")).version;
+  const webM = fs.readFileSync(path.join(ROOT, "..", "youxuan", "index.html"), "utf8").match(/<title>在线优选静态版 v(\d+)<\/title>/);
+  assert.ok(webM, "网页标题未找到版本号");
+  const android = fs.readFileSync(path.join(ROOT, "android-app", "android", "app", "build.gradle"), "utf8").match(/versionName "([\d.]+)"/)[1];
+  assert.ok(w.includes("当前口径：" + desktop + "（网页版 v" + webM[1] + " / 安卓 " + android + "）"), "头部应写明当前口径（桌面/网页/安卓三端联动，不锁死版本号）");
   assert.ok(!/1\.3\.8/.test(w.split("\n").slice(0, 12).join("\n")), "头部注释不应再出现 v1.3.8");
   assert.ok(w.includes("推 v* 标签前"), "要写清发版前需覆盖到 .github/workflows");
 });

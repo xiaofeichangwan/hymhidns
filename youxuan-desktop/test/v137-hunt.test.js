@@ -541,11 +541,15 @@ test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -F
   assert.ok(ps.includes("Test-Path -LiteralPath $expected"));
 });
 
-test("工作流正本：setup-java 升到 v6，头部是「通用 + 当前版本」口径（1.3.12）", () => {
+test("工作流正本：setup-java 升到 v6，头部是「通用 + 当前版本」口径", () => {
   const y = fs.readFileSync(WORKFLOW, "utf8");
   assert.ok(y.includes("actions/setup-java@v6"));
   assert.ok(!y.includes("actions/setup-java@v4"));
-  assert.ok(y.includes("当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）"), "头部应写明当前口径");
+  const desktop = JSON.parse(fs.readFileSync(PKG, "utf8")).version;
+  const webM = fs.readFileSync(WEB_HTML, "utf8").match(/<title>在线优选静态版 v(\d+)<\/title>/);
+  assert.ok(webM, "网页标题未找到版本号");
+  const android = fs.readFileSync(ANDROID_GRADLE, "utf8").match(/versionName "([\d.]+)"/)[1];
+  assert.ok(y.includes("当前口径：" + desktop + "（网页版 v" + webM[1] + " / 安卓 " + android + "）"), "头部应写明当前口径（桌面/网页/安卓三端联动，不锁死版本号）");
   assert.ok(y.includes("推 v* 标签前"), "头部要写清发版前覆盖要求");
   assert.ok(!y.includes("1.3.7 起正本与仓库里生效的那份暂时不一致"), "不该再留 1.3.7 的过时措辞");
   assert.ok(!y.includes("1.3.8 起：正本与仓库里生效的那份重新出现差异"), "不该再留 1.3.8 的过时措辞");

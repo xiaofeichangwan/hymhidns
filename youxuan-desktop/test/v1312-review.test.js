@@ -564,8 +564,11 @@ test("两份 index.html 逐字节一致（SYNC-RULES）；安卓 www 与 assets 
 test("工作流正本头部：通用 + 当前口径写明，发版前覆盖要求写明", () => {
   const w = fs.readFileSync(WORKFLOW_MIRROR, "utf8");
   const head = w.split("\n").slice(0, 12).join("\n");
-  assert.ok(head.includes("1.3.13"), "头部应写明当前口径 1.3.12");
-  assert.ok(head.includes("当前口径：1.3.13（网页版 v34 / 安卓 1.3.1）"));
+  const desktop = JSON.parse(fs.readFileSync(PKG, "utf8")).version;
+  const webM = fs.readFileSync(WEB_HTML, "utf8").match(/<title>在线优选静态版 v(\d+)<\/title>/);
+  assert.ok(webM, "网页标题未找到版本号");
+  const android = fs.readFileSync(ANDROID_GRADLE, "utf8").match(/versionName "([\d.]+)"/)[1];
+  assert.ok(head.includes("当前口径：" + desktop + "（网页版 v" + webM[1] + " / 安卓 " + android + "）"), "头部应写明当前口径（桌面/网页/安卓三端联动，不锁死版本号）");
   assert.ok(head.includes("推 v* 标签前"), "要写清发版前需覆盖到 .github/workflows");
   assert.ok(!/1\.3\.8/.test(head), "头部不应残留旧版本说明");
 });

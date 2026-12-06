@@ -342,11 +342,14 @@ test("1.3.14 B6：v1312 评审里「当前 1.3.12 口径」的过期标题已改
 
 /* ================= C7：joname1 v6 与 LeilaoMi v6 重叠 → 不重复记分 ================= */
 
-test("1.3.14 C7：jonamev6 标了 upstream:leilaomi（实测 39/39 完全重叠，源留着但不重复记分）", () => {
+test("1.3.14 C7：jonamev6 标了中性上游 shared-v6-set（实测 39/39 完全重叠，源留着但不重复记分）", () => {
   for (const [name, R] of [["桌面", D], ["网页版", W]]) {
     const s = Array.from(R.QUALITY_SOURCES).find((x) => x.key === "jonamev6");
     assert.ok(s, name + " 少了 jonamev6 源");
-    assert.equal(s.upstream, "leilaomi", name + " jonamev6 未标 upstream");
+    assert.equal(s.upstream, "shared-v6-set", name + " jonamev6 未标 upstream");
+    const lm = Array.from(R.QUALITY_SOURCES).find((x) => x.key === "leilaomi");
+    assert.ok(lm, name + " 少了 leilaomi 源");
+    assert.equal(lm.upstream, "shared-v6-set", name + " leilaomi 未标同一上游组");
     assert.equal(Array.from(R.QUALITY_SOURCES).length, 19, name + " 源数量变了");
   }
 });
@@ -355,10 +358,10 @@ test("1.3.14 C7：/24 交叉打分按上游去重——两个同上游源合起�
   const per24 = 1;
   const entries = [
     /* x 同时出现在 LeilaoMi 与 joname1 v6：同一个上游，只该算 1 分 */
-    { ip: "104.18.7.10", src: "leilaomi" },
-    { ip: "104.18.7.10", src: "jonamev6", srcUpstream: "leilaomi" },
+    { ip: "104.18.7.10", src: "leilaomi", srcUpstream: "shared-v6-set" },
+    { ip: "104.18.7.10", src: "jonamev6", srcUpstream: "shared-v6-set" },
     /* z 是真正两个不同上游：LeilaoMi + CMLiussss */
-    { ip: "104.18.7.20", src: "leilaomi" },
+    { ip: "104.18.7.20", src: "leilaomi", srcUpstream: "shared-v6-set" },
     { ip: "104.18.7.20", src: "cml090227" },
   ];
   for (const R of [D, W]) {

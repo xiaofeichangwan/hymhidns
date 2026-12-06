@@ -1662,7 +1662,7 @@ var pool = new Map();
 var srcOfIp = new Map();
 var srcStats = {};
 /* N5（1.3.5/v31）：源健康字段——lastOkAt 只在成功/partial 时写（失败不刷新 updated 也不写 lastOkAt），
-   lastError/lastErrorAt 记失败原因与时间；subs 记优质库 5 个实时子源的同款健康。updated 今后只表示上次成功。 */
+   lastError/lastErrorAt 记失败原因与时间；subs 记优质库 19 个实时子源的同款健康。updated 今后只表示上次成功。 */
 STAT_ROWS.forEach(function(r){ srcStats[r.key]={pool_count:0, fetched:null, added:null, dup:null, invalid:null, status:null, updated:null, lastOkAt:null, lastError:null, lastErrorAt:null, subs:{}}; });
 var results = [];
 var selectedRegions = new Set(REGIONS.map(function(r){return r.code;}));
@@ -3528,14 +3528,14 @@ var QUALITY_SOURCES = [
   {key:"liaowan", label:"三网优选 (liaowan001)"},
   {key:"yilovezy", label:"CF 优选 v6 (yilovezy)"},
   {key:"lancelot", label:"LancelotRar top400"},
-  {key:"leilaomi", label:"LeilaoMi top200 + 运营商表"},
+  {key:"leilaomi", label:"LeilaoMi top200 + 运营商表", upstream:"shared-v6-set"},
   {key:"uouin", label:"麒麟 uouin (bestcf.pages.dev)"},
   {key:"vvhan", label:"vvHan v4+v6 (bestcf.pages.dev)"},
   {key:"lzj", label:"辣子鸡 lzj (bestcf.pages.dev)"},
   {key:"yuanxiawan", label:"yuanxiawan cfipv4db"},
   {key:"ipdbapi", label:"IPDB 官方优选 API"},
   {key:"cml090227", label:"CMLiussss addressesapi 三端点"},
-  {key:"jonamev6", label:"joname1 v6 (BestCFip)", upstream:"leilaomi"},
+  {key:"jonamev6", label:"joname1 v6 (BestCFip)", upstream:"shared-v6-set"},
   {key:"cleanip", label:"CleanIP 分列精选"},
   {key:"cfhub", label:"cfhub 分线路池 API"},
   {key:"nirevil", label:"NiREvil v4 JSON"}
@@ -3545,7 +3545,7 @@ var QUALITY_SOURCES = [
    （svip-s / HandsomeMJZ / love-ztm / KafeMars / ip.v2too.top /
     bestcf.pages.dev/cmliu / cmliu WorkerVless2sub addressesapi.txt / tiancheng）。
    1.3.14 实测补充（C7）：joname1 的 v6 文件同样与 LeilaoMi v6 完全重叠（2026-12-06 实拉
-   39 行 vs 39 行，交集 39，joname1 v6 是 LeilaoMi v6 的真子集）。所以给它标 `upstream:"leilaomi"`：
+   39 行 vs 39 行，交集 39，joname1 v6 是 LeilaoMi v6 的真子集）。派生方向无法确定（joname1 行带 `#IPDBv6` 标签，更像共同源自 IPDB），所以标中性上游键 `upstream:"shared-v6-set"`（只用于去重计分，不代表派生方向；LeilaoMi 本源也同标此键，两源同组）：
    它仍作为一个独立源拉、单独记源健康与条数，但 /24 首选的「多源交叉」打分里与 LeilaoMi 算同
    一个上游（不重复记分）。两道口径都留着理由：源留着是冗余保险（LeilaoMi 挂了还能拉 v6），
    去重记分是防交叉分被同一个上游抬两次。 */
@@ -3553,7 +3553,7 @@ var QUALITY_SOURCES = [
    卡头 badge-isp 标分组。只取「电信 / 联通 / 移动 / IPv6」四个分列精选子集，
    **严格跳过「全网」分组**——1.3.14 实拉核实（2026-12-06）：「全网」**不是四列并集**，
    118 张卡与四列的 66 个地址交集为 0，是另起一份的聚合榜；其中 84 个在官方 ips-v4 内，
-   34 个不在（含 8.6.112.x 三个 AS13335 段外地址 + 30 个云厂商 VPS IP），
+   34 个不在（含 8.6.112.x 三个 AS13335 段外地址 + 约 30 个云厂商 VPS IP），
    留着只能靠段过滤兜底；四列子集 66 个里只有联通列 2 个段外（其余全真 CF）。
    解析完仍统一过 isTrueCfIp（拦段外地址）。 */
 var CLEANIP_GROUP_CARRIER = {"电信":"CTCC", "联通":"CUCC", "移动":"CMCC", "IPv6":null};
