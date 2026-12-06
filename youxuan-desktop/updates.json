@@ -1,9 +1,9 @@
 {
-  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9、v1.3.11、v1.3.13 均已实测自动回写成功；1.3.10 未单独发版，改动并入 1.3.11；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.13 + android 1.3.1（v1.3.13 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows.releaseNotes（1.3.9、1.3.11、1.3.13 这几轮都是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
+  "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-debug.apk。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9、v1.3.11、v1.3.13、v1.3.14 均已实测自动回写成功；1.3.10 未单独发版，改动并入 1.3.11；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.14 + android 1.3.2（v1.3.14 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows / android 的 releaseNotes（1.3.9 起每轮都是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.3.2-debug.apk",
     "minVersion": "1.0.0",
-    "releaseNotes": "安卓 1.3.1（versionCode 5）：与桌面 1.3.13 同一套解析器——优质 IP 库实时源 7 → 19（新增 LancelotRar / LeilaoMi / uouin / vvHan / lzj / yuanxiawan / IPDB / CMLiussss / joname1 v6 / CleanIP / cfhub / NiREvil v4）；IPv4 末段 .0 网段地址不进池、invalid 统计去噪、/24 抽样精简（默认每段 2 个，可关）。仍在 1.1.0 的用户收不到应用内提示，请手动装一次；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
+    "releaseNotes": "安卓 1.3.2（versionCode 6）：与桌面 1.3.14 同一套解析器——社区聚合源 7 → 5（svip-s 与 joname1 v4 移除），日志统一「优质 IP 库 <源名>」前缀与 warn 级别，/24 精简按上游去重。仍在 1.1.0 的用户收不到应用内提示，请手动装一次；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
     "sha256": "872acda79569be7d70ec0fc1a266af0bab65cc381f934718a60aa3fdc1c47b2a",
     "version": "1.3.2"
   },
@@ -12,7 +12,7 @@
   "windows": {
     "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.14-portable.exe",
     "minVersion": "1.1.0",
-    "releaseNotes": "1.3.13：优质 IP 库实时源 7 → 19——新增 LancelotRar top400、LeilaoMi（top200 + 三张运营商表，注意 ECH 1034 风险）、麒麟 uouin、vvHan（v4 + v6）、辣子鸡 lzj、yuanxiawan、IPDB 官方优选 API、CMLiussss addressesapi、joname1 v6、CleanIP 分列精选（严格跳过「全网」）、cfhub 分线路池（只取 published）、NiREvil v4；三层清洗与精简——IPv4 末段 .0 网段地址不进池（单独计 netZero，不污染 invalid）、invalid 只认点分残段（速度 / 延迟 token、域名、更新标记、版本号不再误计）、多源汇总后按 /24 抽样精简（默认每段 2 个，面板可切「每段 1 个 / 关闭」，IPv6 全保留，多源交叉优先）；内置快照按 .0 规则清洗后 479 条，19 源实拉 1658 → 精简后 1182 入池（v4 945 + v6 237）；测试 519 个用例 / 518 通过。网页版 v34、安卓 1.3.1 同一套解析器。",
+    "releaseNotes": "1.3.14：社区聚合源 7 → 5（移除 svip-s 与 joname1 v4，剩 lancelot / ipdb / hubbylei / freenodes / xiu2）；日志口径统一「优质 IP 库 <源名>」前缀、单源失败 warn、段过滤数字用过滤前条数；joname1 v6 与 LeilaoMi v6 实测完全重叠（39 vs 39），源保留但按 upstream 去重，/24 交叉不再被同上游撑分；8.6.112.47 维持段过滤（AS13335 但不在官方 ips-v4）、CleanIP「全网」确认不是四列并集继续跳过；测试 540 个用例 / 538 通过。网页版 v35、安卓 1.3.2 同一套解析器。",
     "sha256": "251625cf21943e89acb757c6c3129fa63a6aee60084b967c357c0076e10fa6ff",
     "version": "1.3.14"
   }
