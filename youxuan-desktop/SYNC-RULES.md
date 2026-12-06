@@ -28,8 +28,8 @@
 
 | # | 项目 | 仓库 | 许可证 | 借鉴的功能想法 | 首次登记 |
 |---|---|---|---|---|---|
-| 1 | CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 四段式测速、丢包上限、地区允许/屏蔽、下载阈值、定时跑、DNS 推送、Telegram 通知等（见下“上次同步基线”） | 2026-12-03 |
-| 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计 | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
+| 1 | CFST-GUI | https://github.com/axuitomo/CFST-GUI | GPL-3.0 | 四段式测速、丢包上限、地区允许/屏蔽、下载阈值、定时跑、DNS 推送、Telegram 通知、手动提前终止保留结果、复制默认带端口等（见下“上次同步基线”） | 2026-12-03 |
+| 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计、下载测速候选的稳定性复测（v1.1.1） | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
 | 3 | IPDB | https://github.com/ymyuuu/IPDB | MIT | 数据源：bestproxy.txt（优选反代 IP）与 bestcf.txt（优选官方 IP）作为 IP 来源页新数据源；只拉公开原始文件，不用其 API | 2026-12-03 |
 | 4 | cfnb | https://github.com/xinyitang3/cfnb | MIT | 万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签 + DNS 推送过滤、端口前置过滤、源拉取重试 | 2026-12-03 |
 
@@ -566,3 +566,36 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   条目**保持已发版版本不变**，本版不打标签、不发 Release。`ci/workflow-ci-and-build.yml` 与其
   `.github/workflows/` 副本本版**都不动**（两份当前逐字节一致，改头部反而会再次造成不一致）。
 - **测试**：新增 `test/v1314-sources.test.js`；旧用例的版本 / 徽标 / 安卓版本断言同步跟进。
+
+### 桌面版 1.3.15 / 网页版 v36 / 安卓 1.3.3（2026-12-06，删 joname1 v6、上游归组、稳定性复测与停止保留结果）
+
+- **上游检查（2026-12-06 20:30 CST）**：MIKASA-OPTIMIZER 发 v1.1.1（06 Dec 11:25），同步了它的
+  「下载测速候选的稳定性复测」（默认 1 轮、0–5 可调、只展示不参与导出判定）；同版另一项
+  「来源全量刷新改为替换式写入」**本版未同步**——它会覆盖用户手动粘贴的候选池，语义要单独拍板。
+  CFST-GUI 发 v2.2.7-preview.1（06 Dec 09:53，pre-release，release 页只有构建产物清单、没有功能正文），
+  按交付 brief 只借鉴「手动提前终止保留结果」「结果复制默认带端口」两个想法；cfnb / IPDB 无结构变化。
+  nexttrace 仍只调命令行、解析输出，没有复制它的 GPL 源码；本版没有搬任何上游代码。
+- **删 joname1 v6（Lei 2026-12-06 定）**：`QUALITY_SOURCES` 19 → 18；`fetchQualitySource` 的
+  `jonamev6` 分支与 `JONAME_V6_URL` 常量、面板文案（桌面两份 index.html、网页版、安卓 www/assets）
+  一起清掉，`README.md` / 本文件口径同步改。理由：它与 LeilaoMi v6 完全重叠（1.3.14 实拉 39 vs 39、交集 39）。
+- **上游归组（Lei 定）**：新增 `QUALITY_UPSTREAM_GROUPS = {leilaomi:"leilaomi-cml", cml090227:"leilaomi-cml", lzj:"lzj"}`
+  与 `qualityUpstreamOf()`；`fetchQualityLive` 用它写 `e.srcUpstream`。1.3.14 的过渡键 `shared-v6-set` 作废。
+  只影响 `/24` 精简的多源交叉打分，拉取与源健康仍按源独立。
+- **wetest 严格度对齐**：桌面与网页版统一 `ip && op`（必须同时有 IP 与已识别运营商）；网页版原来会把
+  认不出运营商的行收成裸 IP，现已改为跳过。
+- **cfyes 防御性 toUpperCase**：`cfyesEntries` 的 `line` 匹配统一 `String(it.line).trim().toUpperCase()`，两侧同口径。
+- **cfhub 硬约束保留**：`parseCfhubPools` 的 `published !== true` 与 `national` v4 两道硬跳过一行未动，新增测试锁住。
+- **稳定性复测（桌面 / 安卓）**：`desktop.js` 新增 `__yxStabilityStage` + `__yxStabilityRounds`，
+  `DS.stabilityRounds` 默认 1（0–5，0 = 关）；渲染器新增 `stabilityPctOf` / `stabilityCandidatesOf` /
+  `stabTagHtml`，runTest 在下载段之后、WS 段之前调用。结果只写 `r.stab`，**不碰** `att` / `fail`、
+  保留名单、排序与导出；网页版没有下载段，候选恒为空、整段跳过。
+- **停止保留结果**：渲染器新增 `finishStoppedRun(stageLabel)`，筛选 / 精测 / 下载+稳定性 / WS 四处的停止分支
+  都改成调它：结果照常定版、`runMeta` 按已测条数显示、结果页顶部显示「已手动停止……可复制 / 导出」提示；
+  仍不写 runs、不发通知、不自动推 DNS。
+- **复制默认带端口**：新增 `copyPortOf` / `copyAddrOf`，结果行复制按钮复制 `IP:端口`（自带端口优先，
+  否则导出页默认端口，IPv6 用 `[v6]:端口`）。
+- **注释清理**：`test/v1312-review.test.js` 文件头不再写死 `1.3.12 / v33 / 1.3.0`，改成「1.3.12 起的评审收尾用例」。
+- **版本**：桌面 1.3.14 → 1.3.15、网页版 v35 → v36、安卓 1.3.2 → 1.3.3（versionCode 7）；
+  `updates.json` 的 windows（1.3.14）与 android（1.3.2）条目保持已发版版本不变；不打标签、不发 Release。
+  `ci/workflow-ci-and-build.yml` 头部跟进 1.3.15（**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
+- **测试**：新增 `test/v1315-review.test.js`；旧用例的版本 / 徽标 / 源列表 / 停止文案断言同步跟进。

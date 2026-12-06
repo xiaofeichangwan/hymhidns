@@ -50,6 +50,34 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
 
+v1.3.15 新增（2026-12-06，删 joname1 v6、上游归组、稳定性复测与停止保留结果）：
+
+- **删 joname1 v6（优质库实时源 19 → 18，Lei 定）**：它与 LeilaoMi v6 完全重叠（1.3.14 实拉 39 vs 39、
+  交集 39），只留 LeilaoMi 一个入口；`QUALITY_SOURCES`、`fetchQualitySource` 分支、`JONAME_V6_URL`
+  常量与面板文案（桌面 / 网页版 v36 / 安卓 1.3.3）一起清掉，`README.md` / `SYNC-RULES.md` 同步改口径。
+- **上游归组**：`QUALITY_UPSTREAM_GROUPS` 只留两组——`leilaomi` 与 `cml090227` 同一个上游组（`leilaomi-cml`），
+  `lzj` 单独一组；1.3.14 的过渡键 `shared-v6-set` 随 joname1 v6 移除一并作废。
+  只影响 `/24` 精简的「多源交叉」打分，各源拉取与源健康照常独立。
+- **wetest 解析严格度对齐**：桌面与网页版统一为 `ip && op`——必须同时拿到 IP 与已识别的运营商才收，
+  只有 IP 的行跳过（它进不了三网分线）。
+- **cfyes 防御性 toUpperCase**：上游 `line` 字段大小写会波动（出现过小写 `cm` / `cu` / `ct`），
+  解析时统一 `toUpperCase`，不让格式波动变成漏匹配。
+- **cfhub national v4 的 published 硬跳过保留**：`published !== true` 与 `isp === "national" && family === 4`
+  两道跳过一行未动（本版只加测试锁住）。
+- **稳定性复测（借鉴 MIKASA v1.1.1 的想法，代码原创）**：下载测速通过的候选再短期延迟复测
+  `stabilityRounds` 轮（默认 1，0 = 关，最多 5），行内显示「稳定 x%」= 成功轮数 / 总轮数；
+  只作展示与参考，**不改**保留名单、排序与导出判定。桌面版页可调轮数；网页版没有下载段，候选恒为空、整段跳过。
+- **手动提前终止保留结果（借鉴 CFST-GUI v2.2.7-preview.1 的想法）**：筛选 / 精测 / 下载 / 稳定性 / WS 任一段
+  手动停止后，已测完的结果照常定版（排序、统计、保留名单、导出都按已测数据算），结果页顶部提示
+  「已手动停止……可直接复制 / 导出」；本轮仍**不写历史、不发通知、不自动推 DNS**（v25 定下的口径不变）。
+- **结果复制默认带端口**：结果行的复制按钮复制 `IP:端口`（条目自带端口优先，没自带用导出页默认端口，
+  IPv6 按 `[v6]:端口` 包方括号）；TXT 导出原本就带端口。
+- **版本**：桌面 1.3.14 → 1.3.15、网页版 v35 → v36、安卓 1.3.2 → 1.3.3（versionCode 7）；
+  `updates.json`（windows 1.3.14 / android 1.3.2）与 `.github/workflows/ci-and-build.yml` 都不动，
+  本版不打标签、不发 Release。
+- **未同步的上游新功能**：MIKASA v1.1.1 的「来源全量刷新改为替换式写入」本版没做——它会覆盖用户
+  手动粘贴的候选池，语义要单独拍板，留待下一版评估。
+
 v1.3.14 新增（2026-12-06，清理 COMMUNITY_SOURCES + 双端对齐 + 实拉核实）：
 
 - **社区聚合移除两个源（Lei 2026-12-06 03:10 定）**：`svip-s/cloudflare_ip` 实测 0/382 真 CF（全是反代），

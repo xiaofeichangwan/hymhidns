@@ -10,10 +10,11 @@
  *  B4  网页版 isTrueCfIp 接受 {cidr} 对象（与桌面同口径）；
  *  B5  两侧日志前缀 / 级别 / 段过滤数字口径一致；
  *  B6  v1312 评审里过期的「当前 1.3.12 口径」测试标题已改；
- *  C7  joname1 v6 与 LeilaoMi v6 完全重叠 → /24 交叉打分按同一上游算（不重复记分）；
+ *  C7  上游归组（1.3.15 起）：leilaomi 与 cml090227 同一组、lzj 单独一组 → /24 交叉不重复记分；
+ *       joname1 v6 已整条移除（19 → 18），它的旧过渡键 shared-v6-set 一并作废；
  *  C8  CleanIP「全网」不是四列并集（实测口径写进注释）；
  *  C9  辣子鸡 73.3%（33/45）出处写在文档与面板上；
- *  版本与发版纪律：桌面 1.3.14 / 网页 v35 / 安卓 1.3.2，updates.json 不动、不打标签。
+ *  版本与发版纪律：桌面 1.3.15 / 网页 v36 / 安卓 1.3.3，updates.json 不动、不打标签。
  *
  * 渲染器函数从交付文件原样抽出（与 v1311 / v1312 / v1313 同一套路）。
  */
@@ -111,7 +112,7 @@ const PARSE_END = "  return {entries:entries, cidrs:cidrs, invalid:invalid, inva
 const URL_VARS = [
   "LANCELOT_TOP400_URL", "LEILAO_TOP_URL", "LEILAO_CARRIER_EPS", "BCF_MIRROR_URL",
   "UOUIN_URL", "VVHAN_V4_URL", "VVHAN_V6_URL", "LZJ_URL", "YXW_HS_URL", "YXW_CFIP_URL",
-  "IPDB_API_URL", "CML090227_BASE", "CML090227_EPS", "JONAME_V6_URL", "CLEANIP_PAGE_URL",
+  "IPDB_API_URL", "CML090227_BASE", "CML090227_EPS", "CLEANIP_PAGE_URL",
   "CFHUB_API_URL", "NIREVIL_V4_URL",
 ];
 
@@ -152,6 +153,8 @@ function loadRenderer(src) {
     extractFunction(src, "ipv6InCidr"),
     extractFunction(src, "isTrueCfIp"),
     extractArrayVar(src, "QUALITY_SOURCES"),
+    extractVar(src, "QUALITY_UPSTREAM_GROUPS"),
+    extractFunction(src, "qualityUpstreamOf"),
     extractLine(src, /var PRUNE_PER24_DEFAULT = \d+;/, "PRUNE_PER24_DEFAULT"),
     extractLine(src, /var prunePer24 = PRUNE_PER24_DEFAULT;/, "prunePer24"),
     extractFunction(src, "slash24Of"),
@@ -217,14 +220,15 @@ test("1.3.14 A1：社区聚合只剩 5 个源，svip / joname 两个键与地址
   assert.deepEqual(webKeys, keys, "网页版社区源清单与桌面不一致");
 });
 
-test("1.3.14 A1：五份生产文件都没有 svip-s / joname1 v4 的地址（含安卓 www 与 assets）", () => {
+test("1.3.15 A1：五份生产文件都没有 svip-s / joname1 v4 / joname1 v6 的地址（含安卓 www 与 assets）", () => {
   const files = [HTML_PATH, ROOT_HTML_PATH, WEB_PATH, ANDROID_WWW, ANDROID_ASSETS];
   for (const p of files) {
     const s = fs.readFileSync(p, "utf8");
     assert.ok(!/raw\.githubusercontent\.com\/svip-s\//.test(s), p + " 仍有 svip-s 地址");
     assert.ok(!/joname1\/BestCFip\/(refs\/heads\/)?main\/ipv4\.txt/.test(s), p + " 仍有 joname1 v4 地址");
-    // 优质库的 joname1 v6 是另一件事，必须还在
-    assert.ok(s.includes("joname1/BestCFip/main/ipv6.txt"), p + " 误删了 joname1 v6 地址");
+    /* 1.3.15：joname1 v6 与 LeilaoMi v6 完全重叠，整条移除（不再当冗余源留着） */
+    assert.ok(!s.includes("joname1/BestCFip/main/ipv6.txt"), p + " joname1 v6 地址应已移除");
+    assert.ok(!s.includes('{key:"jonamev6"'), p + " 还留着 jonamev6 源键");
   }
 });
 
@@ -342,27 +346,35 @@ test("1.3.14 B6：v1312 评审里「当前 1.3.12 口径」的过期标题已改
 
 /* ================= C7：joname1 v6 与 LeilaoMi v6 重叠 → 不重复记分 ================= */
 
-test("1.3.14 C7：jonamev6 标了中性上游 shared-v6-set（实测 39/39 完全重叠，源留着但不重复记分）", () => {
+test("1.3.15 C7：上游归组只有两组——leilaomi 与 cml090227 同组、lzj 单独一组，源总数 18", () => {
   for (const [name, R] of [["桌面", D], ["网页版", W]]) {
-    const s = Array.from(R.QUALITY_SOURCES).find((x) => x.key === "jonamev6");
-    assert.ok(s, name + " 少了 jonamev6 源");
-    assert.equal(s.upstream, "shared-v6-set", name + " jonamev6 未标 upstream");
-    const lm = Array.from(R.QUALITY_SOURCES).find((x) => x.key === "leilaomi");
-    assert.ok(lm, name + " 少了 leilaomi 源");
-    assert.equal(lm.upstream, "shared-v6-set", name + " leilaomi 未标同一上游组");
-    assert.equal(Array.from(R.QUALITY_SOURCES).length, 19, name + " 源数量变了");
+    const keys = Array.from(R.QUALITY_SOURCES).map((x) => x.key);
+    assert.equal(keys.length, 18, name + " 源数量不是 18");
+    assert.ok(!keys.includes("jonamev6"), name + " 清单里还有 jonamev6");
+    assert.equal(R.qualityUpstreamOf("leilaomi"), "leilaomi-cml", name + " leilaomi 上游组不对");
+    assert.equal(R.qualityUpstreamOf("cml090227"), "leilaomi-cml", name + " cml090227 应与 leilaomi 同组");
+    assert.equal(R.qualityUpstreamOf("lzj"), "lzj", name + " lzj 应单独一组");
+    /* 其余源不参与归组：各算各的 */
+    for (const k of ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy",
+      "lancelot", "uouin", "vvhan", "yuanxiawan", "ipdbapi", "cleanip", "cfhub", "nirevil"]) {
+      assert.equal(R.qualityUpstreamOf(k), null, name + " " + k + " 不该有上游组");
+    }
+    /* 旧的过渡键不许再出现在代码里（历史注释可以写它为什么作废） */
+    assert.ok(!rendererScript.includes('upstream:"shared-v6-set"'), "桌面还留着 shared-v6-set 绑定");
+    assert.ok(!webScript.includes('upstream:"shared-v6-set"'), "网页版还留着 shared-v6-set 绑定");
+
   }
 });
 
-test("1.3.14 C7：/24 交叉打分按上游去重——两个同上游源合起来不敌一个真正的第二上游", () => {
+test("1.3.15 C7：/24 交叉打分按上游去重——同组两个源合起来只算一个上游", () => {
   const per24 = 1;
   const entries = [
-    /* x 同时出现在 LeilaoMi 与 joname1 v6：同一个上游，只该算 1 分 */
-    { ip: "104.18.7.10", src: "leilaomi", srcUpstream: "shared-v6-set" },
-    { ip: "104.18.7.10", src: "jonamev6", srcUpstream: "shared-v6-set" },
-    /* z 是真正两个不同上游：LeilaoMi + CMLiussss */
-    { ip: "104.18.7.20", src: "leilaomi", srcUpstream: "shared-v6-set" },
-    { ip: "104.18.7.20", src: "cml090227" },
+    /* x 同时出现在 LeilaoMi 与 CMLiussss addressesapi：1.3.15 起算同一个上游，只该算 1 分 */
+    { ip: "104.18.7.10", src: "leilaomi", srcUpstream: "leilaomi-cml" },
+    { ip: "104.18.7.10", src: "cml090227", srcUpstream: "leilaomi-cml" },
+    /* z 是真正两个不同上游：LeilaoMi + 辣子鸡 lzj（lzj 单独一组） */
+    { ip: "104.18.7.20", src: "leilaomi", srcUpstream: "leilaomi-cml" },
+    { ip: "104.18.7.20", src: "lzj", srcUpstream: "lzj" },
   ];
   for (const R of [D, W]) {
     const out = R.pruneEntriesBySlash24(entries, per24);
@@ -372,9 +384,9 @@ test("1.3.14 C7：/24 交叉打分按上游去重——两个同上游源合起�
   /* 对照：如果按源键算（旧口径），x 也是两分，先出现的 x 会赢——说明这条断言真的在验上游去重 */
   const naive = [
     { ip: "104.18.8.10", src: "leilaomi" },
-    { ip: "104.18.8.10", src: "jonamev6" },
+    { ip: "104.18.8.10", src: "cml090227" },
     { ip: "104.18.8.20", src: "leilaomi" },
-    { ip: "104.18.8.20", src: "cml090227" },
+    { ip: "104.18.8.20", src: "lzj" },
   ];
   const outNaive = D.pruneEntriesBySlash24(naive, 1);
   assert.equal(outNaive.entries[0].ip, "104.18.8.10", "旧口径下同分先到先得（对照组）");
@@ -399,22 +411,22 @@ test("1.3.14 C9：辣子鸡 73.3% 的面板措辞保留，SYNC-RULES 记明出�
 
 /* ================= 版本与发版纪律 ================= */
 
-test("1.3.14 版本：桌面 1.3.14 / 网页版 v35 / 安卓 1.3.2（versionCode 6）", () => {
+test("1.3.14 版本：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.14");
-  assert.equal(lock.version, "1.3.14");
-  assert.equal(lock.packages[""].version, "1.3.14");
+  assert.equal(pkg.version, "1.3.15");
+  assert.equal(lock.version, "1.3.15");
+  assert.equal(lock.packages[""].version, "1.3.15");
   assert.equal(rootHtml, rendererHtml, "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v35</title>"));
-  assert.ok(webHtml.includes(">v35</span>"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
+  assert.ok(webHtml.includes(">v36</span>"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 6/);
-  assert.match(gradle, /versionName "1\.3\.2"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.2");
+  assert.match(gradle, /versionCode 7/);
+  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.3");
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.14"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.14"));
 });
@@ -422,22 +434,23 @@ test("1.3.14 版本：桌面 1.3.14 / 网页版 v35 / 安卓 1.3.2（versionCode
 test("1.3.14 安卓 www 与 assets 同步了新徽标与本次改动", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
     assert.ok(html.includes("五个社区公开源聚合"), p + " 未同步社区源清理");
     assert.ok(!/raw\.githubusercontent\.com\/svip-s\//.test(html), p + " 仍有 svip-s");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
   }
 });
 
-test("1.3.14 发版纪律：updates.json 不动（windows 1.3.13 / android 1.3.1），不打标签", () => {
+test("1.3.15 发版纪律：updates.json 不动（windows 1.3.14 / android 1.3.2），不打标签", () => {
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
-  assert.equal(up.windows.version, "1.3.13", "1.3.14 未发版，清单 windows 不能提前改");
-  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-1.3.13-portable.exe"));
-  assert.equal(up.android.version, "1.3.1", "安卓 1.3.2 未发版，清单不能提前改");
+  assert.equal(up.windows.version, "1.3.14", "1.3.15 未发版，清单 windows 不能提前改");
+  assert.ok(up.windows.downloadUrl.endsWith("youxuan-desktop-1.3.14-portable.exe"));
+  assert.equal(up.android.version, "1.3.2", "安卓 1.3.3 未发版，清单不能提前改");
+  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-1.3.2-debug.apk"));
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
 });
 
-test("1.3.14 package.json 的 test 脚本已收录本文件", () => {
+test("1.3.14 package.json 的 test 脚本已收录 v1314 文件", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   assert.ok(pkg.scripts.test.includes("test/v1314-sources.test.js"), "test 脚本未补 v1314");
 });

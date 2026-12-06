@@ -469,7 +469,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.14 · 基于网页版 v35</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.15 · 基于网页版 v36</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -730,6 +730,7 @@
       </div>
       <p class="premium-note"><b>v31 起三网筛选认两种依据：IP 归属 ASN，和来源自带的 #CTCC / #CUCC / #CMCC 分线标注。</b>后者在行内标「来源分线 · 电信/联通/移动」（紫色标签），是来源方自己分组的结果，不是你这条线路的实测；命中任一个就算进该网筛选。<b>线路标签按 ASN 标，不是路由追踪结果。</b>标签来自优选后地区识别接口返回的 ASN / 运营商（ipwho.is、备用 ipapi.co），或该 IP 在反代榜单里自带的 ASN / 运营商字段；ASN 命中 AS58807（中国移动 CMIN2）、AS9929（中国联通 CUII）、AS4809（中国电信 CN2）才标「优质线路」；三网筛选另含普通骨干 ASN——电信 AS4134（163）/ AS23764（CTG）/ AS4812、联通 AS4837（169）/ AS10099 / AS17621 / AS17816、移动 AS9808 / AS58453（CMI）/ AS56040——命中这些的标灰色线路标签，筛选时也算在内，命中会比只筛精品多。标签仍只说明 IP 归属哪个 ASN，不是实测的精品路由。行内标签只说明这个 IP 归属哪个 ASN，不是实测路由；要看流量实际经过哪些 AS，用本页下面的「去程路由」面板（桌面版本机原生 traceroute，网页版做不了）；仅凭 AS4809 也分不出 CN2 GT 还是 GIA。Cloudflare 官方段 IP 的 ASN 基本是 AS13335（Cloudflare 本身），所以官方段里命中很少是正常的。</p>
       <div class="filterchips" id="resultFilters"></div>
+      <p class="hidden" id="stoppedNotice" style="margin:10px 0 0;padding:8px 12px;border-radius:10px;border:1px solid rgba(245,184,76,.45);background:rgba(245,184,76,.10);font-size:13px"></p>
       <div class="routebar" id="yxRouteBar" style="display:none">
         <div class="rbhead"><b>去程路由</b>
           <span class="routehint">只测「本机 → 目标 IP」这一段（traceroute 的去程），测不到回程；探测方式：ICMP 用系统 tracert/traceroute 或 nexttrace，TCP 用 nexttrace 发 TCP SYN（手机流量常过滤 ICMP，TCP 443 一般能到目标）。三网精品段按 ASN / 已知网段推断，不是官方线路证明。</span>
@@ -1644,7 +1645,7 @@ var SRC_META = {
     icon:svgIcon('<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M21 20c0-2.8-1.9-4.8-4.5-5.3"/>', 22)},
   ipdblib:{title:"IPDB 优选库", sub:"反代 + 官方优选 IP", color:"#a3e635", bg:"rgba(163,230,53,.15)",
     icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)},
-  quality:{title:"优质 IP 库", sub:"481 内置 + 19 个实时源 · /24 精简", color:"#e879f9", bg:"rgba(232,121,249,.15)",
+  quality:{title:"优质 IP 库", sub:"481 内置 + 18 个实时源 · /24 精简", color:"#e879f9", bg:"rgba(232,121,249,.15)",
     icon:svgIcon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>', 22)}
 };
 /* 卡片右侧开关：本页会话内的启用状态，关掉的来源在配置区不可拉取 / 合并，池中已有候选不受影响 */
@@ -3213,7 +3214,7 @@ function renderSrcPanel(){
     $("btnIpdbFetch").addEventListener("click", function(){ fetchIpdb(); });
   }
   else if(srcPanel==="quality"){
-    h='<p class="desc">优质 IP 库：内置 481 行真 Cloudflare IP（2026-12-04 静态快照；其中 2 个 .0 网段地址按 1.3.13 规则清洗，入池 479），另有 19 个实时源（BestCF、微测网、CloudFlareYes、VPS789、cf.090227.xyz、三网优选 liaowan001、CF 优选 v6 yilovezy，以及 1.3.13 新接的 LancelotRar、LeilaoMi、麒麟 uouin、vvHan、辣子鸡 lzj、yuanxiawan、IPDB 官方优选 API、CMLiussss addressesapi、joname1 v6、CleanIP、cfhub、NiREvil v4）；实时源进池前统一过真 CF 段过滤（Cloudflare 官方 ips-v4 / ips-v6 或 AS209242 Spectrum 段），多源汇总后按 /24 抽样精简再入池。</p>'
+    h='<p class="desc">优质 IP 库：内置 481 行真 Cloudflare IP（2026-12-04 静态快照；其中 2 个 .0 网段地址按 1.3.13 规则清洗，入池 479），另有 18 个实时源（BestCF、微测网、CloudFlareYes、VPS789、cf.090227.xyz、三网优选 liaowan001、CF 优选 v6 yilovezy，以及 1.3.13 新接的 LancelotRar、LeilaoMi、麒麟 uouin、vvHan、辣子鸡 lzj、yuanxiawan、IPDB 官方优选 API、CMLiussss addressesapi、CleanIP、cfhub、NiREvil v4；1.3.15 起 joname1 v6 因为与 LeilaoMi v6 完全重叠已移除）；实时源进池前统一过真 CF 段过滤（Cloudflare 官方 ips-v4 / ips-v6 或 AS209242 Spectrum 段），多源汇总后按 /24 抽样精简再入池。</p>'
       +'<div style="margin-top:8px;font-size:13px;color:var(--dim);line-height:1.8">'
       +'<div>① 内置 481 行是 2026-12-04 的静态快照，不会自动更新；其中 2 个 .0 网段地址按 1.3.13 规则清洗，实际入池 479。</div>'
       +'<div>② 运营商标签（CTCC / CUCC / CMCC）是来源方自测分组，不是你线路上的实测结论；进池后先归入未知地区，跑完地区识别再看真实归属。</div>'
@@ -3515,7 +3516,6 @@ var YXW_CFIP_URL = "https://raw.githubusercontent.com/yuanxiawan/cfipv4db/main/c
 var IPDB_API_URL = "https://ipdb.api.030101.xyz/?type=bestcf&country=true";  /* 只用官方优选 API 的数据 */
 var CML090227_BASE = "https://addressesapi.090227.xyz/";
 var CML090227_EPS = [["cmcc","CMCC"],["ct","CTCC"],["ip.164746.xyz",null]];
-var JONAME_V6_URL = "https://raw.githubusercontent.com/joname1/BestCFip/main/ipv6.txt";
 var CLEANIP_PAGE_URL = "https://cleanip.io/cf-best-ip";
 var CFHUB_API_URL = "https://cfhub.1molchuan.top/api/v1/pools";
 var NIREVIL_V4_URL = "https://raw.githubusercontent.com/NiREvil/vless/refs/heads/main/sub/Cf-ipv4.json";
@@ -3528,14 +3528,13 @@ var QUALITY_SOURCES = [
   {key:"liaowan", label:"三网优选 (liaowan001)"},
   {key:"yilovezy", label:"CF 优选 v6 (yilovezy)"},
   {key:"lancelot", label:"LancelotRar top400"},
-  {key:"leilaomi", label:"LeilaoMi top200 + 运营商表", upstream:"shared-v6-set"},
+  {key:"leilaomi", label:"LeilaoMi top200 + 运营商表"},
   {key:"uouin", label:"麒麟 uouin (bestcf.pages.dev)"},
   {key:"vvhan", label:"vvHan v4+v6 (bestcf.pages.dev)"},
   {key:"lzj", label:"辣子鸡 lzj (bestcf.pages.dev)"},
   {key:"yuanxiawan", label:"yuanxiawan cfipv4db"},
   {key:"ipdbapi", label:"IPDB 官方优选 API"},
   {key:"cml090227", label:"CMLiussss addressesapi 三端点"},
-  {key:"jonamev6", label:"joname1 v6 (BestCFip)", upstream:"shared-v6-set"},
   {key:"cleanip", label:"CleanIP 分列精选"},
   {key:"cfhub", label:"cfhub 分线路池 API"},
   {key:"nirevil", label:"NiREvil v4 JSON"}
@@ -3544,11 +3543,17 @@ var QUALITY_SOURCES = [
    joname1 v4（LeilaoMi top200 的真子集），以及结论里 8 个实测排除源
    （svip-s / HandsomeMJZ / love-ztm / KafeMars / ip.v2too.top /
     bestcf.pages.dev/cmliu / cmliu WorkerVless2sub addressesapi.txt / tiancheng）。
-   1.3.14 实测补充（C7）：joname1 的 v6 文件同样与 LeilaoMi v6 完全重叠（2026-12-06 实拉
-   39 行 vs 39 行，交集 39，joname1 v6 是 LeilaoMi v6 的真子集）。派生方向无法确定（joname1 行带 `#IPDBv6` 标签，更像共同源自 IPDB），所以标中性上游键 `upstream:"shared-v6-set"`（只用于去重计分，不代表派生方向；LeilaoMi 本源也同标此键，两源同组）：
-   它仍作为一个独立源拉、单独记源健康与条数，但 /24 首选的「多源交叉」打分里与 LeilaoMi 算同
-   一个上游（不重复记分）。两道口径都留着理由：源留着是冗余保险（LeilaoMi 挂了还能拉 v6），
-   去重记分是防交叉分被同一个上游抬两次。 */
+   1.3.15（Lei 2026-12-06 定）：joname1 v6 也整条移除（实时源 19 → 18）——它与 LeilaoMi v6
+   完全重叠（1.3.14 实拉 39 行 vs 39 行、交集 39、前者是后者真子集），留着只是同一份数据的
+   第二个入口。1.3.14 的过渡写法（jonamev6 与 leilaomi 同标中性上游键 shared-v6-set）随它一起作废。 */
+/* 1.3.15（Lei 2026-12-06 定）：上游归组只留两组——leilaomi 与 cml090227 算同一个上游，
+   lzj 单独一组（不与其他任何源共组；它也走 bestcf.pages.dev 镜像，但镜像只是分发方式，
+   不是同一个上游）。这个键只用于「/24 精简」的多源交叉打分（同一个上游不能把交叉分撑两次），
+   不改变各源自己拉取、单独记源健康与条数。 */
+var QUALITY_UPSTREAM_GROUPS = {leilaomi:"leilaomi-cml", cml090227:"leilaomi-cml", lzj:"lzj"};
+function qualityUpstreamOf(key){
+  return (key && Object.prototype.hasOwnProperty.call(QUALITY_UPSTREAM_GROUPS, key))? QUALITY_UPSTREAM_GROUPS[key] : null;
+}
 /* CleanIP（https://cleanip.io/cf-best-ip）：页面型源，HTML 里每张 node-card 一个节点，
    卡头 badge-isp 标分组。只取「电信 / 联通 / 移动 / IPv6」四个分列精选子集，
    **严格跳过「全网」分组**——1.3.14 实拉核实（2026-12-06）：「全网」**不是四列并集**，
@@ -3623,8 +3628,8 @@ function parseNirevilV4(json){
    多源汇总入池前，每个 IPv4 /24 最多保留 per24 个代表 IP（默认 2）：
    打分 = 多源交叉出现（不同上游数 ×10）+ 带来源分线标签（1），同分按首次出现的顺序；
    IPv6 一条不删（数量本就精干）。per24 <= 0 表示关闭，全量入池。
-   1.3.14：交叉计数按「上游」算（e.srcUpstream 优先于 e.src）——joname1 v6 与 LeilaoMi v6
-   实测完全重叠，两个源键不能把同一个上游撑成两分。 */
+   1.3.15：交叉计数按「上游」算（e.srcUpstream 优先于 e.src）——leilaomi 与 cml090227 归同一个
+   上游组、lzj 单独一组（见 QUALITY_UPSTREAM_GROUPS），两个源键不能把同一个上游撑成两分。 */
 var PRUNE_PER24_DEFAULT = 2;
 var prunePer24 = PRUNE_PER24_DEFAULT;   /* 0 = 全量（关）；1 = 每段 1 个；2 = 每段 2 个（默认） */
 function slash24Of(ip){
@@ -3762,8 +3767,9 @@ function normalizeCf090227(text, op){
   return out.join("\n");
 }
 /* 微测网：HTML 表格，每行取运营商（移动/联通/电信）+ data-label="优选地址" 的
-   IP；行内无有效 IPv4 则跳过；一行都解析不出则 throw。机房/延迟/速度是来源方
-   服务器端数据，不导入。 */
+   IP；机房/延迟/速度是来源方服务器端数据，不导入。
+   1.3.15：解析严格度与网页版统一为「ip && op」——必须同时拿到 IP 和已识别的运营商
+   才收；只有 IP、认不出运营商的行跳过（它不能进三网分线，强行收只会变成未知来源的裸 IP）。 */
 function parseWettestHtml(html){
   var out=[];
   var rows=String(html).match(/<tr[\s\S]*?<\/tr>/gi)||[];
@@ -3786,14 +3792,16 @@ function parseWettestHtml(html){
   if(!out.length) throw new Error("微测网：未解析到任何优选地址（表格解析到 0 行，页面结构可能已变）");
   return out.join("\n");
 }
-/* CloudFlareYes：line CM/CU/CT → CMCC/CUCC/CTCC；colo 全是 "Default"，无用 */
+/* CloudFlareYes：line CM/CU/CT → CMCC/CUCC/CTCC；colo 全是 "Default"，无用。
+   1.3.15：上游 line 字段大小写会波动（出现过小写 cm / cu / ct），匹配前统一 toUpperCase，
+   不让大小写变动变成漏匹配（漏匹配的条目会丢掉来源分线标签）。 */
 function cfyesEntries(json){
   var out=[];
   var info=(json && Array.isArray(json.info))? json.info : [];
   var map={CM:"CMCC", CU:"CUCC", CT:"CTCC"};
   info.forEach(function(it){
     if(!it || typeof it.ip!=="string" || !isIPv4(it.ip)) return;
-    var op=map[it.line];
+    var op=map[String(it.line==null? "" : it.line).trim().toUpperCase()];
     out.push(it.ip+(op? "#"+op : ""));
   });
   return out.join("\n");
@@ -4026,8 +4034,6 @@ function fetchQualitySource(key){
   if(key==="ipdbapi"){
     return fetchChain([IPDB_API_URL], 15000).then(function(text){ return parsePoolText(text); });
   }
-  /* joname1：只接 v6 文件；它的 v4 是 LeilaoMi top200 的真子集，绝不单独接 ipv4.txt */
-  if(key==="jonamev6"){ return fetchQualityFiles([JONAME_V6_URL], "joname1 v6"); }
   /* CMLiussss addressesapi 三端点：与内置 cf.090227.xyz 同 API 不同 host（内容不同，可并存）。
      原始标签 #CT / #CF-36.15MB/s 解析器不认（#CF 会被误读成中非），必须走同款
      normalizeCf090227 按端点重打运营商标签；ip.164746.xyz 是速度榜、无分线含义，op 传 null。 */
@@ -4086,8 +4092,9 @@ function fetchQualityLive(){
           }
           kept.forEach(function(e){ if(isIpTextV6(e.ip)) v6Kept++; });
           /* 1.3.13：给每条记来源键——/24 抽样精简时「多源交叉出现」优先保留；
-             1.3.14：同上游的源（joname1 v6 ↔ LeilaoMi）在打分里按同一个上游算 */
-          kept.forEach(function(e){ e.src=src.key; if(src.upstream) e.srcUpstream=src.upstream; });
+             1.3.15：上游归组走 qualityUpstreamOf（leilaomi ↔ cml090227 同一组，lzj 单独一组） */
+          var upKey=qualityUpstreamOf(src.key);
+          kept.forEach(function(e){ e.src=src.key; if(upKey) e.srcUpstream=upKey; });
           allEntries=allEntries.concat(kept);
           totalInvalid+=r.invalid||0;
           totalInvalidV6+=r.invalidV6||0;
@@ -4348,6 +4355,23 @@ function skipBadHistory(entries){
 function top20Key(list){
   return sortAlive(list.filter(function(r){return r.ok && r.avg!=null;}), "quality").slice(0,20).map(function(r){return r.ip;}).join(",");
 }
+/* ================= 1.3.15：手动提前终止保留结果（借鉴 CFST-GUI v2.2.7-preview.1 的想法，代码原创） =================
+   手动停止不再让已经测完的结果白跑：把当前 results 定版（排序 / 统计 / 保留名单 / 导出
+   都按已测数据算，next 点导出就能拿到），只是不写历史、不发通知、不自动推 DNS——
+   与 v25 定下的「停止的轮次不写 runs、不给好 IP 记死」一致。 */
+function finishStoppedRun(stageLabel){
+  phase="stopped";
+  var alive=results.filter(function(r){ return r.ok; }).length;
+  var keep=Math.min(500, Math.max(1, Math.round(+$("keepPer").value)||20));
+  var cap=Math.max(0, Math.round(+$("latCap").value)||0);
+  var groups=computeGroups(results, selectedRegions, keep, cap, "quality");
+  var kept=groups.reduce(function(s,g){ return s+g.kept.length; }, 0);
+  /* 统计卡片按「已测条数」显示，否则停止后仍是一片「—」像什么都没跑 */
+  runMeta={total:results.length, at:new Date().toISOString(), stopped:true};
+  funnelEnd();
+  log("已停止（"+stageLabel+"）：保留已完成测速的 "+results.length+" 个结果（存活 "+alive+" 个、按当前设置达标 "+kept+" 个），可直接查看 / 复制 / 导出；本轮不写入历史、不发通知、不自动推送 DNS", "warn");
+  renderAll();
+}
 function runTest(){
   if(runningNow()){ if(abortCtrl) abortCtrl.abort(); return; }
   showFormError(null);
@@ -4413,8 +4437,8 @@ function runTest(){
   }).then(function(){
     publishResults(byIp);
     if(ctrl.signal.aborted){
-      phase="stopped"; renderProgress();
       log("已停止，测了 "+finished+"/"+targets.length+" 个", "warn");
+      finishStoppedRun("筛选阶段");
       return null;
     }
     var aliveAfter=Array.from(byIp.values()).filter(function(r){return r.ok;});
@@ -4485,8 +4509,8 @@ function runTest(){
     }).then(function(){
       publishResults(byIp);
       if(ctrl.signal.aborted){
-        phase="stopped"; renderProgress();
         log("精测阶段已停止，下面是目前的结果", "warn");
+        finishStoppedRun("精测阶段");
         return null;
       }
       if(earlyExit) log("精测提前结束：Top-20 已连续两次稳定，跳过 "+(finalists.length-refined)+" 个未测 IP", "info");
@@ -4524,16 +4548,19 @@ function runTest(){
       return {byIp:byIp, keep:keep, cap:cap};
     });
   }).then(function(done){
-    if(!done) { renderAll(); return; }
+    if(!done) return;   /* 停止分支已在 finishStoppedRun 里定版并渲染，不再走后面的段 */
     /* __DESKTOP__ 下载段（第四段）：桌面版开启时，对保留名单前 N 个做原生逐 IP 下载测速，结果写回 r.dl 再定版 */
     var dlStage=(window.youxuanNative && typeof window.__yxDownloadStage==="function")? window.__yxDownloadStage(done.byIp, ctrl.signal) : Promise.resolve();
     return dlStage.then(function(){
-    /* v25（星辰审）：runs 只在正常跑完时写。下载段里点了停止，精测虽已完成，但本轮不算正常跑完——
-       不写 runs、不发通知、不自动推送；已测的精测数据只留在本轮结果里 */
+    /* 1.3.15 稳定性复测段：下载测速通过的候选再短期复测几轮，算稳定性百分比（只展示）；
+       没有原生桥接（纯浏览器 / 网页版）时整段跳过 */
+    var stabStage=(window.youxuanNative && typeof window.__yxStabilityStage==="function")? window.__yxStabilityStage(done.byIp, ctrl.signal) : Promise.resolve();
+    return stabStage.then(function(){
+    /* v25（星辰审）：runs 只在正常跑完时写。下载 / 稳定性 / WS 段里点了停止，精测虽已完成，
+       但本轮不算正常跑完——不写 runs、不发通知、不自动推送；已测的数据留在本轮结果里（可看可导）*/
     if(ctrl.signal.aborted){
-      phase="stopped"; renderProgress();
-      log("下载段已停止，本轮结果不存入历史", "warn");
-      renderAll();
+      log("下载 / 稳定性复测段已停止", "warn");
+      finishStoppedRun("下载 / 稳定性复测段");
       return;
     }
     var finalResults=sortAlive(Array.from(done.byIp.values()).filter(function(r){return r.ok;}), "quality")
@@ -4550,11 +4577,10 @@ function runTest(){
     var wsStage=(window.youxuanNative && typeof window.__yxWsProbeStage==="function")? window.__yxWsProbeStage(wsKept, ctrl.signal) : Promise.resolve();
     return wsStage.then(function(){
     /* WS 段里点了停止，本轮同样不算正常跑完——不写 runs、不发通知、不自动推送；
-       已测的 WS 结果只留在本轮结果里（与下载段的停止语义一致） */
+       已测的 WS 结果留在本轮结果里（与下载段的停止语义一致） */
     if(ctrl.signal.aborted){
-      phase="stopped"; renderProgress();
-      log("WS 握手探测段已停止，本轮结果不存入历史", "warn");
-      renderAll();
+      log("WS 握手探测段已停止", "warn");
+      finishStoppedRun("WS 握手探测段");
       return;
     }
     groups.forEach(function(g){
@@ -4603,6 +4629,7 @@ function runTest(){
     identifyUnknownRegions(finalResults, keptIps);
     /* __DESKTOP__ 跑完钩子：Telegram 通知、定时自动推送（见 desktop.js） */
     if(typeof window.__yxDesktopAfterRun==="function") window.__yxDesktopAfterRun({kept:keptCount, alive:aliveCount, total:targets.length});
+    });
     });
     });
   });
@@ -5564,17 +5591,65 @@ function portTagHtml(r){
   if(r.ok) return '<span style="'+base+';color:var(--dim)" title="这个条目自带端口，本轮探的就是 ' + p + ' 端口；端口不是协议，443 之外也可能通">:'+p+'</span>';
   return '<span style="'+base+';color:var(--bad);background:rgba(255,90,90,.08)" title="'+p+' 端口直连失败只说明这个端口不通，不代表该 IP 的 443 不可用；要验 443 请把该条目的端口去掉或改成 443 再测">端口 '+p+' 直连失败</span>';
 }
+/* ================= 1.3.15：下载测速候选的稳定性复测（借鉴 MIKASA v1.1.1 的想法，代码原创） =================
+   只对「下载测速通过」的候选（r.dl 有值）追加短期延迟复测：稳定百分比 = 成功轮数 / 复测轮数。
+   轮数默认 1、可设 0–5（0 = 关闭），只在结果行展示与参考：不改保留名单、不改排序、不参与导出判定。
+   网页版没有逐 IP 下载段，候选恒为空，整段跳过（不伪造稳定性）。 */
+var STAB_ROUNDS_DEFAULT = 1;
+function stabilityRoundsVal(){
+  /* __DESKTOP__ 桌面版页的「稳定性复测轮数」经桥接读（0 = 关，1–5）；无桥接按默认 1 */
+  if(typeof window!=="undefined" && typeof window.__yxStabilityRounds==="function"){
+    var n=Math.round(+window.__yxStabilityRounds());
+    if(isFinite(n)) return Math.min(5, Math.max(0, n));
+  }
+  return STAB_ROUNDS_DEFAULT;
+}
+function stabilityPctOf(okN, rounds){
+  var r=Math.round(+rounds);
+  if(!(r>0)) return null;
+  var ok=Math.min(r, Math.max(0, Math.round(+okN)||0));
+  return Math.round(ok/r*100);
+}
+function stabilityCandidatesOf(byIp){
+  var out=[];
+  if(!byIp || typeof byIp.forEach!=="function") return out;
+  byIp.forEach(function(r){
+    if(r && r.ok && typeof r.dl==="number" && isFinite(r.dl) && r.dl>0) out.push(r);
+  });
+  return out;
+}
+function stabTagHtml(r){
+  if(!r || !r.stab || typeof r.stab.pct!=="number") return "";
+  var pct=r.stab.pct, ok=r.stab.ok, rounds=r.stab.rounds;
+  var color = pct>=90? "var(--good)" : (pct>=60? "#f5b84c" : "var(--bad)");
+  return '<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:12px;border:1px solid var(--border);color:'+color+'" title="稳定性：下载测速通过后又复测 '+rounds+' 轮，成功 '+ok+' 轮（'+pct+'%）。只作参考，不参与保留名单与排序判定">稳定 '+pct+'%</span>';
+}
+/* 1.3.15（借鉴 CFST-GUI v2.2.7-preview.1 的想法）：结果复制默认带端口。
+   条目自带端口就用它，没有就用导出页的默认端口（默认 443）；IPv6 地址按 [v6]:端口 包方括号。 */
+function copyPortOf(r){
+  var p=(r && typeof r.port==="number" && isFinite(r.port) && r.port>0)? Math.round(r.port) : 0;
+  if(!p){
+    var el=$("expPort");
+    var n=el? normalizePort(el.value) : null;
+    p=n||443;
+  }
+  return p;
+}
+function copyAddrOf(r){
+  if(!r) return "";
+  return urlHostOf(r.ip)+":"+copyPortOf(r);
+}
 function resultRow(r, i, dlHtml, showParts, usableMed){
   var samples = r.samples && r.samples.length ? ("样本 "+r.samples.map(function(s){return s+"ms";}).join(" · ")+(r.samples.length>1?(" · 抖动 "+jitterOf(r)+"ms"):"")) : "";
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+nativeTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+nativeTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
     +((typeof window!=="undefined" && window.__yxRouteReady && r.ip)? '<button type="button" class="iconbtn" data-route="'+esc(r.ip)+'" aria-label="验 '+esc(r.ip)+' 的去程路由" title="验去程路由（本机 → 该 IP）">'+ICONS.route+"</button>" : "")
-    +'<button type="button" class="iconbtn" data-copy="'+esc(r.ip)+'" aria-label="复制 '+esc(r.ip)+'">'+ICONS.copy+"</button>"
+    +'<button type="button" class="iconbtn" data-copy="'+esc(copyAddrOf(r))+'" aria-label="复制 '+esc(copyAddrOf(r))+'（带端口）" title="复制 '+esc(copyAddrOf(r))+'（默认带端口）">'+ICONS.copy+"</button>"
     +'<button type="button" class="iconbtn'+(saved?" saved":"")+'" data-save="'+esc(r.ip)+'" data-region="'+esc(r.region||(r.geo?r.geo.cc:"")||"")+'" data-lat="'+(r.avg==null?"":r.avg)+'" aria-label="收藏 '+esc(r.ip)+'" aria-pressed="'+saved+'">'+ICONS.heart(saved)+"</button></li>";
 }
 function bindRowButtons(scope){
@@ -5598,6 +5673,15 @@ function bindRowButtons(scope){
   });
 }
 function renderRanking(){
+  /* 1.3.15：手动停止后的提示——告诉用户当前看到的是停止前已测完的部分结果，可直接复制/导出 */
+  var snEl=$("stoppedNotice");
+  if(snEl){
+    if(phase==="stopped" && results.length){
+      var snAlive=results.filter(function(r){ return r.ok; }).length;
+      snEl.textContent="已手动停止：下面是停止前已测完的 "+results.length+" 个结果（存活 "+snAlive+" 个），可直接复制 / 导出；本轮不写入历史。";
+      snEl.classList.remove("hidden");
+    } else snEl.classList.add("hidden");
+  }
   $("sortHint").textContent="当前排序："+(SORT_NAMES[sortMode] || SORT_NAMES.quality)+"（"+(SORT_HINTS[sortMode] || SORT_HINTS.quality)+"）";
   document.querySelectorAll("#sortSeg button").forEach(function(b){
     b.classList.toggle("on", b.getAttribute("data-mode")===sortMode);
@@ -5622,6 +5706,7 @@ function renderRanking(){
   $("rankingSub").textContent += " 行内绿色标签是按 ASN 命中的优质线路（移动 AS58807 / 联通 AS9929 / 电信 AS4809），灰色标签是已识别的三网普通骨干 ASN（电信 AS4134/AS23764/AS4812、联通 AS4837/AS10099/AS17621/AS17816、移动 AS9808/AS58453/AS56040）或其他 ASN；标签来自地区识别拿到的 ASN / 运营商字段，不是路由追踪结果。";
   $("rankingSub").textContent += " 来源自带的 #CTCC / #CUCC / #CMCC 分线标注会在行内标紫色「来源分线 · 电信/联通/移动」，命中任一个就算进该网筛选；那是来源方自己的分组，不是本地实测。";
   $("rankingSub").textContent += " 1.3.6 起桌面版按候选自带端口逐条探测：条目带 :端口 就探该端口，没写端口的按「探测端口」选的值，两者都没有才探 443。非 443 端口失败只标注「该端口直连失败」，不代表这个 IP 的 443 不可用。";
+  $("rankingSub").textContent += " 1.3.15 起下载测速通过的候选会再做短期延迟复测（默认 1 轮，桌面版页可设 0–5 轮，0 = 关），行内「稳定 x%」= 复测成功轮数 / 总轮数，只作参考，不参与保留名单与排序；结果行上的复制按钮默认带端口（IP:端口，条目没自带端口就用导出页的默认端口）。";
   $("rankingSub").textContent += " 行内「丢包 x%」是本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次（边缘重测的再加 2 次）），只是本机本网络下的相对比较，不是标准 ICMP 丢包率；没有探测记录的显 —。";
   $("rankingSub").textContent += " 行内「推荐 / 可用」是 v30 两级标签：可用 = WS 握手通过且 0 失败、通过真 CF 校验（官方段前缀或机房标识），没有 WS 结果时按 3 次采样 0 失败 + 真 CF 校验（弱校验）；推荐 = 可用且延迟不高于同地区可用组的中位数；没有通过真 CF 校验的标「未验证真 CF」，不进推荐榜；WS 握手未通过的标「WS 未通过」；3 次里失败 1 次的进「边缘」池，下轮补测 2 次。WS 握手探测是桌面版专属（下载段之后对保留名单前 30 个做，SNI=隧道域名）。边缘池重测通过的 IP 会保留，但因 5 次里有 1 次失败，不标「可用」。行内还会显示 WS 握手返回码（如 WS rate-limited / WS tunnel-error），只作展示：429 是限流、503/504 是隧道过载，都不记 IP 失败，也不参与「可用」判定。";
   var groups=computeGroups(results, selectedRegions, keep, cap, sortMode);

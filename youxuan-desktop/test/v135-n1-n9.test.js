@@ -100,7 +100,8 @@ test("N1 qualLevel：wsCode 不参与判定——rate-limited 与 tunnel-error �
 
 test("N1 接线：resultRow 调 wsCodeTagHtml、.wstag 样式与说明文案两端一致", () => {
   for (const [name, script, html] of [["桌面", rendererScript, rendererHtml], ["网页", webScript, webHtml]]) {
-    assert.ok(script.includes("wsCodeTagHtml(r)+stackHtml(r)"), name + " resultRow 未接 wsCodeTagHtml");
+    /* 1.3.15：稳定性标签插在 WS 返回码与 stack 标签之间，wsCodeTagHtml 仍必须接在行内 */
+    assert.ok(script.includes("wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)"), name + " resultRow 未接wsCodeTagHtml/stabTagHtml");
     assert.ok(html.includes(".wstag{"), name + " 缺 .wstag 样式");
     assert.ok(script.includes("只作展示"), name + " 缺 wsCode 只展示说明");
   }
@@ -747,12 +748,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.13 · 基于网页版 v34 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v35</title>"));
-  assert.ok(webHtml.includes(">v35</span>"));
+  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
+  assert.ok(webHtml.includes(">v36</span>"));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.14");
+  assert.equal(pkg.version, "1.3.15");
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

@@ -1,5 +1,8 @@
 /**
- * test/v1312-review.test.js — 桌面版 1.3.12 / 网页版 v33 / 安卓 1.3.0（评审收尾 + IPv6 全同步）
+ * test/v1312-review.test.js — 1.3.12 起的评审收尾用例（IPv6 全同步、嵌入式 IPv4 拦截、P2/P3 收尾）
+ *
+ * 说明：本文件的用例随交付版本持续维护，版本断言一律跟当前版本走，不在文件头锁死历史版本号
+ * （1.3.15 起按评审要求删掉了「1.3.12 / v33 / 1.3.0」这种过期写法）。
  *
  * 覆盖：
  *  ① 嵌入式 IPv4-mapped IPv6 拦截（用户定口径）：`::ffff:1.2.3.4`、`[::ffff:1.2.3.4]:443`、
@@ -12,8 +15,8 @@
  *  ⑤ 网页版 v33 同步：IPv6 解析器、CF_IPS6_CIDRS 七段 + ipv6InCidr、urlHostOf 方括号 URL
  *     （探测与 vless/trojan 节点链接）、liaowan / yilovezy（含 CSV）两个实时源、
  *     v32 遗留的 normalizePort / resolveProbePort 缺失补齐、版本标题 v33；
- *  ⑥ 版本与发版纪律：桌面 1.3.12、安卓 1.3.0 / versionCode 4、updates.json 不提前写未发版版本、
- *     两份 index.html 与两份 tracehunt.js 逐字节一致、安卓 www 已同步。
+ *  ⑥ 版本与发版纪律：桌面 / 网页版 / 安卓三端版本跟随当前交付（见下方版本用例）、
+ *     updates.json 不提前写未发版版本、两份 index.html 与两份 tracehunt.js 逐字节一致、安卓 www 已同步。
  * 全部离线：渲染器/网页版函数从交付文件原样抽出，网络用桩。
  */
 "use strict";
@@ -143,6 +146,8 @@ function loadParser(src) {
     extractFunction(src, "expandCidr"),
     extractFunction(src, "addToPool"),
     extractArrayVar(src, "QUALITY_SOURCES"),
+    extractVar(src, "QUALITY_UPSTREAM_GROUPS"),
+    extractFunction(src, "qualityUpstreamOf"),
     extractVar(src, "CSV_COLO_REGION"),
     extractVar(src, "CSV_NET_CARRIER"),
     extractFunction(src, "csvSplitLine"),
@@ -468,16 +473,17 @@ test("网页版 v33：补回 v32 缺失的 normalizePort / resolveProbePort（�
   assert.ok(webScript.includes("resolveProbePort(entry, pf)"));
 });
 
-test("网页版 v33：优质源列表 7 个（新增 liaowan / yilovezy），地址常量是真地址", () => {
+test("网页版 v33：优质源前 7 个（liaowan / yilovezy 在其中），源总数跟随清单，地址常量是真地址", () => {
   const keys = Array.from(W.QUALITY_SOURCES).map((s) => s.key);
-  /* 1.3.13（v34）：19 个源，1.3.11 的 7 个仍在其位，新增源清单由 v1313 测试锁定 */
-  assert.equal(keys.length, 19);
+  /* 1.3.13（v34）：19 个源；1.3.15 起 joname1 v6 移除 → 18 个；1.3.11 的 7 个仍在其位，
+     完整清单由 v1313 / v1315 测试锁定 */
+  assert.equal(keys.length, 18);
   assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
   assert.equal(W.LIAOWAN_URL, "https://raw.githubusercontent.com/liaowan001/cf-best-ip/main/%E4%B8%89%E7%BD%91%E4%BC%98%E9%80%89.txt");
   assert.equal(W.Y6_POOL_URL, "https://raw.githubusercontent.com/yilovezy/cf-best-ipv6/main/ip_pool.csv");
   assert.ok(webHtml.includes("三网优选 liaowan001"));
   assert.ok(webHtml.includes("CF 优选 v6 yilovezy"));
-  assert.ok(webHtml.includes("加上 19 个分运营商实时源"), "卡面文案要写 19 个实时源");
+  assert.ok(webHtml.includes("加上 18 个分运营商实时源"), "卡面文案要写 18 个实时源");
 });
 
 test("网页版 v33：liaowan 行文本与 ip_pool.csv 都能解析（含分线标签与 Colo→地区）", async () => {
@@ -514,23 +520,23 @@ test("网页版 v33：资产 / 边缘池 / 手填 IP / FOFA 都不再按 isIPv4 
 
 /* ================= ⑥ 版本与发版纪律 ================= */
 
-test("版本号：桌面 1.3.14 / 网页版 v35 / 安卓 1.3.2（versionCode 6）", () => {
+test("版本号：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.14");
-  assert.equal(lock.version, "1.3.14");
-  assert.equal(lock.packages[""].version, "1.3.14");
+  assert.equal(pkg.version, "1.3.15");
+  assert.equal(lock.version, "1.3.15");
+  assert.equal(lock.packages[""].version, "1.3.15");
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v35</title>"));
-  assert.ok(webHtml.includes(">v35</span>"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
+  assert.ok(webHtml.includes(">v36</span>"));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.12"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.12"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 6/);
-  assert.match(gradle, /versionName "1\.3\.2"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.2");
+  assert.match(gradle, /versionCode 7/);
+  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.3");
 });
 
 test("发版纪律：updates.json 不提前写未发版版本（只断言不变量，不锁死已发版版本）", () => {
@@ -555,7 +561,7 @@ test("两份 index.html 逐字节一致（SYNC-RULES）；安卓 www 与 assets 
   assert.equal(fs.readFileSync(RENDERER, "utf8"), fs.readFileSync(ROOT_HTML, "utf8"));
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
     assert.ok(html.includes("function isIPv4MappedV6"), p + " 未同步 1.3.12 拦截");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
   }

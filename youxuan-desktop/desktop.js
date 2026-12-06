@@ -50,6 +50,7 @@
     dlStageTopN: 10,
     dlStageBytes: 5242880,
     dlStageShards: 4,
+    stabilityRounds: 1,     /* 1.3.15：下载测速通过后的稳定性复测轮数（0 = 关，1–5，默认 1） */
     wsSni: "aws.zupi.eu.cc", /* WS 握手探测 SNI（隧道域名，阶段一第 1 项） */
     wsPath: "/vless-argo",   /* WS 握手探测路径（活着的 Argo VLESS 路径；旧 /vless-ws 已死） */
     scheduleEnabled: false,
@@ -238,6 +239,59 @@
       }
       var okN = kept.filter(function (r) { return typeof r.dl === "number"; }).length;
       log("下载段完成：保留前 " + kept.length + " 个里 " + okN + " 个测到真实下载速度", okN > 0 ? "ok" : "warn");
+    });
+  };
+
+  /* ================= 稳定性复测段（1.3.15，借鉴 MIKASA v1.1.1 的想法，代码原创） =================
+     只对下载测速通过的候选（r.dl 有值）再做 rounds 轮短期延迟复测（默认 1，0 = 关，最多 5），
+     稳定百分比 = 成功轮数 / 轮数。结果只写回 r.stab 供结果行展示，不改保留名单 / 排序 / 导出判定。
+     停止语义与下载段一致：停止后不再开新 IP，已跑完的保留，由 runTest 判定不写历史。 */
+  window.__yxStabilityRounds = function () {
+    var n = Math.round(+DS.stabilityRounds);
+    return isFinite(n) ? Math.min(5, Math.max(0, n)) : 1;
+  };
+  window.__yxStabilityStage = function (byIp, signal) {
+    var rounds = window.__yxStabilityRounds();
+    if (!rounds) { log("稳定性复测：已关闭（轮数 0）", "info"); return Promise.resolve(); }
+    var list = (typeof stabilityCandidatesOf === "function") ? stabilityCandidatesOf(byIp) : [];
+    if (!list.length) {
+      log("稳定性复测：本轮没有下载测速通过的候选，跳过（网页版没有下载段，这段本身不跑）", "info");
+      return Promise.resolve();
+    }
+    log("稳定性复测开始：对 " + list.length + " 个下载测速通过的候选各复测 " + rounds + " 轮（短期延迟，超时 2000ms）…");
+    var conc = 3, idx = 0, done = 0;
+    function lane() {
+      if ((signal && signal.aborted) || idx >= list.length) return Promise.resolve();
+      var r = list[idx++];
+      var okN = 0, chain = Promise.resolve();
+      for (var i = 0; i < rounds; i++) {
+        (function () {
+          chain = chain.then(function () {
+            if (signal && signal.aborted) return null;
+            var port = (typeof r.port === "number" && r.port > 0) ? r.port : undefined;
+            return probeOnce(r.ip, 2000, signal, port).then(function (ms) { if (ms != null) okN++; });
+          });
+        })();
+      }
+      return chain.then(function () {
+        var stab = { rounds: rounds, ok: okN, pct: stabilityPctOf(okN, rounds) };
+        r.stab = stab;
+        var u = byIp.get(r.ip);
+        if (u) u.stab = stab;
+        done++;
+        if (done % 5 === 0 || done === list.length) renderRanking();
+        return lane();
+      });
+    }
+    var lanes = [];
+    for (var i2 = 0; i2 < Math.min(conc, list.length); i2++) lanes.push(lane());
+    return Promise.all(lanes).then(function () {
+      if (signal && signal.aborted) {
+        log("稳定性复测已停止：只测了 " + done + "/" + list.length + " 个", "warn");
+        return;
+      }
+      var full = list.filter(function (r) { return r.stab && r.stab.pct === 100; }).length;
+      log("稳定性复测完成：" + list.length + " 个候选里稳定 100% 的 " + full + " 个（只作参考，不改保留与排序）", full > 0 ? "ok" : "warn");
     });
   };
 
@@ -855,6 +909,7 @@
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载测速数量（保留前 N 个）</span><span class="b" style="display:block">只对保留名单里最快的前 N 个测下载</span></span><input type="number" id="yxDlStageTopN" min="0" max="100" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">每次下载字节数</span><span class="b" style="display:block">默认 5242880（5 MB）</span></span><input type="number" id="yxDlStageBytes" min="1048576" step="1048576" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">下载分片数</span><span class="b" style="display:block">Range 分片并行数，不支持 Range 时自动回退完整 GET</span></span><input type="number" id="yxDlStageShards" min="1" max="8" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">稳定性复测轮数</span><span class="b" style="display:block">下载测速通过的候选再短期复测几轮，算稳定性百分比（默认 1，0 = 关闭，最多 5）；只作展示与参考，不改保留名单、不改排序</span></span><select id="yxStabRounds"><option value="0">0（关闭）</option><option value="1">1 轮</option><option value="2">2 轮</option><option value="3">3 轮</option><option value="4">4 轮</option><option value="5">5 轮</option></select></div>'
       + '</section>'
 
       + '<section class="panel" id="yxWsSection"><h2>WS 握手探测（桌面版专属）</h2>'
@@ -939,6 +994,7 @@
     set("yxDlStageTopN", DS.dlStageTopN);
     set("yxDlStageBytes", DS.dlStageBytes);
     set("yxDlStageShards", DS.dlStageShards);
+    set("yxStabRounds", DS.stabilityRounds);
     set("yxWsSni", DS.wsSni);
     set("yxWsPath", DS.wsPath);
     setC("yxScheduleEnabled", DS.scheduleEnabled);
@@ -1006,6 +1062,7 @@
     DS.dlStageTopN = Math.min(100, Math.max(0, num("yxDlStageTopN", 10)));
     DS.dlStageBytes = Math.max(1048576, num("yxDlStageBytes", 5242880));
     DS.dlStageShards = Math.min(8, Math.max(1, num("yxDlStageShards", 4)));
+    DS.stabilityRounds = Math.min(5, Math.max(0, Math.round(num("yxStabRounds", 1))));
     DS.wsSni = val("yxWsSni").trim() || "aws.zupi.eu.cc";
     var wsPath = val("yxWsPath").trim();
     DS.wsPath = (wsPath && wsPath.charAt(0) === "/") ? wsPath : "/vless-argo";

@@ -107,7 +107,7 @@ const PARSE_END = "  return {entries:entries, cidrs:cidrs, invalid:invalid, inva
 const URL_VARS = [
   "LANCELOT_TOP400_URL", "LEILAO_TOP_URL", "LEILAO_CARRIER_EPS", "BCF_MIRROR_URL",
   "UOUIN_URL", "VVHAN_V4_URL", "VVHAN_V6_URL", "LZJ_URL", "YXW_HS_URL", "YXW_CFIP_URL",
-  "IPDB_API_URL", "CML090227_BASE", "CML090227_EPS", "JONAME_V6_URL", "CLEANIP_PAGE_URL",
+  "IPDB_API_URL", "CML090227_BASE", "CML090227_EPS", "CLEANIP_PAGE_URL",
   "CFHUB_API_URL", "NIREVIL_V4_URL",
 ];
 
@@ -149,6 +149,8 @@ function loadRenderer(src) {
     extractFunction(src, "ipv6InCidr"),
     extractFunction(src, "isTrueCfIp"),
     extractArrayVar(src, "QUALITY_SOURCES"),
+    extractVar(src, "QUALITY_UPSTREAM_GROUPS"),
+    extractFunction(src, "qualityUpstreamOf"),
     extractVar(src, "CLEANIP_GROUP_CARRIER"),
     extractFunction(src, "parseCleanIpHtml"),
     extractVar(src, "CFHUB_ISP_CARRIER"),
@@ -497,7 +499,6 @@ const IPDB_API = "172.66.41.191\n172.66.43.97";
 const CMCC_API = "104.16.249.115#CMCC\n104.18.83.92#CMCC";
 const CT_API = "162.159.152.205#CT\n162.159.153.194#CT";
 const SPEED_API = "172.64.229.145#CF-36.15MB/s";
-const JONAME_V6 = "ipv6.list.updated.at#Upd20261205_13:32\n[2606:4700:0:9aa2:dd19:64d1:15e1:31b3]:443#IPDBv6-5ecb17";
 
 test("1.3.13 fetchQualitySource(lancelot)：注释行跳过，标签里的国旗不干扰地区识别", async () => {
   D.fetch = mockFetch({ "LancelotRar/best-cf-ips": LANCELOT_SAMPLE });
@@ -578,12 +579,13 @@ test("1.3.13 fetchQualitySource(cml090227)：三端点走 normalizeCf090227，#C
   assert.equal(by["172.64.229.145"].region, null, "更不许把 #CF-36.15MB/s 当地区");
 });
 
-test("1.3.13 fetchQualitySource(jonamev6)：只接 v6 文件，更新标记行不计无效", async () => {
-  D.fetch = mockFetch({ "joname1/BestCFip/main/ipv6.txt": JONAME_V6 });
-  const r = await D.fetchQualitySource("jonamev6");
-  assert.equal(r.entries.length, 1);
-  assert.equal(r.entries[0].ip, "2606:4700:0:9aa2:dd19:64d1:15e1:31b3");
-  assert.equal(r.invalid, 0);
+test("1.3.15 jonamev6 已整条移除：清单、分支、URL 常量都不再有它（网页版同口径）", async () => {
+  for (const [name, R, script] of [["桌面", D, rendererScript], ["网页版", W, webScript]]) {
+    assert.ok(!Array.from(R.QUALITY_SOURCES).map((s) => s.key).includes("jonamev6"), name + " 清单还有 jonamev6");
+    await assert.rejects(() => R.fetchQualitySource("jonamev6"), /未知/, name + " 还有 jonamev6 分支");
+    assert.ok(!script.includes("JONAME_V6_URL"), name + " 还留着 joname1 v6 地址常量");
+    assert.ok(!script.includes("joname1/BestCFip/main/ipv6.txt"), name + " 还留着 joname1 v6 地址");
+  }
 });
 
 test("1.3.13 fetchQualitySource(cleanip / cfhub / nirevil)：页面与 JSON 型源各走自己的解析器", async () => {
@@ -624,9 +626,9 @@ test("1.3.13 未知源仍报错", async () => {
 
 const EXPECTED_KEYS = ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy",
   "lancelot", "leilaomi", "uouin", "vvhan", "lzj", "yuanxiawan", "ipdbapi", "cml090227",
-  "jonamev6", "cleanip", "cfhub", "nirevil"];
+  "cleanip", "cfhub", "nirevil"];
 
-test("1.3.13 优质源列表：19 个源，桌面与网页版同一份清单", () => {
+test("1.3.13 优质源列表：18 个源（1.3.15 起 joname1 v6 已移除），桌面与网页版同一份清单", () => {
   assert.deepEqual(Array.from(D.QUALITY_SOURCES).map((s) => s.key), EXPECTED_KEYS);
   assert.deepEqual(Array.from(W.QUALITY_SOURCES).map((s) => s.key), EXPECTED_KEYS);
 });
@@ -642,7 +644,6 @@ test("1.3.13 源地址常量就是核验文档里的真地址（镜像只用 bes
   assert.equal(D.LZJ_URL, "https://bestcf.pages.dev/lzj/all.txt");
   assert.equal(D.IPDB_API_URL, "https://ipdb.api.030101.xyz/?type=bestcf&country=true");
   assert.equal(D.CML090227_BASE, "https://addressesapi.090227.xyz/");
-  assert.equal(D.JONAME_V6_URL, "https://raw.githubusercontent.com/joname1/BestCFip/main/ipv6.txt");
   assert.equal(D.CLEANIP_PAGE_URL, "https://cleanip.io/cf-best-ip");
   assert.equal(D.CFHUB_API_URL, "https://cfhub.1molchuan.top/api/v1/pools");
   assert.equal(D.NIREVIL_V4_URL,
@@ -659,7 +660,7 @@ test("1.3.13 「严禁接入」的源一处都不许出现：FindPing / NiREvil 
      且 fetchQualitySource 里 URL 全走常量、QUALITY_SOURCES 里只有 key+label，
      字面 URL 断言本来就不会出现在接线里；真正有效的断言是 key 与 URL 常量。 */
   const keys = Array.from(D.QUALITY_SOURCES).map((s) => s.key);
-  for (const bad of ["findping", "nirevil6", "jonamev4", "svip", "handsomemjz", "loveztm",
+  for (const bad of ["findping", "nirevil6", "jonamev4", "jonamev6", "svip", "handsomemjz", "loveztm",
     "kafemars", "v2too", "cmliu", "tiancheng"]) {
     assert.ok(!keys.includes(bad), "优质源清单不许有 " + bad);
   }
@@ -674,12 +675,12 @@ test("1.3.13 「严禁接入」的源一处都不许出现：FindPing / NiREvil 
   assert.ok(!rendererScript.includes("findping.com"), "FindPing 只当参考页，不许出现它的地址");
 });
 
-test("1.3.13 面板文案：19 个源、ECH 1034 提示、辣子鸡 73.3%、CleanIP 跳全网、cfhub median 口径", () => {
-  for (const s of ["另有 19 个实时源", "ECH 1034", "73.3%", "严格跳过「全网」", "median_ms"]) {
+test("1.3.13 面板文案：实时源条数跟随清单（1.3.15 起 18 个）、ECH 1034 提示、辣子鸡 73.3%、CleanIP 跳全网、cfhub median 口径", () => {
+  for (const s of ["另有 18 个实时源", "ECH 1034", "73.3%", "严格跳过「全网」", "median_ms"]) {
     assert.ok(rendererHtml.includes(s), "桌面面板缺：" + s);
   }
   assert.ok(rendererHtml.includes("X-Real-IP"));
-  assert.ok(webHtml.includes("加上 19 个分运营商实时源"));
+  assert.ok(webHtml.includes("加上 18 个分运营商实时源"));
   assert.ok(webHtml.includes("ECH 1034"));
   /* 网页版的跨域说明必须写在卡片里，不能只在代码注释里 */
   assert.ok(webHtml.includes("网页版跨域"));
@@ -708,20 +709,20 @@ test("1.3.13 网页版跨域兜底：corsRelayUrl / webFetchChain 存在，且�
   assert.ok(src.includes("（网页版可能被跨域拦"), "失败文案要说明网页版跨域限制");
 });
 
-test("1.3.14 版本：桌面 1.3.14 / 网页版 v35 / 安卓 1.3.2（versionCode 6）", () => {
+test("1.3.14 版本：桌面 1.3.15 / 网页版 v36 / 安卓 1.3.3（versionCode 7）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.14");
-  assert.equal(lock.version, "1.3.14");
-  assert.equal(lock.packages[""].version, "1.3.14");
-  assert.ok(rendererHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v35</title>"));
-  assert.ok(webHtml.includes(">v35</span>"));
+  assert.equal(pkg.version, "1.3.15");
+  assert.equal(lock.version, "1.3.15");
+  assert.equal(lock.packages[""].version, "1.3.15");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(webHtml.includes("<title>在线优选静态版 v36</title>"));
+  assert.ok(webHtml.includes(">v36</span>"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 6/);
-  assert.match(gradle, /versionName "1\.3\.2"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.2");
+  assert.match(gradle, /versionCode 7/);
+  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.3");
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.13"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.13"));
 });
@@ -749,7 +750,7 @@ test("1.3.13 两份 index.html 逐字节一致；安卓 www 已按新徽标与�
     path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html"),
   ]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.14 · 基于网页版 v35"), p + " 未同步新徽标");
+    assert.ok(html.includes("桌面版 v1.3.15 · 基于网页版 v36"), p + " 未同步新徽标");
     assert.ok(html.includes("function parseCleanIpHtml"), p + " 未同步 CleanIP 解析器");
     assert.ok(html.includes("function pruneEntriesBySlash24"), p + " 未同步 /24 精简");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
@@ -767,7 +768,7 @@ const LIVE = process.env.YX_LIVE === "1";
 test("1.3.13 实拉抽测：新源上游格式没变（设 YX_LIVE=1 才跑）", { skip: !LIVE }, async () => {
   D.fetch = globalThis.fetch;
   const expect = { lancelot: 300, leilaomi: 100, uouin: 20, vvhan: 20, lzj: 20,
-    yuanxiawan: 20, ipdbapi: 5, cml090227: 5, jonamev6: 20, cleanip: 40, cfhub: 10, nirevil: 20 };
+    yuanxiawan: 20, ipdbapi: 5, cml090227: 5, cleanip: 40, cfhub: 10, nirevil: 20 };
   for (const [key, min] of Object.entries(expect)) {
     const r = await D.fetchQualitySource(key);
     assert.ok(r.entries.length >= min, key + " 实拉条目过少：" + r.entries.length);

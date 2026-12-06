@@ -140,6 +140,8 @@ function loadRenderer() {
     extractFunction(rendererScript, "mergeEntries"),
     extractTemplateVar(rendererScript, "QUALITY_POOL_TEXT"),
     extractArrayVar(rendererScript, "QUALITY_SOURCES"),
+    extractVar(rendererScript, "QUALITY_UPSTREAM_GROUPS"),
+    extractFunction(rendererScript, "qualityUpstreamOf"),
     /* 1.3.11 两个新源的 URL 常量 */
     ...["LIAOWAN_URL","Y6_BEST_URL","Y6_MOBILE_URL","Y6_CERNET_URL","Y6_POOL_URL"].map((n) => {
       const m = rendererScript.match(new RegExp("var " + n + " = \"[^\"]*\";"));
@@ -190,7 +192,7 @@ function loadRenderer() {
     extractVar(rendererScript, "CFHUB_ISP_CARRIER"),
     ...["LANCELOT_TOP400_URL","LEILAO_TOP_URL","LEILAO_CARRIER_EPS","BCF_MIRROR_URL","UOUIN_URL",
       "VVHAN_V4_URL","VVHAN_V6_URL","LZJ_URL","YXW_HS_URL","YXW_CFIP_URL","IPDB_API_URL",
-      "CML090227_BASE","CML090227_EPS","JONAME_V6_URL","CLEANIP_PAGE_URL","CFHUB_API_URL",
+      "CML090227_BASE","CML090227_EPS","CLEANIP_PAGE_URL","CFHUB_API_URL",
       "NIREVIL_V4_URL"].map((n) => {
       const m = rendererScript.match(new RegExp("var " + n + " = [^;\\n]+;"));
       assert.ok(m, "var " + n + " not found in renderer");
@@ -543,9 +545,9 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
-test("版本跟随：徽标 1.3.14 · 基于网页版 v35；package.json 1.3.14；接线齐全", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.14");
+test("版本跟随：徽标 1.3.15 · 基于网页版 v36；package.json 1.3.15；接线齐全", () => {
+  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.15");
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约
   const keys = norm(R.QUALITY_SOURCES.map((s) => s.key));
   assert.deepEqual(keys.slice(0, 7), ["dustinwin", "wetest", "cfyes", "vps789", "cf090227", "liaowan", "yilovezy"]);
@@ -556,11 +558,11 @@ test("版本跟随：徽标 1.3.14 · 基于网页版 v35；package.json 1.3.14�
   assert.equal(R.QUALITY_SOURCES[4].label, "cf.090227.xyz 三网端点");
   assert.equal(R.QUALITY_SOURCES[5].label, "三网优选 (liaowan001)");
   assert.equal(R.QUALITY_SOURCES[6].label, "CF 优选 v6 (yilovezy)");
-  assert.equal(keys.length, 19); /* 1.3.13：新增 12 个源，清单由 v1313 测试锁定 */
+  assert.equal(keys.length, 18); /* 1.3.13 新增 12 个源、1.3.15 移除 joname1 v6；清单由 v1313 测试锁定 */
   assert.deepEqual(norm(R.CF_SPECTRUM_CIDRS), ["188.164.248.0/24"]);
   // PANEL_TABS / SRC_META / STAT_ROWS 接线
   assert.ok(rendererHtml.includes('{kind:"quality", label:"优质 IP 库"}'));
-  assert.ok(rendererHtml.includes('quality:{title:"优质 IP 库", sub:"481 内置 + 19 个实时源 · /24 精简", color:"#e879f9", bg:"rgba(232,121,249,.15)"'));
+  assert.ok(rendererHtml.includes('quality:{title:"优质 IP 库", sub:"481 内置 + 18 个实时源 · /24 精简", color:"#e879f9", bg:"rgba(232,121,249,.15)"'));
   assert.ok(rendererHtml.includes("quality:true"));
   assert.ok(rendererHtml.includes('{key:"quality", label:"优质 IP 库"}'));
   // 面板：五点说明 + 两个按钮
@@ -576,6 +578,6 @@ test("版本跟随：徽标 1.3.14 · 基于网页版 v35；package.json 1.3.14�
   assert.ok(rendererHtml.includes("先跑 trace 看机房再用"));
   // 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有）
   const rootHtml = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
+  assert.ok(rootHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
   assert.ok(rootHtml.includes("优质 IP 库"));
 });

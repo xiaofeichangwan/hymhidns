@@ -408,15 +408,22 @@ test("1.3.3 runTest 接入：下载段 → WS 段（保留名单）→ 定稿写
   assert.ok(rendererScript.includes("wsKept=sortAlive(wsKept, \"quality\");"), "WS input sorted by quality");
 });
 
-test("1.3.3 runTest 接入：WS 段中止同样不写 runs、不发通知（与下载段同语义）", () => {
-  const wsAbort = rendererScript.indexOf("WS 握手探测段已停止，本轮结果不存入历史");
+test("1.3.3/1.3.15 runTest 接入：WS 段与下载段中止都不写 runs、不发通知，只走 finishStoppedRun 保留结果", () => {
   const unshift = rendererScript.indexOf("runs.unshift({");
   const afterRun = rendererScript.indexOf("__yxDesktopAfterRun({");
+  const wsAbort = rendererScript.indexOf('finishStoppedRun("WS 握手探测段")');
   assert.ok(wsAbort > 0, "WS abort branch missing");
   assert.ok(wsAbort < unshift, "WS abort must return before runs write");
   assert.ok(wsAbort < afterRun, "WS abort must return before after-run hook");
-  const dlAbort = rendererScript.indexOf("下载段已停止，本轮结果不存入历史");
+  const dlAbort = rendererScript.indexOf('finishStoppedRun("下载 / 稳定性复测段")');
   assert.ok(dlAbort > 0 && dlAbort < unshift, "download abort branch must stay before runs write");
+  /* 1.3.15：停止不再只打一句日志，而是把已测结果定版（可看可导） */
+  const fin = extractFunction(rendererScript, "finishStoppedRun");
+  assert.ok(/phase="stopped"/.test(fin), "finishStoppedRun 要把 phase 置 stopped");
+  assert.ok(fin.includes("runMeta="), "停止后统计卡片要按已测条数显示");
+  assert.ok(fin.includes("renderAll()"), "停止后要重排本页");
+  assert.ok(!fin.includes("runs.unshift"), "停止分支绝不能写 runs");
+  assert.ok(!fin.includes("__yxDesktopAfterRun"), "停止分支绝不能发通知/自动推送");
 });
 
 test("1.3.3 runTest 接入：WS 只测保留名单前 30（stage 内切片），无桥接时跳过", () => {
@@ -428,9 +435,9 @@ test("1.3.3 runTest 接入：WS 只测保留名单前 30（stage 内切片），
 /* ================= ⑤ 版本与渲染接线 ================= */
 
 test("版本号与徽标一致（当前 1.3.13 · 基于网页版 v34）；根副本逐字节相同", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.14");
+  assert.ok(rendererHtml.includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.15");
   assert.equal(rendererHtml, fs.readFileSync(ROOT_HTML_PATH, "utf8")); /* 根目录是同款副本 */
 });
 

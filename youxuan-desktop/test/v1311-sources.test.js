@@ -129,6 +129,8 @@ function loadRenderer() {
     extractFunction(rendererScript, "ipv6InCidr"),
     extractFunction(rendererScript, "isTrueCfIp"),
     extractArrayVar(rendererScript, "QUALITY_SOURCES"),
+    extractVar(rendererScript, "QUALITY_UPSTREAM_GROUPS"),
+    extractFunction(rendererScript, "qualityUpstreamOf"),
     extractVar(rendererScript, "CSV_COLO_REGION"),
     extractVar(rendererScript, "CSV_NET_CARRIER"),
     extractFunction(rendererScript, "csvSplitLine"),
@@ -397,7 +399,7 @@ test("1.3.11 源地址常量指向两个仓库的真地址（含中文文件名�
 });
 
 test("1.3.11 卡面文案：实时源 5 个 → 7 个，并说明 v6 依赖本机有 v6", () => {
-  assert.ok(rendererHtml.includes("另有 19 个实时源"));
+  assert.ok(rendererHtml.includes("另有 18 个实时源"));
   assert.ok(rendererHtml.includes("三网优选 liaowan001"));
   assert.ok(rendererHtml.includes("CF 优选 v6 yilovezy"));
   assert.ok(rendererHtml.includes("1.3.11 起支持 IPv6 候选"));
@@ -425,11 +427,11 @@ test("1.3.11 结果读回 / 资产 / 边缘池接受 IPv6（不再按 isIPv4 一
 test("1.3.11 版本号：package / lock / 两份 index.html 徽标 / README / SYNC-RULES", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.14");
-  assert.equal(lock.version, "1.3.14");
-  assert.equal(lock.packages[""].version, "1.3.14");
-  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.14 · 基于网页版 v35"));
+  assert.equal(pkg.version, "1.3.15");
+  assert.equal(lock.version, "1.3.15");
+  assert.equal(lock.packages[""].version, "1.3.15");
+  assert.ok(fs.readFileSync(HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.15 · 基于网页版 v36"));
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.11"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.11"));
 });
