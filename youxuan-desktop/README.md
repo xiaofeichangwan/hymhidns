@@ -112,7 +112,7 @@ v1.3.13 新增（2026-12-06，接入 v6 池 11 项新源 + IP 库精简去重）
   更新标记（`Upd20261205_13:32`）、版本号不再计入 `invalid`，只留真无效 IP。
 - **`/24` 抽样精简**：多源汇总入池前每个 IPv4 `/24` 最多保留 2 个代表 IP（可选 1 个 / 关闭全量），
   打分优先多源交叉出现 + 带分线标签，IPv6 全保留；日志打印精简前后数量。
-- **网页版 v34**：同一批解析器与 19 个实时源同步进 `youxuan/index.html`；浏览器跨域受限的源
+- **网页版 v34**：同一批解析器与当时 19 个实时源同步进 `youxuan/index.html`（1.3.15 起 18 个：joname1 v6 已移除）；浏览器跨域受限的源
   （CleanIP / cfhub / bestcf.pages.dev / ipdb.api / addressesapi）走「直连 → allorigins 中转」兜底，
   仍失败就跳过该源并记在源健康里。
 - **安卓 1.3.1（versionCode 5）**：`ci/sync-android-www.py` 生成 www。
