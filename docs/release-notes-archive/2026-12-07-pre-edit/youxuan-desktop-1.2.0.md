@@ -1,0 +1,1 @@
+**Full Changelog**: https://github.com/xiaofeichangwan/hymhidns/commits/youxuan-desktop-1.2.0
