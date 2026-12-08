@@ -1094,6 +1094,8 @@
     /* 1.3.6：没有对应原生桥接的分区不渲染入口（安卓：代理识别、WS 握手探测） */
     if (!HAS_PROXY) { var ps = el("yxProxySection"); if (ps) ps.style.display = "none"; }
     if (!HAS_WS) { var ws = el("yxWsSection"); if (ws) ws.style.display = "none"; }
+    /* WebDAV 备份只在 Electron 主进程做（安卓桥接没有 webdavBackup），没有桥接就不渲染入口 */
+    if (typeof NATIVE.webdavBackup !== "function") { var wd = el("yxWebdavSection"); if (wd) wd.style.display = "none"; }
     bindDesktopTab();
     syncDesktopInputs();
   }
