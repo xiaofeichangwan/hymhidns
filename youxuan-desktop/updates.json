@@ -1,19 +1,19 @@
 {
   "_note": "更新清单：部署在 GitHub Pages（本文件 → https://hym.hidns.vip/youxuan-desktop/updates.json）。安装包由 GitHub Releases 托管（/releases/latest/download/<资产名>），资产名规则：windows = youxuan-desktop-{版本}-portable.exe，android = youxuan-android-{版本}-release.apk（1.3.17 起正式签名；旧版 -debug.apk 也认）。推 v* 标签后由 release job 用 ci/update-manifest.py 自动把 version / downloadUrl / sha256 覆盖成本次构建的真实值（v1.3.6、v1.3.7、v1.3.8、v1.3.9、v1.3.11、v1.3.13、v1.3.14、v1.3.15、v1.3.16 均已实测自动回写成功；1.3.10 未单独发版，改动并入 1.3.11；electron-builder 每次打包都可能不同，不要手写哈希）。当前清单：windows 1.3.16 + android 1.3.4（v1.3.16 已发版并标记 Latest）；下次发版只需推新标签，清单条目不用手改。releaseNotes 靠人工维护：发新版时顺手改 windows / android 的 releaseNotes（1.3.9 起每轮都是发版后补的纯文本 [skip ci] 提交）。应用设置里可填自定义清单地址与下载镜像前缀。",
   "android": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.3.4-debug.apk",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-android-1.3.5-release.apk",
     "minVersion": "1.0.0",
     "releaseNotes": "安卓 1.3.4（versionCode 8）：与桌面 1.3.16 同一套逻辑——TXT 导出 IPv6 方括号、复制带端口开关、CSV 端口写法、优质源替换式刷新、DNS 半成功提示、稳定性说明。仍在 1.1.0 的用户收不到应用内提示，请手动装一次；1.2.0 起应用内检查更新与下载可用——只查不下载，下载完校验 SHA256，对上才打开系统安装器，由你确认安装，绝不静默安装。",
-    "sha256": "57618831f974196c6161e3f871a7e35ed8169eac0d682a6f20e6c2fed287ea7a",
-    "version": "1.3.4"
+    "sha256": "9fc34457cea66795b4dabc781b4b32d6a0213ca03f896f01926b53a702ce4e24",
+    "version": "1.3.5"
   },
   "app": "youxuan-desktop",
-  "updatedAt": "2026-12-07T01:20:45+08:00",
+  "updatedAt": "2026-12-08T23:33:03+08:00",
   "windows": {
-    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.16-portable.exe",
+    "downloadUrl": "https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/youxuan-desktop-1.3.17-portable.exe",
     "minVersion": "1.1.0",
     "releaseNotes": "1.3.16：TXT 导出 IPv6 自动加方括号（[v6]:端口#标注）；结果行复制新增「带端口」开关（默认开，可关掉复制裸地址）；CSV 导出可选「独立端口列」或「与 IP 同列」；优质源可选「替换式刷新」（只清掉上一轮由优质源写入、这次刷新没再出现的候选，手动粘贴的保留）；DNS 多目标推送某条失败会继续其余目标并提示「半成功」，半成功不解锁定时自动推送；稳定性复测轮数说明补充（黄色档位需 3 轮以上）。网页版 v37、安卓 1.3.4 同一套逻辑。",
-    "sha256": "bcefe6e53fb0ee011ac38e5b7ab4e3faa94ed90b4b5c415487fe0eca9d6bfea5",
-    "version": "1.3.16"
+    "sha256": "f660cc2649d10e16651aa63cefe9de85955c4061d6f0faab63b25a897cf298fa",
+    "version": "1.3.17"
   }
 }
