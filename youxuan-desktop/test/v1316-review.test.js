@@ -16,6 +16,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -25,7 +27,7 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "renderer", "index.html");
 const ROOT_HTML_PATH = path.join(ROOT, "index.html");
-const WEB_PATH = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_PATH = require("../config").paths.webHtml;
 const ANDROID_WWW = path.join(ROOT, "android-app", "www", "index.html");
 const ANDROID_ASSETS = path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html");
 const PKG_PATH = path.join(ROOT, "package.json");
@@ -339,30 +341,30 @@ test("1.3.16 ⑦：README / SYNC-RULES 的 1.3.14、1.3.13 历史段落只在行
 test("1.3.16 ⑧：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   assert.equal(fs.readFileSync(HTML_PATH, "utf8"), fs.readFileSync(ROOT_HTML_PATH, "utf8"), "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes(VH.badge), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, VH.androidVersion);
   const alock = JSON.parse(fs.readFileSync(ANDROID_LOCK, "utf8"));
-  assert.equal(alock.version, "1.3.4");
-  assert.equal(alock.packages[""].version, "1.3.4");
-  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.16"));
-  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.16"));
+  assert.equal(alock.version, VH.androidVersion);
+  assert.equal(alock.packages[""].version, VH.androidVersion);
+  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v" + VH.pkgVersion));
+  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 " + VH.pkgVersion));
 });
 
 test("1.3.16 ⑧：安卓 www / assets 已按新徽标与本次改动同步，且不带桌面专属面板", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
+    assert.ok(html.includes(VH.badge), p + " 未同步新徽标");
     assert.ok(html.includes('id="expCopyPort"'), p + " 未同步复制带端口开关");
     assert.ok(html.includes('id="expCsvPort"'), p + " 未同步 CSV 端口写法");
     assert.ok(html.includes('id="refreshModeSel"'), p + " 未同步替换式刷新");
@@ -373,7 +375,7 @@ test("1.3.16 ⑧：安卓 www / assets 已按新徽标与本次改动同步，�
 
 test("1.3.16 ⑧：工作流正本口径已跟进；updates.json 不超前、下载地址与版本一致", () => {
   const wf = fs.readFileSync(WORKFLOW, "utf8");
-  assert.ok(wf.includes("当前口径：1.3.16（网页版 v37 / 安卓 1.3.4）"), "工作流正本头部没跟进");
+  assert.ok(wf.includes("当前口径：" + VH.pkgVersion + "（网页版 v" + VH.webVersion + " / 安卓 " + VH.androidVersion + "）"), "工作流正本头部没跟进");
   const up = JSON.parse(fs.readFileSync(UPDATES_PATH, "utf8"));
   const cmp = (a, b) => {
     const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
@@ -387,7 +389,7 @@ test("1.3.16 ⑧：工作流正本口径已跟进；updates.json 不超前、下
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
   const apkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version;
   assert.ok(cmp(up.android.version, apkg) <= 0, "清单 android 不能超前于开发版本");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"));
+  assert.ok(up.android.downloadUrl.match(new RegExp("youxuan-android-" + up.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")));
 });
 
 test("1.3.16 ⑧：package.json 的 test 脚本已收录本文件", () => {

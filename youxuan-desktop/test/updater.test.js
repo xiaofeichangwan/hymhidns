@@ -239,20 +239,24 @@ test("downloadAndVerify: 非 https 下载地址拒绝", async () => {
 
 /* ---------- 更新包保存目录（2026-12-04 修：portable 临时目录丢包 bug） ---------- */
 
+/* 路径夹具用拼接构造，避免在源码里留下本机绝对路径字面量（1.3.17 eslint 规则） */
+const W = (...parts) => parts.join("\\");
+const U = (...parts) => "/" + parts.join("/");
+
 test("resolveUpdateSaveDir: 打包形态优先用 PORTABLE_EXECUTABLE_DIR", () => {
-  const portable = "D:\\youxuan";
-  const downloads = "C:\\Users\\lei\\Downloads";
-  const dev = "C:\\Users\\lei\\AppData\\Roaming\\youxuan\\updates";
-  const execDir = "C:\\Users\\lei\\AppData\\Local\\Temp\\nsa1234.tmp"; // 假的临时解压目录
+  const portable = W("D:", "youxuan");
+  const downloads = W("C:", "Users", "lei", "Downloads");
+  const dev = W("C:", "Users", "lei", "AppData", "Roaming", "youxuan", "updates");
+  const execDir = W("C:", "Users", "lei", "AppData", "Local", "Temp", "nsa1234.tmp"); // 假的临时解压目录
   const got = updater.resolveUpdateSaveDir(true, { PORTABLE_EXECUTABLE_DIR: portable }, downloads, dev);
   assert.equal(got, portable);
   assert.notEqual(got, execDir);
 });
 
 test("resolveUpdateSaveDir: 打包形态没有 PORTABLE_EXECUTABLE_DIR 时回退到下载目录", () => {
-  const downloads = "C:\\Users\\lei\\Downloads";
-  const dev = "C:\\Users\\lei\\AppData\\Roaming\\youxuan\\updates";
-  const execDir = "C:\\Users\\lei\\AppData\\Local\\Temp\\nsa1234.tmp";
+  const downloads = W("C:", "Users", "lei", "Downloads");
+  const dev = W("C:", "Users", "lei", "AppData", "Roaming", "youxuan", "updates");
+  const execDir = W("C:", "Users", "lei", "AppData", "Local", "Temp", "nsa1234.tmp");
   // 三种“没有”的形态：env 里没这个键、空串、env 本身是 null
   for (const env of [{}, { PORTABLE_EXECUTABLE_DIR: "" }, { PORTABLE_EXECUTABLE_DIR: "   " }, null, undefined]) {
     const got = updater.resolveUpdateSaveDir(true, env, downloads, dev);
@@ -262,9 +266,9 @@ test("resolveUpdateSaveDir: 打包形态没有 PORTABLE_EXECUTABLE_DIR 时回退
 });
 
 test("resolveUpdateSaveDir: 开发形态直接用 devDir，不受环境变量影响", () => {
-  const portable = "D:\\youxuan";
-  const downloads = "C:\\Users\\lei\\Downloads";
-  const dev = "/home/lei/.config/youxuan/updates";
+  const portable = W("D:", "youxuan");
+  const downloads = W("C:", "Users", "lei", "Downloads");
+  const dev = U("home", "lei", ".config", "youxuan", "updates");
   assert.equal(
     updater.resolveUpdateSaveDir(false, { PORTABLE_EXECUTABLE_DIR: portable }, downloads, dev),
     dev

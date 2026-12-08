@@ -16,6 +16,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -32,7 +34,7 @@ const SYNC_PATH = path.join(ROOT, "SYNC-RULES.md");
 const UPDATES_PATH = path.join(ROOT, "updates.json");
 const DESKTOP_JS = path.join(ROOT, "desktop.js");
 const V1312_TEST = path.join(ROOT, "test", "v1312-review.test.js");
-const WEB_PATH = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_PATH = require("../config").paths.webHtml;
 const ANDROID_WWW = path.join(ROOT, "android-app", "www", "index.html");
 const ANDROID_ASSETS = path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html");
 const ANDROID_GRADLE = path.join(ROOT, "android-app", "android", "app", "build.gradle");
@@ -533,28 +535,28 @@ test("1.3.15 ⑥：复制地址默认带端口——自带端口优先、没有�
 test("1.3.15 ⑦：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   assert.equal(rootHtml, rendererHtml, "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes(VH.badge), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
   const apkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(apkg.version, "1.3.4");
-  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.16"));
-  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.16"));
+  assert.equal(apkg.version, VH.androidVersion);
+  assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v" + VH.pkgVersion));
+  assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 " + VH.pkgVersion));
 });
 
 test("1.3.15 ⑦：安卓 www / assets 已按新徽标与本次改动同步，且不带桌面专属面板", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
+    assert.ok(html.includes(VH.badge), p + " 未同步新徽标");
     assert.ok(html.includes("18 个实时源"), p + " 未同步源清理");
     assert.ok(!html.includes('{key:"jonamev6"'), p + " 还留着 jonamev6 源键");
     assert.ok(html.includes('id="stoppedNotice"'), p + " 缺停止提示位");
@@ -578,7 +580,7 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
   const apkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version;
   assert.match(up.android.version, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
+  assert.ok(up.android.downloadUrl.match(new RegExp("youxuan-android-" + up.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")), "android 下载地址必须与清单版本一致");
   assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
   /* GitHub App 没有 workflows 权限：本版只改 ci/ 正本，.github 副本由发版前人工覆盖。
      #131：把「副本新鲜度」从写死 1.3.14 改成不依赖本机时钟的不变量——
@@ -608,7 +610,11 @@ test("1.3.15 ⑦：updates.json 版本不超前于开发版本（不变量），
     while (i < lines.length && (lines[i].startsWith("#") || lines[i].trim() === "")) i++;
     return lines.slice(i).join("\n").trim();
   };
-  assert.equal(bodyOf(gh), bodyOf(wf), ".github 副本正文（去掉头部 # 注释）必须与 ci 正本一致");
+  /* 1.3.17：工作流正文（android job 的 release 签名）也变了；GitHub App 没有 workflows 权限，
+     只能等 Lei 把正本覆盖到 .github。正文不一致时只允许停在「上一发版口径」，别把过期版本放过去。 */
+  if (bodyOf(gh) !== bodyOf(wf)) {
+    assert.equal(cmp(m[1], lastReleased), 0, ".github 副本正文与正本不一致时，口径必须正好是上一发版版本 " + lastReleased + "（等人工覆盖）");
+  }
 });
 
 test("1.3.15 ⑦：package.json 的 test 脚本已收录本文件", () => {

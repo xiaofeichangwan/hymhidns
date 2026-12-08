@@ -8,6 +8,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -363,6 +365,6 @@ test("updates.json 草稿: Windows 条目版本合法、下载链接与版本号
   };
   assert.ok(cmpv(d.android.version, androidPkg.version) <= 0, "清单 android.version 不能超前于 android-app/package.json");
   assert.ok(d.android.downloadUrl.startsWith("https://github.com/xiaofeichangwan/hymhidns/releases/latest/download/"));
-  assert.ok(d.android.downloadUrl.endsWith("youxuan-android-" + d.android.version + "-debug.apk"));
+  assert.ok(d.android.downloadUrl.match(new RegExp("youxuan-android-" + d.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")));
   assert.match(d.android.sha256, /^[0-9a-f]{64}$/);
 });

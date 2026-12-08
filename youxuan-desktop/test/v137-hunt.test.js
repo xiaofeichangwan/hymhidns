@@ -7,6 +7,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -22,7 +24,7 @@ const DESKTOP_JS = path.join(ROOT, "desktop.js");
 const RENDERER_JS = path.join(ROOT, "renderer", "desktop.js");
 const HUNT_JS = path.join(ROOT, "tracehunt.js");
 const HUNT_RENDERER_JS = path.join(ROOT, "renderer", "tracehunt.js");
-const WEB_HTML = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_HTML = require("../config").paths.webHtml;
 const ANDROID_HTML = path.join(ROOT, "android-app", "www", "index.html");
 const ANDROID_JS = path.join(ROOT, "android-app", "www", "desktop.js");
 const ANDROID_BRIDGE = path.join(ROOT, "android-app", "www", "youxuan-native-android.js");
@@ -491,13 +493,13 @@ test("安卓原生插件：checkUpdate 拉清单比版本、downloadUpdate 验 S
 
 test("安卓版本：1.3.4 / versionCode 8（build.gradle、package.json、package-lock.json 三处；1.3.16 追平桌面）", () => {
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
   const pkg = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.4");
+  assert.equal(pkg.version, VH.androidVersion);
   const lock = JSON.parse(fs.readFileSync(ANDROID_LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.4");
-  assert.equal(lock.packages[""].version, "1.3.4");
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
 });
 
 test("updates.json：android 条目只指已发版资产（不提前写未发版版本）", () => {
@@ -512,7 +514,7 @@ test("updates.json：android 条目只指已发版资产（不提前写未发版
     return 0;
   };
   assert.ok(cmp(m.android.version, pkg.version) <= 0, "清单 android.version 不能超前于 android-app/package.json");
-  assert.ok(m.android.downloadUrl.includes("youxuan-android-" + m.android.version + "-debug.apk"), "下载地址应与版本号一致");
+  assert.ok(m.android.downloadUrl.match(new RegExp("youxuan-android-" + m.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")), "下载地址应与版本号一致");
   assert.ok(!/应用内检查更新（每天最多一次/.test(m.android.releaseNotes), "旧文案把没接上的功能说成有");
   assert.ok(m.android.releaseNotes.includes("1.2.0 起应用内检查更新与下载可用"));
   assert.ok(m._note.includes("1.3.7"), "_note 应说明 1.3.7 状态");
@@ -522,16 +524,16 @@ test("updates.json：android 条目只指已发版资产（不提前写未发版
 
 test("版本号：桌面 1.3.13 + 网页版 v34，徽标与 package / lock 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes(VH.badge), p + " 徽标未升");
   }
   const web = fs.readFileSync(WEB_HTML, "utf8");
-  assert.ok(web.includes("<title>在线优选静态版 v37</title>"), "网页版标题未升 v32");
-  assert.ok(web.includes('>v37</span>'), "网页版徽标未升 v32");
+  assert.ok(web.includes(VH.webTitle), "网页版标题未升 v32");
+  assert.ok(web.includes(VH.webBadgeSpan), "网页版徽标未升 v32");
 });
 
 test("Windows 打包脚本：按确切文件名取 exe，不再 Select-Object -First 1", () => {

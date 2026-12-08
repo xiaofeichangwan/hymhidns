@@ -33,6 +33,8 @@ const tls = require("tls");
 const dns = require("dns");
 const crypto = require("crypto");
 const netroute = require("./netroute");
+const config = require("./config");
+const rotate = require("./source-rotate");
 
 const TRACE_HOST = "speed.cloudflare.com";
 const TRACE_PATH = "/cdn-cgi/trace";
@@ -246,7 +248,8 @@ async function probeOnce(ip, opts, deps) {
  * 内部用：先 TCP 建连再 TLS（SNI/Host 均为 speed.cloudflare.com），
  * 收到 206 按 Range 计字节；不是 206 说明不支持 Range，返回 {rangeSupported:false}。
  */
-function downloadShard(ip, port, bytes, rangeStart, rangeEnd, timeoutMs) {
+function downloadShard(ip, port, bytes, rangeStart, rangeEnd, timeoutMs, source) {
+  const src = source || { host: TRACE_HOST, path: DOWNLOAD_PATH + "?bytes=" + bytes, url: "https://" + TRACE_HOST + DOWNLOAD_PATH + "?bytes=" + bytes };
   return new Promise((resolve) => {
     const start = Date.now();
     let done = false;
@@ -267,14 +270,14 @@ function downloadShard(ip, port, bytes, rangeStart, rangeEnd, timeoutMs) {
     sock.connect(port, ip, () => {
       tlsSock = tls.connect({
         socket: sock,
-        servername: TRACE_HOST,
+        servername: src.host,
         rejectUnauthorized: false, // 见文件头注释
       });
       tlsSock.setTimeout(Math.max(500, timeoutMs - (Date.now() - start)));
       tlsSock.once("secureConnect", () => {
         const req =
-          "GET " + DOWNLOAD_PATH + "?bytes=" + bytes + " HTTP/1.1\r\n" +
-          "Host: " + TRACE_HOST + "\r\n" +
+          "GET " + src.path + " HTTP/1.1\r\n" +
+          "Host: " + src.host + "\r\n" +
           "Range: bytes=" + rangeStart + "-" + rangeEnd + "\r\n" +
           "Connection: close\r\n" +
           "User-Agent: youxuan-desktop/1.0\r\n\r\n";
@@ -317,7 +320,8 @@ function downloadShard(ip, port, bytes, rangeStart, rangeEnd, timeoutMs) {
 }
 
 /** 完整流式 GET（Range 不支持时的回退）：返回收到的字节数 */
-function downloadFull(ip, port, bytes, timeoutMs) {
+function downloadFull(ip, port, bytes, timeoutMs, source) {
+  const src = source || { host: TRACE_HOST, path: DOWNLOAD_PATH + "?bytes=" + bytes, url: "https://" + TRACE_HOST + DOWNLOAD_PATH + "?bytes=" + bytes };
   return new Promise((resolve) => {
     const start = Date.now();
     let done = false;
@@ -338,14 +342,14 @@ function downloadFull(ip, port, bytes, timeoutMs) {
     sock.connect(port, ip, () => {
       tlsSock = tls.connect({
         socket: sock,
-        servername: TRACE_HOST,
+        servername: src.host,
         rejectUnauthorized: false, // 见文件头注释
       });
       tlsSock.setTimeout(Math.max(500, timeoutMs - (Date.now() - start)));
       tlsSock.once("secureConnect", () => {
         const req =
-          "GET " + DOWNLOAD_PATH + "?bytes=" + bytes + " HTTP/1.1\r\n" +
-          "Host: " + TRACE_HOST + "\r\n" +
+          "GET " + src.path + " HTTP/1.1\r\n" +
+          "Host: " + src.host + "\r\n" +
           "Connection: close\r\n" +
           "User-Agent: youxuan-desktop/1.0\r\n\r\n";
         let headerDone = false;
@@ -382,42 +386,81 @@ function downloadFull(ip, port, bytes, timeoutMs) {
 
 /**
  * 逐 IP 下载测速：N 个 Range 分片并行拉，任何一片不是 206 就整体回退完整流式 GET。
- * opts: {port=443, bytes=5242880, shards=4, timeoutMs=15000}
- * 返回 {ok:true, mbps, bytes, secs}；失败返回 {ok:false, error}。
+ * opts: {port=443, bytes=5242880, shards=4, timeoutMs=15000, downloadUrls?, rotateOn429?, onLog?, deps?}
+ *
+ * 1.3.17（P1-4，借鉴 CFST-GUI v2.2.8「多测速地址 429 自动轮换」的想法，代码原创）：
+ * 一个下载源返回 HTTP 429（CF 限流）时不重试同一个源，直接轮换到下一个源并立即
+ * 重测当前 IP；单源 429 不中断整批。轮换日志通过 opts.onLog 回给渲染器。
+ * 返回 {ok:true, mbps, bytes, secs, source, rotations}；失败返回 {ok:false, error, rotations}。
  * mbps 按收到字节数 / 总耗时算；慢启动不单独扣，耗时包含建连，数值偏保守。
  */
 async function downloadOnce(ip, opts) {
   const o = opts || {};
   const port = clampInt(o.port, 443, 1, 65535);
-  const bytes = clampInt(o.bytes, 5 * 1024 * 1024, 1024, 100 * 1024 * 1024);
-  const shards = clampInt(o.shards, 4, 1, 8);
-  const timeoutMs = clampInt(o.timeoutMs, 15000, 1000, 120000);
-  const start = Date.now();
-  const shardSize = Math.ceil(bytes / shards);
-  const jobs = [];
-  for (let i = 0; i < shards; i++) {
-    const s = i * shardSize;
-    const e = Math.min(bytes - 1, (i + 1) * shardSize - 1);
-    jobs.push(downloadShard(ip, port, bytes, s, e, timeoutMs));
+  const bytes = clampInt(o.bytes, config.download.bytes || 5 * 1024 * 1024, 1024, 100 * 1024 * 1024);
+  const shards = clampInt(o.shards, config.download.shards || 4, 1, 8);
+  const timeoutMs = clampInt(o.timeoutMs, config.download.timeoutMs || 15000, 1000, 120000);
+  const rotateOn429 = o.rotateOn429 !== false && config.download.rotateOn429 !== false;
+  const onLog = typeof o.onLog === "function" ? o.onLog : () => {};
+  const deps = o.deps || {};
+  const shardFn = deps.downloadShard || downloadShard;
+  const fullFn = deps.downloadFull || downloadFull;
+  const sources = rotate.normalizeDownloadSources(o.downloadUrls || config.download.urls, bytes);
+  const rotations = [];
+  let last = null;
+
+  async function attemptSource(src) {
+    const start = Date.now();
+    const shardSize = Math.ceil(bytes / shards);
+    const jobs = [];
+    for (let i = 0; i < shards; i++) {
+      const s = i * shardSize;
+      const e = Math.min(bytes - 1, (i + 1) * shardSize - 1);
+      jobs.push(shardFn(ip, port, bytes, s, e, timeoutMs, src));
+    }
+    const results = await Promise.all(jobs);
+    /* 429 是“源在限流”，不是这个 IP 的问题：整块源切走，别把分片失败算到 IP 头上 */
+    const limited = results.find((r) => r && rotate.isRateLimited(r.status));
+    if (limited) return { ok: false, status: 429, rateLimited: true, error: "rate-limited" };
+    const allOk = results.every((r) => r.ok);
+    const allRange = results.every((r) => r.rangeSupported);
+    const total = results.reduce((s, r) => s + (r.ok ? r.bytes : 0), 0);
+    /* B8：206 分片要校验字节数——收到的字节少于期望说明分片被截断，不能按全量算 Mbps；
+       回退完整 GET 时重计时，secs 不再包含失败分片的时间 */
+    if (allOk && allRange && total === bytes) {
+      const secs = (Date.now() - start) / 1000;
+      if (total <= 0 || secs <= 0) return { ok: false, error: "no-bytes" };
+      return { ok: true, mbps: Math.round((total * 8 / secs / 1e6) * 100) / 100, bytes: total, secs: Math.round(secs * 100) / 100 };
+    }
+    // 任一片失败 / 不支持 Range / 字节数不对：回退完整流式 GET（重计时）
+    const fbStart = Date.now();
+    const fb = await fullFn(ip, port, bytes, timeoutMs, src);
+    if (fb && rotate.isRateLimited(fb.status)) return { ok: false, status: 429, rateLimited: true, error: "rate-limited" };
+    if (!fb.ok) return { ok: false, error: fb.error || "download-failed" };
+    const secs = (Date.now() - fbStart) / 1000;
+    if (fb.bytes <= 0 || secs <= 0) return { ok: false, error: "no-bytes" };
+    return { ok: true, mbps: Math.round((fb.bytes * 8 / secs / 1e6) * 100) / 100, bytes: fb.bytes, secs: Math.round(secs * 100) / 100 };
   }
-  const results = await Promise.all(jobs);
-  const allOk = results.every((r) => r.ok);
-  const allRange = results.every((r) => r.rangeSupported);
-  const total = results.reduce((s, r) => s + (r.ok ? r.bytes : 0), 0);
-  /* B8：206 分片要校验字节数——收到的字节少于期望说明分片被截断，不能按全量算 Mbps；
-     回退完整 GET 时重计时，secs 不再包含失败分片的时间 */
-  if (allOk && allRange && total === bytes) {
-    const secs = (Date.now() - start) / 1000;
-    if (total <= 0 || secs <= 0) return { ok: false, error: "no-bytes" };
-    return { ok: true, mbps: Math.round((total * 8 / secs / 1e6) * 100) / 100, bytes: total, secs: Math.round(secs * 100) / 100 };
+
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
+    const r = await attemptSource(src);
+    if (r.ok) return Object.assign({}, r, { source: src.url, rotations: rotations.slice() });
+    last = r;
+    if (r.rateLimited && rotateOn429 && i + 1 < sources.length) {
+      const msg = rotate.rotationMessage(src, sources[i + 1], 429);
+      rotations.push(msg);
+      onLog(msg);
+      continue;
+    }
+    if (r.rateLimited) {
+      const msg = "源 " + (src.label || src.host) + " 返回 HTTP 429（限流），没有更多可用下载源";
+      rotations.push(msg);
+      onLog(msg);
+    }
+    break;
   }
-  // 任一片失败 / 不支持 Range / 字节数不对：回退完整流式 GET（重计时）
-  const fbStart = Date.now();
-  const fb = await downloadFull(ip, port, bytes, timeoutMs);
-  if (!fb.ok) return { ok: false, error: fb.error || "download-failed" };
-  const secs = (Date.now() - fbStart) / 1000;
-  if (fb.bytes <= 0 || secs <= 0) return { ok: false, error: "no-bytes" };
-  return { ok: true, mbps: Math.round((fb.bytes * 8 / secs / 1e6) * 100) / 100, bytes: fb.bytes, secs: Math.round(secs * 100) / 100 };
+  return Object.assign({ ok: false, rotations: rotations.slice() }, last || { error: "no-download-source" });
 }
 
 /* ================= WS 握手探测（阶段一第 1 项，桌面版专属） ================= */

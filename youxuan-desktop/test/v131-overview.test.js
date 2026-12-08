@@ -17,9 +17,9 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "renderer", "index.html");
 /* 网页版部署文件的路径：默认取本仓 youxuan/index.html（CI 与本机都成立）。
-   以前写死作者本机 /home/hatch/workspace/hymhidns-deploy 的绝对路径，
-   除作者机器以外一律 ENOENT；要验别的部署产物时用 WEB_PATH 环境变量覆盖。 */
-const WEB_PATH = process.env.WEB_PATH || path.join(__dirname, "..", "..", "youxuan", "index.html");
+   路径统一从 config/index.js 取；要验别的部署产物，
+   用 YOUXUAN_WEB_PATH 环境变量覆盖（只在 config/ 里读）。 */
+const WEB_PATH = require("../config").paths.webHtml;
 
 function extractFunction(src, name) {
   const re = new RegExp("function " + name + "\\s*\\(");

@@ -12,6 +12,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -157,87 +159,55 @@ test("1.3.3 collectState：边缘池随设置保存（上限 200）", () => {
 
 /* ================= ② 边缘池：候选与判定 ================= */
 
-function runEdgeVerdict(byIpArr, retestIps, poolIn) {
-  const block = extractBlock(rendererScript,
-    "var edgeAdded=0, edgePromotedN=0, edgeDroppedN=0;",
-    "if(edgeDroppedN) log(\"边缘重测淘汰 \"+edgeDroppedN+\" 个\", \"info\");");
-  const fn = new Function("byIp", "edgeRetest", "log", "__poolIn",
-    "var edgePool = __poolIn.map(function(e){ var o={}; for(var k in e) o[k]=e[k]; o.samples=(e.samples||[]).slice(); return o; });\n"
-    + block
-    + "\nreturn {edgePool: edgePool, edgeAdded: edgeAdded, edgePromotedN: edgePromotedN, edgeDroppedN: edgeDroppedN};");
-  const byIp = new Map(byIpArr.map((r) => [r.ip, r]));
-  const logs = [];
-  const log = (m) => logs.push(m);
-  const out = fn(byIp, new Set(retestIps), log, poolIn);
-  out.logs = logs;
-  return out;
-}
+/* 1.3.17（P0-2）改了边缘池语义：不再强制塞进主力候选，池内 IP 单独重测，晋升/淘汰只进边缘区。
+   这一节的旧断言（runEdgeVerdict 抽旧代码块）已失效，改成直接测 edgeplan.js 的同一套规则。 */
+const edgePlanner = require("../edgeplan");
 
-test("1.3.3 边缘判定：非重测 3 次失败 1 次进池（r.edge 打上），0 次/2 次不进", () => {
-  const a = { ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [800, 810] };
-  const b = { ip: "1.1.1.2", region: "HK", att: 3, fail: 0, samples: [800, 810, 820] };
-  const c = { ip: "1.1.1.3", region: "HK", att: 3, fail: 2, samples: [800] };
-  const out = runEdgeVerdict([a, b, c], [], []);
-  assert.equal(a.edge, true);
-  assert.equal(out.edgeAdded, 1);
-  assert.deepEqual(out.edgePool.map((e) => e.ip), ["1.1.1.1"]);
-  assert.equal(out.edgePool[0].att, 3);
-  assert.equal(out.edgePool[0].fail, 1);
-  assert.ok(out.logs.some((m) => m === "边缘池新增 1 个"));
-  assert.equal(b.edge, undefined);
-  assert.equal(c.edge, undefined);
+test("1.3.3 边缘判定（1.3.17 口径）：候选 3 次失败 1 次 → 标记 edge 并进边缘池，0/2 次不进", () => {
+  assert.ok(rendererScript.includes("if(r.att===3 && r.fail===1)"), "缺 3 次失败 1 次入池判断");
+  assert.ok(rendererScript.includes("r.edge=true;"), "缺 edge 标记（撤出 Top N）");
+  assert.ok(rendererScript.includes("newEdgeRows.push"), "入池行没进边缘区展示");
 });
 
-test("1.3.3 边缘判定：已在池中的更新条目不重复入池", () => {
-  const a = { ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [800, 810] };
-  const poolIn = [{ ip: "1.1.1.1", region: "SG", att: 3, fail: 1, samples: [700], at: "2026-12-01T00:00:00.000Z" }];
-  const out = runEdgeVerdict([a], [], poolIn);
-  assert.equal(out.edgePool.length, 1);
-  assert.equal(out.edgePool[0].region, "HK"); /* 就地更新为本轮地区 */
-  assert.deepEqual(out.edgePool[0].samples, [800, 810]);
+test("1.3.3 边缘判定：已在池中的条目不重复入池（就地更新）", () => {
+  const pool = [{ ip: "1.1.1.1", region: "SG", att: 3, fail: 1, samples: [700] }];
+  const applied = edgePlanner.applyOutcome(pool, [{ ip: "1.1.1.1", region: "HK", samples: [800, 810, 820, 830, 840], fail: 0, probes: 5 }], "2026-12-08T00:00:00Z");
+  assert.equal(applied.pool.length, 1);
+  assert.equal(applied.pool[0].region, "HK");
 });
 
-test("1.3.3 边缘判定：重测 5 次失败 ≤1 次晋升（edgePromoted，edge 清掉）", () => {
-  const a = { ip: "1.1.1.1", region: "HK", att: 5, fail: 1, samples: [800, 810, 820, 830], edge: true };
-  const b = { ip: "1.1.1.2", region: "HK", att: 5, fail: 0, samples: [800, 810, 820, 830, 840] };
-  const poolIn = [
-    { ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [], at: "2026-12-04T00:00:00.000Z" },
-    { ip: "1.1.1.2", region: "HK", att: 3, fail: 1, samples: [], at: "2026-12-04T00:00:00.000Z" },
+test("1.3.3 边缘判定：重测 5 次失败 ≤1 次晋升（edgePromoted），只进边缘区", () => {
+  const pool = [
+    { ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [] },
+    { ip: "1.1.1.2", region: "HK", att: 3, fail: 1, samples: [] },
   ];
-  const out = runEdgeVerdict([a, b], ["1.1.1.1", "1.1.1.2"], poolIn);
-  assert.equal(a.edgePromoted, true);
-  assert.equal(a.edge, false);
-  assert.equal(b.edgePromoted, true);
-  assert.equal(out.edgePromotedN, 2);
-  assert.ok(out.logs.some((m) => m === "边缘重测晋升 2 个"));
-  /* 按网页版 v30 原样：晋升不移出池（下轮会再强制重测一次），只记标志 */
-  assert.deepEqual(out.edgePool.map((e) => e.ip), ["1.1.1.1", "1.1.1.2"]);
+  const applied = edgePlanner.applyOutcome(pool, [
+    { ip: "1.1.1.1", samples: [800, 810, 820, 830], fail: 1, probes: 5 },
+    { ip: "1.1.1.2", samples: [800, 810, 820, 830, 840], fail: 0, probes: 5 },
+  ], "2026-12-08T00:00:00Z");
+  assert.equal(applied.rows.filter((r) => r.status === "promoted").length, 2);
+  assert.deepEqual(applied.pool.map((e) => e.edgePromoted), [true, true]);
+  /* 按网页版 v30 原样：晋升不移出池（下轮继续重测） */
+  assert.deepEqual(applied.pool.map((e) => e.ip), ["1.1.1.1", "1.1.1.2"]);
 });
 
 test("1.3.3 边缘判定：重测失败 ≥2 次淘汰出池", () => {
-  const a = { ip: "1.1.1.1", region: "HK", att: 5, fail: 2, samples: [800, 810, 820] };
-  const poolIn = [{ ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [], at: "2026-12-04T00:00:00.000Z" }];
-  const out = runEdgeVerdict([a], ["1.1.1.1"], poolIn);
-  assert.equal(out.edgePool.length, 0);
-  assert.equal(out.edgeDroppedN, 1);
-  assert.equal(a.edgePromoted, undefined);
-  assert.ok(out.logs.some((m) => m === "边缘重测淘汰 1 个"));
+  const pool = [{ ip: "1.1.1.1", region: "HK", att: 3, fail: 1, samples: [] }];
+  const applied = edgePlanner.applyOutcome(pool, [{ ip: "1.1.1.1", samples: [800, 810, 820], fail: 2, probes: 5 }], "2026-12-08T00:00:00Z");
+  assert.equal(applied.pool.length, 0);
+  assert.equal(applied.rows[0].status, "dropped");
 });
 
-test("1.3.3 边缘判定：三项计数为 0 都不记日志；池超 200 截到后 200 条", () => {
-  const a = { ip: "1.1.1.1", region: "HK", att: 3, fail: 0, samples: [800] };
-  const out = runEdgeVerdict([a], [], []);
-  assert.deepEqual(out.logs, []);
-  const poolIn = Array.from({ length: 201 }, (_, i) => ({ ip: "10.1.0." + (i + 1), region: null, att: 3, fail: 1, samples: [], at: "2026-12-04T00:00:00.000Z" }));
-  const b = { ip: "9.9.9.9", region: "HK", att: 3, fail: 1, samples: [800] };
-  const out2 = runEdgeVerdict([b], [], poolIn);
-  assert.equal(out2.edgePool.length, 200);
-  assert.equal(out2.edgePool[199].ip, "9.9.9.9");
+test("1.3.3 边缘池上限 200；边缘行不进 Top N", () => {
+  const pool = Array.from({ length: 201 }, (_, i) => ({ ip: "10.1.0." + (i + 1) }));
+  const applied = edgePlanner.applyOutcome(pool, [], "2026-12-08T00:00:00Z");
+  assert.equal(applied.pool.length, 200);
+  assert.equal(edgePlanner.traceableTop([{ ip: "1.1.1.1" }, { ip: "1.1.1.2", edge: true }], 10).length, 1);
 });
 
 function runEdgeCands(runs, byIpArr, retestIps, finalistsIn) {
   const startMarker = "var prevSnap=(runs && runs.length && Array.isArray(runs[0].snapshot))? runs[0].snapshot : [];";
-  const endMarker = "if(!finalists.length) return {byIp:byIp, keep:keep, cap:cap};";
+  const endMarker = "if(!finalists.length){";
   const a = rendererScript.indexOf(startMarker);
   assert.ok(a >= 0, "edgeCands block start not found");
   const b = rendererScript.indexOf(endMarker, a);
@@ -278,10 +248,12 @@ test("1.3.3 边缘候选：超过 100 个只取前 100", () => {
   assert.equal(out.edgeCands.length, 100);
 });
 
-test("1.3.3 精测次数：边缘重测测 4 次（本轮共 5 次样本），其他测 2 次", () => {
-  assert.ok(rendererScript.includes("var probeN=edgeRetest.has(r.ip)? 4 : 2;"));
+test("1.3.3 精测次数（1.3.17 口径）：主力候选每 IP 再测 2 次；边缘池单独测 5 次", () => {
+  assert.ok(rendererScript.includes("var probeN=2;"));
   assert.ok(rendererScript.includes("att:(typeof r.att===\"number\"? r.att : 1)+probeN"));
   assert.ok(rendererScript.includes("for(var k=0;k<probeN;k++){"));
+  assert.ok(rendererScript.includes("for(var k=0;k<5;k++)"), "边缘重测段没跑 5 次");
+  assert.ok(rendererScript.includes("边缘区单独重测"));
 });
 
 /* ================= ② lossCap 豁免只给 edgePromoted ================= */
@@ -435,9 +407,9 @@ test("1.3.3 runTest 接入：WS 只测保留名单前 30（stage 内切片），
 /* ================= ⑤ 版本与渲染接线 ================= */
 
 test("版本号与徽标一致（当前 1.3.13 · 基于网页版 v34）；根副本逐字节相同", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.16");
+  assert.ok(rendererHtml.includes(VH.badge));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes(VH.badge));
+  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, VH.pkgVersion);
   assert.equal(rendererHtml, fs.readFileSync(ROOT_HTML_PATH, "utf8")); /* 根目录是同款副本 */
 });
 

@@ -9,9 +9,18 @@
 "use strict";
 
 const { contextBridge, ipcRenderer } = require("electron");
+const appConfig = require("./config");
 
 contextBridge.exposeInMainWorld("youxuanNative", {
   platform: "electron",
+
+  /* 运行配置（1.3.17）：失败行重训阈值、自动巡检、下载源、WebDAV 默认值。
+     渲染器拿不到 Node，只能通过这里读；安卓桥接没有这个字段，用 UMD 模块里的默认值。 */
+  appConfig: {
+    runtime: appConfig.runtime,
+    download: appConfig.download,
+    webdav: appConfig.webdav,
+  },
 
   /** 一次原生探测：{ok, ms, tcpMs, tlsMs, colo, loc} 或 {ok:false, error}
       opts.port：1.3.6 逐端口探测（不传按 443） */
@@ -70,6 +79,17 @@ contextBridge.exposeInMainWorld("youxuanNative", {
 
   /** Telegram 通知 */
   notifyTelegram: (cfg, text) => ipcRenderer.invoke("native:notifyTelegram", cfg, text),
+
+  /** WebDAV 备份（1.3.17）：只传设置 + 最优 IP 列表，不传全量历史 */
+  webdavBackup: (opts) => ipcRenderer.invoke("native:webdavBackup", opts || {}),
+
+  /** 下载段的 429 轮换日志（主进程 native:downloadLog 事件） */
+  onDownloadLog: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const listener = (_e, msg) => cb(msg);
+    ipcRenderer.on("native:downloadLog", listener);
+    return () => { try { ipcRenderer.removeListener("native:downloadLog", listener); } catch (e) { /* ignore */ } };
+  },
 
   /** 在系统浏览器打开链接 */
   openExternal: (url) => ipcRenderer.invoke("native:openExternal", url),

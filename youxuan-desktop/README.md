@@ -48,7 +48,29 @@ v1.1.0 新增：在线自更新——应用内检查更新（桌面版「桌面�
 SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 exe 旁边，由用户
 自己关闭旧版、双击新版启动；Android 版校验通过后调系统安装器，用户在系统
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
-见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。
+见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。（1.3.17 起已补，范围收小到「设置 + 最优 IP 列表」，见下。）
+
+v1.3.17 新增（2026-12-08，配置外置、边缘池分离、429 轮换、按线建池、WebDAV 备份与安卓正式签名）：
+
+- **配置外置（P0-1）**：仓库/Web/构建产物路径与运行阈值集中到 `config/`（`config/index.js` + `config/app.json`），
+  env 可覆盖、仓库只留安全默认值；新增自定义 eslint 规则 `youxuan/no-hardcoded-paths` 禁绝对路径字面量与
+  `WEB_PATH` / `GH_WORKFLOW` / `REPO_ROOTS` 这类本机适配，`ci/test.sh` 跑 `eslint . && npm test`，另有 grep 兜底测试。
+- **边缘池分离（P0-2）**：边缘池不再塞进主力候选（粘 15 条就是 15 条候选），池内 IP 单独重测 5 次，
+  晋升/淘汰只进结果页「边缘区」，不进 Top N / 导出 / traceTop。
+- **429 下载轮换（P1-4，借鉴 CFST-GUI v2.2.8 想法、代码原创）**：下载源返回 HTTP 429 时自动轮换到下一个源
+  并重测当前 IP，单源限流不中断整批；轮换日志进本轮日志。拉取 IP 源同样遇 429 直接换源。
+- **按线建池（P2-7，联通先行）**：联通榜（162.159.160.235，四轮 +31.0%/+29.4%/+32.5%/+30.6%）、
+  电信榜（172.64.229.87，单轮 65ms/+21.7%，待第二轮确认）、移动榜「待补」；每条带实测轮次与优势值，
+  联通 / 电信分开展示，结果行带对应榜标签。
+- **WebDAV 备份（范围收小）**：只备份设置 + 最优 IP 列表，不备全量历史；地址/账号进配置模板与本机 DS，
+  支持手动「立即备份」与跑完按间隔自动备份；设置里的 Token/密码默认脱敏。
+- **失败行重跑**：测速结束失败行 > 5 时只对失败行自动重跑一次（最多 1 次，防死循环）；阈值与自动巡检阈值
+  同在 `config/app.json` 的 `runtime` 块。
+- **安卓 1.3.5（versionCode 9）正式签名**：`ci/android-release-apk.sh` 用 `ANDROID_KEYSTORE_BASE64` /
+  `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` 四个 Secrets 签 Release APK，
+  缺密钥直接失败，不再用 debug 签名发版；仓库不存任何 keystore / 密码。
+- **版本**：桌面 1.3.16 → 1.3.17、网页版 v37 → v38、安卓 1.3.4 → 1.3.5（versionCode 9）；
+  `updates.json` 保持已发版版本不变，本版不打标签、不发 Release。
 
 v1.3.16 新增（2026-12-06，TXT 导出 IPv6 方括号、复制带端口开关、CSV 端口写法、替换式刷新与 DNS 半成功）：
 

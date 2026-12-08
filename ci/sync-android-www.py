@@ -133,6 +133,9 @@ def main():
         write(os.path.join(base, "index.html"), html)
         write(os.path.join(base, "desktop.js"), js)
         write(os.path.join(base, "youxuan-native-android.js"), bridge)
+        # 1.3.17：渲染器新增的 UMD 辅助模块（边缘分离 / 按线建池 / 429 轮换）也要一起同步
+        for name in ("edgeplan.js", "linepool.js", "source-rotate.js"):
+            write(os.path.join(base, name), read(os.path.join(RENDERER, name)))
         print("written:", base)
 
     print(f"android www: {len(html)} bytes html, {len(js)} bytes js")

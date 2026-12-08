@@ -18,6 +18,7 @@ const proxycheck = require("./proxycheck");
 const dns = require("./dns");
 const notify = require("./notify");
 const updater = require("./updater");
+const webdav = require("./webdav");
 
 const APP_NAME = "在线优选桌面版";
 
@@ -314,7 +315,12 @@ function registerIpc() {
   ipcMain.handle("native:download", async (_e, ip, opts) => {
     if (typeof ip !== "string" || !ip) return { ok: false, error: "bad-ip" };
     try {
-      return await probe.downloadOnce(ip, opts || {});
+      const o = opts || {};
+      /* 429 轮换日志要能实时进界面：主进程把 onLog 转成 IPC 事件（1.3.17）。 */
+      o.onLog = (msg) => {
+        try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("native:downloadLog", msg); } catch (e) { /* ignore */ }
+      };
+      return await probe.downloadOnce(ip, o);
     } catch (e) {
       return { ok: false, error: "download-error:" + (e && e.message ? e.message : "unknown") };
     }
@@ -458,6 +464,16 @@ function registerIpc() {
       return await notify.sendTelegram(cfg || {}, text);
     } catch (e) {
       return { ok: false, error: "notify-error:" + (e && e.message ? e.message : "unknown") };
+    }
+  });
+
+  /* WebDAV 备份（1.3.17）：只备设置 + 最优 IP 列表；设置里的密钥默认脱敏。 */
+  ipcMain.handle("native:webdavBackup", async (_e, opts) => {
+    const o = opts || {};
+    try {
+      return await webdav.backup(o);
+    } catch (e) {
+      return { ok: false, error: "webdav-error:" + (e && e.message ? e.message : "unknown") };
     }
   });
 

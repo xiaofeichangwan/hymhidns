@@ -11,7 +11,8 @@
 
 规则：
 - windows：资产名 youxuan-desktop-<版本>-portable.exe，版本从文件名取（取不到退回 tag 去掉 v）
-- android：资产名 youxuan-android-<版本>-debug.apk，版本从文件名取；找不到就整条不动
+- android：资产名 youxuan-android-<版本>-release.apk（1.3.17 起正式签名；旧版 debug 也认）
+  版本从文件名取；找不到就整条不动
   （安卓版版本号本来就和 windows 不同步，不能拿 tag 硬套）
 - 两条的 downloadUrl 统一指 https://github.com/<repo>/releases/latest/download/<文件名>
   （GitHub 的 latest 会指向最新非预发布 Release，资产名必须逐字节一致）
@@ -73,9 +74,9 @@ def main() -> int:
     else:
         print("警告：产物里没有 youxuan-desktop-*-portable.exe，windows 条目未改", file=sys.stderr)
 
-    apk = pick(artifacts, "youxuan-android-*-debug.apk")
+    apk = pick(artifacts, "youxuan-android-*-release.apk") or pick(artifacts, "youxuan-android-*-debug.apk")
     if apk:
-        m = re.search(r"youxuan-android-(.+)-debug\.apk$", apk.name)
+        m = re.search(r"youxuan-android-(.+)-(?:release|debug)\.apk$", apk.name)
         ver = m.group(1) if m else data.get("android", {}).get("version", tag_ver)
         entry = data.setdefault("android", {})
         entry["version"] = ver
@@ -83,7 +84,7 @@ def main() -> int:
         entry["sha256"] = sha256_file(apk)
         changed.append("android %s (%s bytes) %s" % (ver, apk.stat().st_size, entry["sha256"]))
     else:
-        print("提示：产物里没有 youxuan-android-*-debug.apk，android 条目保持原样")
+        print("提示：产物里没有 youxuan-android-*-release.apk（或旧的 -debug.apk），android 条目保持原样")
 
     if not changed:
         print("没有任何条目可更新", file=sys.stderr)

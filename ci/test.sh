@@ -15,12 +15,12 @@ if [ -f "$repo_root/ci/workflow-ci-and-build.yml" ] && [ -f "$repo_root/.github/
   fi
 fi
 
-# 历史测试文件（test/v131-overview.test.js、test/v135-n1-n9.test.js）原本写死作者本机的
-# 绝对路径 /home/hatch/workspace/hymhidns-deploy/youxuan/index.html，靠这里建软链才跑得通。
-# 2026-12-05 起测试自己用 WEB_PATH 环境变量覆盖、默认取本仓 youxuan/index.html，
-# 不再需要软链（那段 hack 已删，CI 与任意机器都直接跑）。
-# 要验别的部署产物时：WEB_PATH=/path/to/index.html bash ci/test.sh
+# 历史测试以前写死作者本机的绝对路径；2026-12-05 起路径统一从 youxuan-desktop/config/index.js 取，
+# 不再需要软链，CI 与任意机器都直接跑。
+# 要验别的部署产物时：YOUXUAN_WEB_PATH=/path/to/index.html bash ci/test.sh（变量只在 config/ 里读）
 
 cd "$repo_root/youxuan-desktop"
 npm ci --no-audit --no-fund
+# 1.3.17（P0-1）：自定义 eslint 规则禁硬编码路径，再跑单元测试
+npm run lint
 npm test

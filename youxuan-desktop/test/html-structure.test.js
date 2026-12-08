@@ -13,8 +13,7 @@
  * 另外验证三份文件的行内 <script> 都能被 V8 解析（语法错不该等到打包才发现）。
  *
  * 网页版路径默认取仓库布局 youxuan/index.html（与 v131/v135 测试一致）；
- * 本机工作区布局不同时用 WEB_PATH 环境变量覆盖，例如：
- *   WEB_PATH=/home/hatch/workspace/hymhidns-deploy/youxuan/index.html npm test
+ * 本机工作区布局不同时用 YOUXUAN_WEB_PATH 环境变量覆盖（见 config/README.md）。
  */
 "use strict";
 
@@ -29,7 +28,7 @@ const RENDERER = path.join(ROOT, "renderer", "index.html");
 const ROOT_HTML = path.join(ROOT, "index.html");
 const DESKTOP_JS = path.join(ROOT, "desktop.js");
 const RENDERER_JS = path.join(ROOT, "renderer", "desktop.js");
-const WEB_HTML = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_HTML = require("../config").paths.webHtml;
 
 const VOID_TAGS = new Set([
   "area", "base", "br", "col", "embed", "hr", "img", "input",

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 编安卓 Debug APK：补 Android SDK 组件 → 同步渲染器 → npx cap sync → gradle assembleDebug
-# → 收集 APK 到 out/。
+# 【仅本地开发用】编安卓 Debug APK：补 Android SDK 组件 → 同步渲染器 → npx cap sync →
+# gradle assembleDebug → 收集 APK 到 out/。
+# 1.3.17 起发版改用 ci/android-release-apk.sh（正式签名）；本脚本产物只能自己装，不能发 Release。
 # 前提（本机自己负责）：JDK 21、gradle 8.11.1、node 22、Android SDK（含 cmdline-tools）。
 # GitHub 的 ubuntu-latest 自带 /usr/local/lib/android/sdk，缺的组件这里用 sdkmanager 补。
 # 用法：bash ci/android-debug-apk.sh

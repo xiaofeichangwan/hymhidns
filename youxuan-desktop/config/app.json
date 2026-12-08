@@ -1,0 +1,40 @@
+{
+  "_note": "在线优选运行配置（仓库只留安全默认值；env 可覆盖，见 README.md）。改这里不要在代码里写死路径或数值。",
+  "paths": {
+    "rendererHtml": "renderer/index.html",
+    "webHtml": "../youxuan/index.html"
+  },
+  "runtime": {
+    "retryFailedThreshold": 5,
+    "autoRetryMaxRounds": 1,
+    "autoInspect": {
+      "enabled": false,
+      "intervalHours": 6,
+      "failedRowThreshold": 5
+    }
+  },
+  "tools": {
+    "nexttracePaths": ["nexttrace", "/opt/homebrew/bin/nexttrace", "/usr/local/bin/nexttrace", "/usr/bin/nexttrace"]
+  },
+  "download": {
+    "urls": [
+      "https://speed.cloudflare.com/__down?bytes={bytes}",
+      "https://st.net24.de5.net/512m"
+    ],
+    "rotateOn429": true,
+    "bytes": 5242880,
+    "shards": 4,
+    "timeoutMs": 15000
+  },
+  "webdav": {
+    "enabled": false,
+    "url": "",
+    "username": "",
+    "password": "",
+    "remotePath": "youxuan/backup.json",
+    "auto": false,
+    "intervalHours": 24,
+    "timeoutMs": 20000,
+    "includeSecrets": false
+  }
+}

@@ -11,9 +11,14 @@ applied surgically (see v25-sync-worklog.md), NOT by re-running this script:
 its E16/E17 anchors no longer match the v25-synced renderer. Do NOT re-run
 it against the current renderer without re-baselining the anchors first.
 """
+import json
+import os
 import sys
 
-PATH = "/home/hatch/workspace/youxuan-desktop/renderer/index.html"
+HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(HERE, "config", "app.json"), encoding="utf-8") as _f:
+    _CFG = json.load(_f)
+PATH = os.path.join(HERE, _CFG.get("paths", {}).get("rendererHtml", "renderer/index.html"))
 
 with open(PATH, encoding="utf-8") as f:
     src = f.read()

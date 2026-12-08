@@ -21,6 +21,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -523,20 +525,20 @@ test("网页版 v33：资产 / 边缘池 / 手填 IP / FOFA 都不再按 isIPv4 
 test("版本号：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   for (const p of [RENDERER, ROOT_HTML]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes(VH.badge), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.12"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.12"));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, VH.androidVersion);
 });
 
 test("发版纪律：updates.json 不提前写未发版版本（只断言不变量，不锁死已发版版本）", () => {
@@ -554,14 +556,14 @@ test("发版纪律：updates.json 不提前写未发版版本（只断言不变�
   const android = JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version;
   assert.match(up.android.version, /^\d+\.\d+\.\d+$/);
   assert.ok(cmp(up.android.version, android) <= 0, "清单 android 不能超前于 android-app/package.json");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"));
+  assert.ok(up.android.downloadUrl.match(new RegExp("youxuan-android-" + up.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")));
 });
 
 test("两份 index.html 逐字节一致（SYNC-RULES）；安卓 www 与 assets 已按新徽标同步", () => {
   assert.equal(fs.readFileSync(RENDERER, "utf8"), fs.readFileSync(ROOT_HTML, "utf8"));
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
+    assert.ok(html.includes(VH.badge), p + " 未同步新徽标");
     assert.ok(html.includes("function isIPv4MappedV6"), p + " 未同步 1.3.12 拦截");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
   }

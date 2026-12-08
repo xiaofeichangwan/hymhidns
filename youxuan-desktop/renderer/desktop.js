@@ -37,6 +37,9 @@
   }
 
   /* ================= 桌面版设置（存在主进程 userData / Android SharedPreferences） ================= */
+  /* 1.3.17：运行配置由 preload 从 config/app.json 挂到 appConfig（安卓桥接没有时用空对象，走下面的安全默认值） */
+  var APP_CFG = (typeof NATIVE !== "undefined" && NATIVE && NATIVE.appConfig) || {};
+  var WD_CFG = APP_CFG.webdav || {};
   var DS_DEFAULTS = {
     lossCap: 15,            /* 丢包率上限 %，0 = 不过滤 */
     minDl: 0,               /* 最低下载 Mbps，0 = 不过滤 */
@@ -80,7 +83,16 @@
     huntPeriod: "晚高峰",    /* 1.3.7：实验记录表的时段列（晚高峰 / 深夜 / 工作时间 / 自定义） */
     huntSamples: [],       /* 1.3.8：狩猎记录表的测量明细（每次追踪一条，不合并；上限 tracehunt.HUNT_SAMPLE_MAX） */
     huntSessionAt: 0,      /* 1.3.8：当前狩猎会话开始时间（「新一轮」只换这个标记，历史样本保留） */
-    proxyBaseline: { ips: [], knownProxyIps: [] } /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
+    proxyBaseline: { ips: [], knownProxyIps: [] }, /* 1.3.4 代理识别：直连出口 IP 基线（精确 IP，不做 ASN//24 自动匹配）与用户标记过的代理出口 IP；不走桌面版页输入框，只走专用确认入口 */
+    webdavEnabled: false,   /* 1.3.17：WebDAV 备份总开关（只备设置 + 最优 IP 列表） */
+    webdavUrl: (typeof WD_CFG.url === "string" ? WD_CFG.url : ""),
+    webdavUser: (typeof WD_CFG.username === "string" ? WD_CFG.username : ""),
+    webdavPass: (typeof WD_CFG.password === "string" ? WD_CFG.password : ""),
+    webdavRemotePath: (typeof WD_CFG.remotePath === "string" && WD_CFG.remotePath ? WD_CFG.remotePath : "youxuan/backup.json"),
+    webdavAuto: !!WD_CFG.auto,
+    webdavIntervalHours: (typeof WD_CFG.intervalHours === "number" && WD_CFG.intervalHours > 0 ? WD_CFG.intervalHours : 24),
+    webdavIncludeSecrets: !!WD_CFG.includeSecrets,
+    webdavLastAt: 0
   };
   var DS = {};
   Object.keys(DS_DEFAULTS).forEach(function (k) { DS[k] = DS_DEFAULTS[k]; });
@@ -197,6 +209,15 @@
   /* ================= 下载段（第四段） ================= */
   /* v25（星辰审）：下载段接 abort 信号——停止后不再取新 IP 测下载（已在测的跑完为止，不中途取消 IPC），
        跑完由 runTest 判断 abort 后跳过 runs 写入 */
+  /* 1.3.17（P1-4）：下载源从 config/app.json 来（preload 已挂到 appConfig），429 时主进程轮换 */
+  function downloadCfg() {
+    var c = (NATIVE && NATIVE.appConfig && NATIVE.appConfig.download) || {};
+    return {
+      downloadUrls: Array.isArray(c.urls) ? c.urls : undefined,
+      rotateOn429: c.rotateOn429 !== false
+    };
+  }
+
   window.__yxDownloadStage = function (byIp, signal) {
     if (!DS.dlStageEnabled) return Promise.resolve();
     var groups = computeGroups(results, selectedRegions, +$("keepPer").value, +$("latCap").value, "quality");
@@ -213,16 +234,23 @@
     function lane() {
       if ((signal && signal.aborted) || idx >= kept.length) return Promise.resolve();
       var r = kept[idx++];
+      var dc = downloadCfg();
       return NATIVE.download(r.ip, {
         bytes: DS.dlStageBytes || 5242880,
         shards: DS.dlStageShards || 4,
         timeoutMs: 15000,
+        downloadUrls: dc.downloadUrls,
+        rotateOn429: dc.rotateOn429,
         port: (typeof r.port === "number" && r.port > 0) ? r.port : undefined
       }).then(function (res) {
         if (res && res.ok) {
           r.dl = res.mbps;
           var u = byIp.get(r.ip);
           if (u) u.dl = res.mbps;
+        }
+        if (res && res.rotations && res.rotations.length) {
+          /* 主进程没订阅到事件时的兜底：至少把轮换结果记进本轮日志 */
+          res.rotations.forEach(function (m) { log(m, "warn"); });
         }
       }).catch(function () { /* 单个失败不中断整段 */ }).then(function () {
         done++; /* B9(b)：失败也计入 done，停止日志不再少计 */
@@ -376,6 +404,52 @@
   };
 
   /* ================= 跑完钩子 ================= */
+  /* ================= WebDAV 备份（1.3.17） =================
+     只传「设置 + 最优 IP 列表」，不传 runs / 全量历史；手动与自动两个入口共用同一个 IPC。 */
+  function webdavDue() {
+    var iv = Math.max(1, +DS.webdavIntervalHours || 24);
+    var last = +DS.webdavLastAt || 0;
+    return !last || Date.now() - last >= iv * 3600 * 1000;
+  }
+  function runWebdavBackup(manual) {
+    var st = el("yxWebdavStatus");
+    if (!DS.webdavEnabled) { if (manual) log("WebDAV 备份未启用：先在桌面版页打开开关", "warn"); return Promise.resolve(false); }
+    if (!DS.webdavUrl) { if (manual) log("WebDAV 备份：还没填地址", "warn"); return Promise.resolve(false); }
+    if (!NATIVE || typeof NATIVE.webdavBackup !== "function") { if (manual) log("当前端不支持 WebDAV 备份", "warn"); return Promise.resolve(false); }
+    if (st) st.textContent = "正在备份…";
+    var best = keptResults().slice(0, 100).map(function (r) {
+      return { ip: r.ip, port: r.port, region: r.region, carrier: r.carrier, avg: r.avg, fail: r.fail, dl: r.dl, score: (typeof scoreOf === "function" ? scoreOf(r) : null) };
+    });
+    var verEl = el("verBadge");
+    var ver = verEl ? (String(verEl.textContent || "").match(/v(\d+\.\d+\.\d+)/) || [])[1] : "";
+    return NATIVE.webdavBackup({
+      settings: DS,
+      bestIps: best,
+      version: ver || "",
+      webdav: {
+        enabled: true, url: DS.webdavUrl, username: DS.webdavUser, password: DS.webdavPass,
+        remotePath: DS.webdavRemotePath, auto: DS.webdavAuto, intervalHours: DS.webdavIntervalHours,
+        includeSecrets: !!DS.webdavIncludeSecrets
+      }
+    }).then(function (res) {
+      if (res && res.ok) {
+        DS.webdavLastAt = Date.now();
+        saveDS();
+        if (st) st.textContent = "上次成功备份：" + fmtTime(new Date(DS.webdavLastAt));
+        log("WebDAV 备份完成：" + res.counts.bestIps + " 个最优 IP + " + res.counts.settings + " 项设置（" + (res.bytes / 1024).toFixed(1) + " KB）" + (res.redactedKeys && res.redactedKeys.length ? ("；已脱敏 " + res.redactedKeys.length + " 个密钥字段") : ""), "ok");
+        return true;
+      }
+      if (st) st.textContent = "备份失败：" + (res && res.error ? res.error : "未知");
+      log("WebDAV 备份失败：" + (res && res.error ? res.error : "未知"), "err");
+      return false;
+    }).catch(function (e) {
+      if (st) st.textContent = "备份失败：" + (e && e.message ? e.message : "未知");
+      log("WebDAV 备份失败：" + (e && e.message ? e.message : "未知"), "err");
+      return false;
+    });
+  }
+  window.__yxWebdavBackup = runWebdavBackup;
+
   window.__yxDesktopAfterRun = function (summary) {
     DS.lastRunAt = Date.now();
     saveDS();
@@ -401,6 +475,10 @@
     /* 定时自动推送：只在手动预览并推送过一次之后才自动推，且分流模式不自动推 */
     if (DS.scheduleAutoPush && DS.dnsPushConfirmed && !DS.dnsSplit) {
       autoPushTop1();
+    }
+    /* 1.3.17：WebDAV 自动备份（只备设置 + 最优 IP 列表，按间隔） */
+    if (DS.webdavEnabled && DS.webdavAuto && DS.webdavUrl && webdavDue()) {
+      runWebdavBackup(false);
     }
   };
 
@@ -750,6 +828,11 @@
     if (sub) sub.addEventListener("click", go);
   })();
 
+  /* 下载段 429 轮换日志（1.3.17，P1-4）：主进程发 native:downloadLog，这里落进本轮日志 */
+  if (NATIVE && typeof NATIVE.onDownloadLog === "function") {
+    try { NATIVE.onDownloadLog(function (msg) { if (msg) log(msg, "warn"); }); } catch (e) { /* ignore */ }
+  }
+
   /* 窗口获得焦点时全量检测一次（含 forceReloadProxyConfig）——用户切回来时最可能刚改过代理设置 */
   if (typeof window.addEventListener === "function") {
     window.addEventListener("focus", function () { refreshProxyStatus({ reload: true }); });
@@ -983,6 +1066,21 @@
       + '<button type="button" class="btn" id="yxTgTest">发送测试通知</button>'
       + '</section>'
 
+      + '<section class="panel" id="yxWebdavSection"><h2>WebDAV 自动备份</h2>'
+      + '<p class="desc">只备份「设置 + 最优 IP 列表」，不备份全量测速历史（历史结果里可能有几百条，没必要传）。设置里的 Token / 密码默认脱敏，备份文件不会包含 Cloudflare / DNS / Telegram 的密钥。地址、账号只存在本机。</p>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">启用 WebDAV 备份</span><span class="b" style="display:block">手动点「立即备份」也受这个开关控制；关掉不影响优选</span></span><input type="checkbox" id="yxWebdavEnabled" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WebDAV 地址</span><span class="b" style="display:block">如 https://dav.example.com/remote.php/dav/files/me/（只支持 http/https）</span></span><input type="text" id="yxWebdavUrl" placeholder="https://dav.example.com/..." style="width:320px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">用户名</span></span><input type="text" id="yxWebdavUser" style="width:200px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">密码 / 应用密码</span><span class="b" style="display:block">只存本机 desktop-settings.json</span></span><input type="password" id="yxWebdavPass" placeholder="只存本机" style="width:200px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">远端路径</span><span class="b" style="display:block">默认 youxuan/backup.json；目录要已存在</span></span><input type="text" id="yxWebdavRemotePath" style="width:260px" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">跑完自动备份</span><span class="b" style="display:block">每轮优选正常跑完后按间隔备份一次（停止的轮次不触发）</span></span><input type="checkbox" id="yxWebdavAuto" /></div>'
+      + '<div class="setrow"><span class="lab"><span class="a" style="display:block">自动备份间隔（小时）</span><span class="b" style="display:block">默认 24；距上次成功备份超过这个间隔才会再传</span></span><input type="number" id="yxWebdavIntervalHours" min="1" max="720" /></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">'
+      + '<button type="button" class="btn grad" id="yxWebdavBtn">立即备份</button>'
+      + '</div>'
+      + '<p class="desc" id="yxWebdavStatus" style="margin-top:8px">还没备份过</p>'
+      + '</section>'
+
       + '<section class="panel"><h2>配置导入 / 导出</h2>'
       + '<p class="desc">导出一份 JSON，里面是网页版设置与桌面版设置；导入时会先校验，网页版部分写回后刷新页面生效。</p>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap">'
@@ -1046,6 +1144,16 @@
     setC("yxAutoUpdateCheck", DS.autoUpdateCheck);
     set("yxRouteConc", DS.routeConcurrency || 4);
     set("yxRouteProto", DS.routeProtocol === "tcp" ? "tcp" : "icmp");
+    /* 1.3.17：WebDAV 备份（只备设置 + 最优 IP 列表） */
+    setC("yxWebdavEnabled", DS.webdavEnabled);
+    set("yxWebdavUrl", DS.webdavUrl || "");
+    set("yxWebdavUser", DS.webdavUser || "");
+    set("yxWebdavPass", DS.webdavPass || "");
+    set("yxWebdavRemotePath", DS.webdavRemotePath || "youxuan/backup.json");
+    setC("yxWebdavAuto", DS.webdavAuto);
+    set("yxWebdavIntervalHours", DS.webdavIntervalHours || 24);
+    var wst = el("yxWebdavStatus");
+    if (wst) wst.textContent = DS.webdavLastAt ? ("上次成功备份：" + fmtTime(new Date(DS.webdavLastAt))) : "还没备份过";
     set("yxHuntLine", DS.huntLine || "联通家宽");
     set("yxHuntPeriod", DS.huntPeriod || "晚高峰");
     /* 1.3.8：读回已保存的测量明细后刷新记录表（安卓没有这张表，typeof 兑底） */
@@ -1084,6 +1192,13 @@
     DS.dlStageBytes = Math.max(1048576, num("yxDlStageBytes", 5242880));
     DS.dlStageShards = Math.min(8, Math.max(1, num("yxDlStageShards", 4)));
     DS.stabilityRounds = Math.min(5, Math.max(0, Math.round(num("yxStabRounds", 1))));
+    DS.webdavEnabled = checked("yxWebdavEnabled");
+    DS.webdavUrl = val("yxWebdavUrl").trim();
+    DS.webdavUser = val("yxWebdavUser").trim();
+    DS.webdavPass = val("yxWebdavPass");
+    DS.webdavRemotePath = val("yxWebdavRemotePath").trim() || "youxuan/backup.json";
+    DS.webdavAuto = checked("yxWebdavAuto");
+    DS.webdavIntervalHours = Math.min(720, Math.max(1, Math.round(num("yxWebdavIntervalHours", 24))));
     DS.wsSni = val("yxWsSni").trim() || "aws.zupi.eu.cc";
     var wsPath = val("yxWsPath").trim();
     DS.wsPath = (wsPath && wsPath.charAt(0) === "/") ? wsPath : "/vless-argo";
@@ -1396,7 +1511,9 @@
     if (routeRunning) { toast("正在验路由，等这一轮跑完"); return Promise.resolve(); }
     var H = huntModule();
     var n = H ? H.normalizeTopN(val("yxRouteTopN")) : ROUTE_TOP_DEFAULT;
-    var list = keptResults().slice(0, n);
+    var EP = window.__yxEdgePlan;
+    var base = keptResults();
+    var list = EP ? EP.traceableTop(base, n) : base.slice(0, n);
     if (!list.length) { toast("还没有可验的结果，先跑一次优选"); return Promise.resolve(); }
     return traceList(list.map(function (x) { return x.ip; }));
   }
@@ -1839,9 +1956,16 @@
      "yxDnsRecordName", "yxDnsSplit", "yxDnsCtName", "yxDnsCmName", "yxDnsCuName", "yxDnsProxied",
      "yxDnspodToken", "yxDnspodDomain", "yxAliyunKey", "yxAliyunSecret", "yxAliyunDomain",
      "yxTgEnabled", "yxTgToken", "yxTgChatId", "yxTgApiBase",
+     "yxWebdavEnabled", "yxWebdavUrl", "yxWebdavUser", "yxWebdavPass", "yxWebdavRemotePath", "yxWebdavAuto", "yxWebdavIntervalHours",
      "yxUpdateManifestUrl", "yxUpdateMirror", "yxAutoUpdateCheck"].forEach(function (id) {
       on(id, "change", function () { readDesktopInputs(); syncDesktopInputs(); renderRanking(); renderExport(); });
       on(id, "input", function () { readDesktopInputs(); });
+    });
+
+    on("yxWebdavBtn", "click", function () {
+      readDesktopInputs();
+      saveDS();
+      runWebdavBackup(true);
     });
 
     on("yxUpdateCheckBtn", "click", function () {

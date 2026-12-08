@@ -434,7 +434,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.16 · 基于网页版 v37</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.17 · 基于网页版 v38</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -678,6 +678,14 @@
         <h1>地区排名</h1>
         <p id="rankingSub">当前显示的是本轮优选结果。地区为来源标注（浏览器读不到真实落地节点）；名次按所选方式在每个地区内排序。</p>
       </div>
+      <section class="panel" id="linePoolsPanel" style="margin:12px 0;padding:14px 16px">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">
+          <b style="font-size:14px">按线建池（联通先行）</b>
+          <span id="linePoolsSource" style="font-size:12px;color:var(--dim)"></span>
+        </div>
+        <div id="linePoolsBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;margin-top:10px"></div>
+        <p id="linePoolsHint" style="margin:10px 0 0;font-size:12px;color:var(--dim)"></p>
+      </section>
       <div class="seg" role="tablist" aria-label="排序方式" id="sortSeg">
         <button type="button" role="tab" data-mode="quality" class="on">综合质量</button>
         <button type="button" role="tab" data-mode="latency">低延迟</button>
@@ -701,6 +709,7 @@
         <button type="button" class="btn grad" data-goto="overview" style="margin-top:16px">去总览</button>
       </div>
       <div id="rankingGroups" style="display:flex;flex-direction:column;gap:16px"></div>
+      <div id="edgeRanking" style="display:none;margin-top:16px"></div>
     </div>
 
     <!-- ======= 结果导出 ======= -->
@@ -1599,6 +1608,8 @@ var runs = [];
 /* v30 边缘池：3 次探测里失败 1 次的 IP 先存这里，下一轮优选强制重测（精测多测 2 次）；
    元素 {ip, region, att, fail, samples, at, edgePromoted}，随设置一起存进 localStorage，最多 200 条 */
 var edgePool = [];
+/* 1.3.17（P0-2）：本轮边缘区展示行（晋升 / 淘汰 / 新入池），只用于渲染，不进 results */
+var edgeResults = [];
 var openRunId = null;
 var editingAssetIp = null;
 var srcPanel = "community";
@@ -2816,7 +2827,9 @@ function sortAlive(list, mode){
   return arr;
 }
 function computeGroups(res, sel, keep, capMs, mode){
-  var alive=res.filter(function(r){ return r.ok && r.avg!=null && (capMs<=0 || r.avg<=capMs); });
+  /* 1.3.17（P0-2）：边缘行不进保留名单 / Top N / 导出（即使本轮由候选转进去，也只在边缘区展示） */
+  var EP=window.__yxEdgePlan;
+  var alive=res.filter(function(r){ return r.ok && r.avg!=null && !(EP && EP.isEdgeRow(r)) && (capMs<=0 || r.avg<=capMs); });
   var byKey={};
   alive.forEach(function(r){ var k=groupKey(r.region); (byKey[k]=byKey[k]||[]).push(r); });
   var keys=Object.keys(byKey).sort(groupSort);
@@ -3313,7 +3326,11 @@ function fetchWithTimeout(url, ms){
   var guard = outboundUrlError(url);
   if(guard) return Promise.reject(new Error(guard));
   var ctrl=new AbortController(); var to=setTimeout(function(){ctrl.abort();}, ms||25000);
-  return fetch(url,{signal:ctrl.signal, cache:"no-store"}).then(function(r){ clearTimeout(to); if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); }).catch(function(e){ clearTimeout(to); throw e; });
+  return fetch(url,{signal:ctrl.signal, cache:"no-store"}).then(function(r){
+    clearTimeout(to);
+    if(!r.ok){ var err=new Error("HTTP "+r.status); err.status=r.status; throw err; }
+    return r.text();
+  }).catch(function(e){ clearTimeout(to); throw e; });
 }
 /* raw.githubusercontent.com → jsDelivr 镜像：原站没开跨域的源、或原站在部分网络连不上时兜底 */
 function ghMirror(url){
@@ -3329,6 +3346,8 @@ function fetchWithRetry(url, ms, retries, delayMs){
   function tryOnce(){
     attempt++;
     return fetchWithTimeout(url, ms).catch(function(e){
+      /* 1.3.17（P1-4）：429 是源在限流，重试同一个源没意义，直接让 fetchChain 轮换到下一个 */
+      if(e && e.status===429) throw e;
       if(attempt<=retries){
         log("拉取重试："+url+"（第 "+attempt+" 次失败，"+(delayMs||800)+"ms 后重试）", "info");
         return sleep(delayMs||800).then(tryOnce);
@@ -3348,12 +3367,26 @@ function fetchChain(urls, ms){
     push(u);
   });
   var hop=Math.min(ms||15000, 10000);
-  var p=Promise.reject(new Error("没有可用的拉取地址"));
-  list.forEach(function(u){ p=p.catch(function(){ return fetchWithRetry(u, hop, 1, 600); }); });
+  var p=Promise.resolve(null);
+  list.forEach(function(u, idx){
+    p=p.then(function(prev){
+      if(prev!=null) return prev;
+      return fetchWithRetry(u, hop, 1, 600).catch(function(e){
+        if(e && e.status===429){
+          var next=list[idx+1];
+          log("源 "+u+" 返回 HTTP 429（限流），轮换到下一个源："+(next||"（没有更多源了）"), "warn");
+        }
+        return null;
+      });
+    });
+  });
   var deadline=new Promise(function(resolve, reject){
     setTimeout(function(){ reject(new Error("拉取超时：整条链超过 45 秒")); }, 45000);
   });
-  return Promise.race([p, deadline]);
+  return Promise.race([p.then(function(res){
+    if(res!=null) return res;
+    throw new Error("拉取失败：所有源都不可用");
+  }), deadline]);
 }
 function mergeEntries(key, label, entries, invalid, invalidV6, netZero){
   var res=addToPool(entries, key);
@@ -4333,6 +4366,14 @@ function finishStoppedRun(stageLabel){
   log("已停止（"+stageLabel+"）：保留已完成测速的 "+results.length+" 个结果（存活 "+alive+" 个、按当前设置达标 "+kept+" 个），可直接查看 / 复制 / 导出；本轮不写入历史、不发通知、不自动推送 DNS", "warn");
   renderAll();
 }
+/* 1.3.17：失败行重跑 / 自动巡检阈值统一从 config/app.json 读（preload 已挂到 youxuanNative.appConfig） */
+function batchRuntimeCfg(){
+  var c=(window.youxuanNative && window.youxuanNative.appConfig && window.youxuanNative.appConfig.runtime) || {};
+  var th=Math.round(+c.retryFailedThreshold);
+  var mx=Math.round(+c.autoRetryMaxRounds);
+  return {retryFailedThreshold:(isFinite(th)&&th>=0)? th : 5, autoRetryMaxRounds:(isFinite(mx)&&mx>=0)? mx : 1,
+    autoInspect:(c.autoInspect && typeof c.autoInspect==="object")? c.autoInspect : null};
+}
 function runTest(){
   if(runningNow()){ if(abortCtrl) abortCtrl.abort(); return; }
   showFormError(null);
@@ -4358,17 +4399,14 @@ function runTest(){
   log("端口口径：候选自带端口优先；没写端口的按 "+(pf>0? pf : 443)+" 测"+(ownPortN? ("（本轮自带端口 "+ownPortN+" 个）") : ""), "info");
   var skipInfo=skipBadHistory(targets);
   if(skipInfo.skipped.length){ targets=skipInfo.kept; log("跳过 "+skipInfo.skipped.length+" 个历史连续差的 IP（最近一轮 100% 丢包或连续两轮都死，30 天内不再重复测）", "info"); }
-  /* v30 边缘池重测：池里的 IP 本轮强制进待测名单（绕过上面的历史跳过——它们就是安排来重测的）；
-     edgeRetest 记下本轮要重测的全部池内 IP，精测跑道里它们多测 2 次 */
-  var edgeRetest=new Set(edgePool.map(function(e){ return e.ip; }));
+  /* 1.3.17（P0-2）：边缘池不再强制塞进主力候选——粘 15 条就是 15 条候选。
+     池内 IP 本轮单独跑一轮重测，结果只进「边缘区」，不进 results / Top N / 导出。 */
+  var EP=window.__yxEdgePlan;
+  var edgePart=EP? EP.partition(targets, edgePool) : {targets:targets.slice(), retest:(edgePool||[]).slice(), edgeInTargets:[]};
+  targets=edgePart.targets;
+  var edgeRetest=new Set((edgePart.retest||[]).map(function(e){ return e.ip; }));
   if(edgePool.length){
-    var inTargets={};
-    targets.forEach(function(e){ inTargets[e.ip]=true; });
-    var addedEdge=0;
-    edgePool.forEach(function(e){
-      if(!inTargets[e.ip]){ targets.push({ip:e.ip, region:e.region||null, carrier:e.carrier||null}); addedEdge++; }
-    });
-    if(addedEdge) log("边缘池重测：强制加入 "+addedEdge+" 个待重测 IP", "info");
+    log("边缘池 "+edgePool.length+" 个不进主力候选；本轮单独重测 "+edgePart.retest.length+" 个"+(edgePart.edgeInTargets.length? ("（"+edgePart.edgeInTargets.length+" 个已在候选里，不重复测）") : ""), "info");
   }
   funnelStart(scannedAll, targets.length);
   var fc=Math.min(200, Math.max(1, Math.round(+$("filterConc").value)||20));
@@ -4381,12 +4419,31 @@ function runTest(){
 
   var ctrl=new AbortController(); abortCtrl=ctrl;
   var byIp=new Map();
-  results=[]; runMeta=null;
+  results=[]; runMeta=null; edgeResults=[];
   totalCount=targets.length; doneCount=0; phase="filtering";
   renderProgress(); renderStats(); renderCharts(); renderProgRegions();
   log("开始优选：候选 "+targets.length+" 个，筛选并发 "+fc+"，超时 "+tmo+"ms");
 
   var finished=0;
+  /* 1.3.17：失败行 > 阈值的自动重跑（每次运行最多 1 次，失败行全挂时也要能跑） */
+  var failedRetried=false;
+  function autoRetryFailedOnce(){
+    var rt=batchRuntimeCfg();
+    if(failedRetried || ctrl.signal.aborted || rt.autoRetryMaxRounds<=0) return Promise.resolve();
+    var failedList=targets.filter(function(e){ var u=byIp.get(e.ip); return !u || !u.ok; });
+    if(failedList.length<=rt.retryFailedThreshold) return Promise.resolve();
+    failedRetried=true;
+    log("失败行 "+failedList.length+" 个（> 阈值 "+rt.retryFailedThreshold+"），自动只对这些行重跑一次…", "warn");
+    return runPool(failedList, Math.min(fc, 10), ctrl.signal, function(entry){
+      return probeOnce(entry.ip, tmo, ctrl.signal, resolveProbePort(entry, pf)).then(function(ms){
+        var prev=byIp.get(entry.ip)||{ip:entry.ip, port:resolveProbePort(entry, pf), region:entry.region, carrier:entry.carrier||null, att:0, fail:0, samples:[]};
+        byIp.set(entry.ip, __yxMergeMeta({ip:entry.ip, port:prev.port, region:entry.region||prev.region, carrier:entry.carrier||prev.carrier||null, ok:(ms!=null? true : prev.ok), avg:(ms!=null? ms : prev.avg), samples:(ms!=null? (prev.samples||[]).concat([ms]) : (prev.samples||[])), att:(prev.att||0)+1, fail:(prev.fail||0)+(ms!=null?0:1)}));
+      });
+    }).then(function(){
+      var healed=targets.filter(function(e){ var u=byIp.get(e.ip); return u && u.ok; }).length;
+      log("失败行自动重跑完成：本轮存活 "+healed+"/"+targets.length+" 个（只自动重跑 1 次，不会循环）", "info");
+    });
+  }
   runPool(targets, fc, ctrl.signal, function(entry){
     var ep=resolveProbePort(entry, pf);
     return probeOnce(entry.ip, tmo, ctrl.signal, ep).then(function(ms){
@@ -4433,7 +4490,10 @@ function runTest(){
       finalists=finalists.concat(edgeCands);
       log("边缘候选 "+edgeCands.length+" 个：首轮失败但上轮是好 IP 或已在边缘池，一起进精测补测", "info");
     }
-    if(!finalists.length) return {byIp:byIp, keep:keep, cap:cap};
+    if(!finalists.length){
+      /* 全挂了也要走一次失败行重跑（否则「失败行 > 5 自动重跑」在最坏情况下永不触发） */
+      return autoRetryFailedOnce().then(function(){ return {byIp:byIp, keep:keep, cap:cap}; });
+    }
     phase="refining"; totalCount=finalists.length; doneCount=0; renderProgress();
     log("精测 "+finalists.length+" 个（"+(dlN===0? "每地区全部" : ("每地区前 "+dlN+" 名"))+" + 全局前 "+top+" 名），每 IP 再测 2 次取中位数");
     var refined=0, earlyExit=false, prevTopKey=null, stableTopCount=0;
@@ -4443,8 +4503,8 @@ function runTest(){
       if(earlyExit) return Promise.resolve();
       var samples=r.samples.slice();
       var extraFails=0;
-      /* v30：边缘池重测的 IP 精测测 4 次（标准 2 次 + 边缘补测 2 次，本轮共 5 次样本），其他 IP 测 2 次 */
-      var probeN=edgeRetest.has(r.ip)? 4 : 2;
+      /* v30：边缘池重测的 IP 在主力候选里按普通候选测（不再额外加 2 次——它们在边缘重测段单独测 5 次） */
+      var probeN=2;
       var chain=Promise.resolve();
       for(var k=0;k<probeN;k++){
         (function(){
@@ -4478,35 +4538,57 @@ function runTest(){
       var refinedAlive=finalists.filter(function(r){ var u=byIp.get(r.ip); return u && u.ok; }).length;
       var refinedDead=finalists.length-refinedAlive;
       log("精测完成：复测 "+finalists.length+" 个，仍存活 "+refinedAlive+" 个"+(refinedDead>0? ("（超时 "+refinedDead+" 个）") : ""), refinedAlive>0? "ok":"warn");
-      /* v30 边缘判定（走到这里说明没被停止，abort 时这一步整个跳过）：
-         非重测 IP 本轮 3 次里失败 1 次 → 进边缘池，下轮强制重测；
-         重测 IP 本轮共 5 次、失败 ≤1 次 → 晋升（标 edgePromoted，保留时不受丢包上限限制）；
-         重测 IP 失败 ≥2 次 → 淘汰出池 */
-      var edgeAdded=0, edgePromotedN=0, edgeDroppedN=0;
+      /* 1.3.17：失败行超过阈值时只对失败行重跑一次（阈值与自动巡检阈值同在 config/app.json 的 runtime 块）。
+         防止死循环：每次运行最多自动重跑 autoRetryMaxRounds（默认 1）次，重跑后不再重跑。 */
+      var rt=batchRuntimeCfg();
       var nowIso=new Date().toISOString();
+      var retryStage=autoRetryFailedOnce();
+      return retryStage.then(function(){
+      if(ctrl.signal.aborted) return {byIp:byIp, keep:keep, cap:cap};
+      /* v30 边缘判定：非重测 IP 本轮 3 次里失败 1 次 → 进边缘池（同时也标 edge，撤出 Top N / 导出，
+         只在「边缘区」展示）；池内 IP 的晋升/淘汰在下面单独重测段处理。 */
+      var edgeAdded=0;
+      var newEdgeRows=[];
       byIp.forEach(function(r){
-        if(edgeRetest.has(r.ip)){
-          if(typeof r.att==="number" && r.att>=5 && (r.fail||0)<=1){
-            r.edgePromoted=true; r.edge=false; edgePromotedN++;
-          } else if((r.fail||0)>=2){
-            edgePool=edgePool.filter(function(e){ return e.ip!==r.ip; });
-            edgeDroppedN++;
-          }
-        } else if(r.att===3 && r.fail===1){
+        if(r.att===3 && r.fail===1){
           r.edge=true;
           var found=false;
           edgePool.forEach(function(e){
             if(e.ip===r.ip){ e.region=r.region||null; e.carrier=r.carrier||null; e.port=(typeof r.port==="number"? r.port : null); e.att=r.att; e.fail=r.fail; e.samples=(r.samples||[]).slice(); e.at=nowIso; found=true; }
           });
           if(!found) edgePool.push({ip:r.ip, region:r.region||null, carrier:r.carrier||null, port:(typeof r.port==="number"? r.port : null), att:r.att, fail:r.fail, samples:(r.samples||[]).slice(), at:nowIso});
+          newEdgeRows.push({ip:r.ip, region:r.region||null, carrier:r.carrier||null, port:(typeof r.port==="number"? r.port : null), att:r.att, fail:r.fail, avg:r.avg, samples:(r.samples||[]).slice(), at:nowIso, status:"new", promoted:false, dropped:false});
           edgeAdded++;
         }
       });
       if(edgePool.length>200) edgePool=edgePool.slice(edgePool.length-200);
-      if(edgeAdded) log("边缘池新增 "+edgeAdded+" 个", "info");
-      if(edgePromotedN) log("边缘重测晋升 "+edgePromotedN+" 个", "info");
-      if(edgeDroppedN) log("边缘重测淘汰 "+edgeDroppedN+" 个", "info");
-      return {byIp:byIp, keep:keep, cap:cap};
+      if(edgeAdded) log("边缘池新增 "+edgeAdded+" 个（从本轮候选转入边缘区，不进 Top N）", "info");
+      /* 1.3.17（P0-2）：边缘池单独重测，5 次里失败 ≤1 晋升、≥2 淘汰；结果只进边缘区 */
+      var edgeList=(edgePart.retest||[]).slice();
+      if(!edgeList.length){ edgeResults=newEdgeRows; renderEdgeRanking(); return {byIp:byIp, keep:keep, cap:cap}; }
+      log("边缘区单独重测 "+edgeList.length+" 个（每个 5 次；失败 ≤1 晋升、≥2 淘汰）…", "info");
+      return runPool(edgeList, Math.min(5, rc), ctrl.signal, function(e){
+        var samples=[], fails=0, seq=Promise.resolve();
+        for(var k=0;k<5;k++){
+          (function(){
+            seq=seq.then(function(){
+              return probeOnce(e.ip, tmo, ctrl.signal, (typeof e.port==="number" && e.port>0)? e.port : resolveProbePort(e, pf)).then(function(ms){ if(ms!=null) samples.push(ms); else fails++; });
+            });
+          })();
+        }
+        return seq.then(function(){ return {ip:e.ip, region:e.region||null, carrier:e.carrier||null, port:(typeof e.port==="number"? e.port : null), samples:samples, fail:fails, probes:5}; });
+      }).then(function(obs){
+        var applied=EP? EP.applyOutcome(edgePool, (obs||[]).filter(Boolean), nowIso) : {pool:edgePool, rows:[]};
+        edgePool=applied.pool;
+        edgeResults=newEdgeRows.concat(applied.rows||[]);
+        var pn=(applied.rows||[]).filter(function(x){ return x.status==="promoted"; }).length;
+        var dn=(applied.rows||[]).filter(function(x){ return x.status==="dropped"; }).length;
+        if(pn) log("边缘重测晋升 "+pn+" 个（边缘区展示，不进 Top N）", "info");
+        if(dn) log("边缘重测淘汰 "+dn+" 个", "info");
+        renderEdgeRanking();
+        return {byIp:byIp, keep:keep, cap:cap};
+      });
+      });
     });
   }).then(function(done){
     if(!done) return;   /* 停止分支已在 finishStoppedRun 里定版并渲染，不再走后面的段 */
@@ -4782,6 +4864,16 @@ function lineTagsHtml(r){
     out+='<span class="rtag srcline" title="来源分线：拉这个 IP 的源把它分在「'+esc(ti.short)+'」这一路（'+t+'）。这是来源方自己的分组，不是你这条线路的实测，也不是路由追踪结果">'+esc("来源分线 · "+ti.short)+"</span>";
   }
   return out;
+}
+/* 1.3.17（P2-7）：按线建池出榜后，结果行里带上该 IP 在哪条线路榜上（带实测轮次与优势值） */
+function linePoolTagsHtml(r){
+  var LP=window.__yxLinePool;
+  if(!LP || !r || !r.ip) return "";
+  var tags=LP.tagsForIp(r.ip);
+  if(!tags.length) return "";
+  return tags.map(function(t){
+    return '<span class="rtag" style="border-color:rgba(245,184,76,.55);color:#f5b84c" title="按线建池：' + esc(t.label) + '榜，' + esc(t.rounds + " 轮实测，优势 " + LP.advantageText(t.advantage) + "；" + t.statusText) + '">' + esc(LP.tagText(t)) + '</span>';
+  }).join("");
 }
 function geoNormalize(cc, city, region, org, src, asn){
   cc = cc? String(cc).toUpperCase() : "";
@@ -5556,7 +5648,7 @@ function portTagHtml(r){
    只对「下载测速通过」的候选（r.ok 且 r.dl>0）追加短期延迟复测：稳定百分比 = 成功轮数 / 复测轮数。
    轮数默认 1、可设 0–5（0 = 关闭），只在结果行展示与参考：不改保留名单、不改排序、不参与导出判定。
    网页版没有逐 IP 下载段，候选恒为空，整段跳过（不伪造稳定性）。 */
-/* 1.3.16（P4）：桌面版这里原来有一份零调用的 stabilityRoundsVal() 包装，已删除——
+/* 1.3.16（P4）：桌面版这里原来有一份零调用的轮数读取包装，已删除——
    实际轮数由 desktop.js 的 window.__yxStabilityRounds() 直接读取并按 0–5 夹紧（见 __yxStabilityStage）。 */
 function stabilityPctOf(okN, rounds){
   var r=Math.round(+rounds);
@@ -5608,7 +5700,7 @@ function resultRow(r, i, dlHtml, showParts, usableMed){
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+nativeTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+linePoolTagsHtml(r)+nativeTagsHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
@@ -5628,6 +5720,72 @@ function bindRowButtons(scope){
     });
   });
 }
+/* ================= 1.3.17：按线建池（联通先行）+ 边缘区 ================= */
+function renderLinePools(){
+  var panel=$("linePoolsPanel");
+  if(!panel) return;
+  var LP=window.__yxLinePool;
+  if(!LP){ panel.style.display="none"; return; }
+  var src=$("linePoolsSource");
+  if(src) src.textContent="数据源："+LP.DATA_SOURCE;
+  var html="";
+  LP.lines().forEach(function(l){
+    var okColor=l.status==="confirmed"? "var(--good)" : (l.status==="pending"? "var(--dim)" : "var(--warn)");
+    html+='<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.02)">'
+      +'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>'+esc(l.label)+'榜</b><span style="font-size:12px;color:'+okColor+'">'+esc(l.statusText)+'</span></div>'
+      +'<div style="font-size:12px;color:var(--dim);margin:4px 0 8px">'+esc(l.note)+'</div>';
+    if(!l.items.length){
+      html+='<div style="font-size:13px;color:var(--dim)">暂无入榜 IP（待补）</div>';
+    } else {
+      l.items.forEach(function(it){
+        html+='<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 10px;padding:6px 0;border-top:1px dashed var(--border)">'
+          +'<span><b>'+esc(it.ip)+'</b>'+(it.avgMs? '<span style="font-size:12px;color:var(--dim);margin-left:6px">'+it.avgMs+'ms</span>':'')+'</span>'
+          +'<span style="color:'+(it.advantage>=0? "var(--good)":"var(--bad)")+';font-weight:600">'+LP.advantageText(it.advantage)+'</span>'
+          +'<span style="font-size:12px;color:var(--dim)">实测 '+it.rounds+' 轮</span>'
+          +'</div>';
+      });
+    }
+    if(l.excluded.length){
+      html+='<div style="font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.5">出局：'+l.excluded.map(function(x){ return esc(x.ip)+"（"+esc(x.reason)+"）"; }).join("、")+'</div>';
+    }
+    html+='</div>';
+  });
+  $("linePoolsBody").innerHTML=html;
+  var hint=$("linePoolsHint");
+  if(hint) hint.textContent=LP.NOTES.join(" ");
+}
+function renderEdgeRanking(){
+  var box=$("edgeRanking");
+  if(!box) return;
+  var rows=(edgeResults||[]).slice();
+  var seen={};
+  rows.forEach(function(r){ if(r&&r.ip) seen[r.ip]=true; });
+  (edgePool||[]).forEach(function(e){
+    if(!e||!e.ip||seen[e.ip]) return;
+    rows.push({ip:e.ip, region:e.region||null, carrier:e.carrier||null, port:e.port||null, att:e.att||0, fail:e.fail||0, avg:null, status:"pool", promoted:!!e.edgePromoted, dropped:false});
+  });
+  if(!rows.length){ box.style.display="none"; box.innerHTML=""; return; }
+  var META={promoted:{t:"边缘晋升",c:"var(--good)"},dropped:{t:"淘汰",c:"var(--bad)"},new:{t:"本轮入池",c:"var(--warn)"},retest:{t:"待重测",c:"var(--warn)"},pool:{t:"池内待测",c:"var(--dim)"}};
+  var html='<section class="panel" style="padding:14px 16px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">'
+    +'<b>边缘区（只重测，不进 Top N / 导出）</b><span style="font-size:12px;color:var(--dim)">'+rows.length+' 个</span></div>'
+    +'<p style="margin:6px 0 10px;font-size:12px;color:var(--dim)">边缘池的 IP 每轮单独重测 5 次：失败 ≤1 次晋升、≥2 次淘汰。晋升的 IP 只在这里展示，不混进主力候选、地区排名和导出；要看它下轮表现，等下一轮边缘重测。</p>'
+    +'<div style="display:flex;flex-direction:column;gap:6px">';
+  rows.forEach(function(r){
+    var m=META[r.status]||META.pool;
+    var loss=(typeof r.att==="number"&&r.att>0)? Math.round((r.fail||0)*100/r.att)+"%" : "—";
+    html+='<div style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;padding:6px 8px;border:1px solid var(--border);border-radius:8px">'
+      +'<b style="min-width:130px">'+esc(r.ip)+'</b>'
+      +'<span style="font-size:12px;color:var(--dim)">'+esc(r.region||"未知地区")+(r.port? (" · 端口 "+r.port):"")+'</span>'
+      +'<span style="font-size:12px;color:var(--dim)">本轮 '+(r.att||0)+' 次 / 失败 '+(r.fail||0)+'（'+(r.fail||0)+'/'+(r.att||0)+'，约 '+loss+'）</span>'
+      +(r.avg!=null? '<span style="font-size:12px;color:var(--dim)">中位 '+r.avg+'ms</span>':'')
+      +'<span style="color:'+m.c+';font-weight:600;font-size:12.5px">'+m.t+'</span>'
+      +'</div>';
+  });
+  html+='</div></section>';
+  box.innerHTML=html;
+  box.style.display="";
+}
+
 function renderRanking(){
   /* 1.3.15：手动停止后的提示——告诉用户当前看到的是停止前已测完的部分结果，可直接复制/导出 */
   var snEl=$("stoppedNotice");
@@ -6208,7 +6366,7 @@ function applySettings(){
 
 /* ================= 渲染总入口 ================= */
 function renderAll(){
-  renderRegions(); renderSources(); renderStats(); renderCharts(); renderProgRegions(); renderProgress(); renderRanking(); renderExport(); renderAssets(); renderHistory(); renderProxy();
+  renderRegions(); renderSources(); renderStats(); renderCharts(); renderProgRegions(); renderProgress(); renderRanking(); renderExport(); renderAssets(); renderHistory(); renderProxy(); renderLinePools(); renderEdgeRanking();
 }
 
 
@@ -6669,6 +6827,9 @@ updateOnline();
 renderAll();
 </script>
 <script src="./youxuan-native-android.js"></script>
+<script src="./source-rotate.js"></script>
+<script src="./edgeplan.js"></script>
+<script src="./linepool.js"></script>
 <script src="./desktop.js"></script>
 </body>
 </html>

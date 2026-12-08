@@ -20,6 +20,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -35,7 +37,7 @@ const README_PATH = path.join(ROOT, "README.md");
 const SYNC_PATH = path.join(ROOT, "SYNC-RULES.md");
 const UPDATES_PATH = path.join(ROOT, "updates.json");
 const V1312_TEST = path.join(ROOT, "test", "v1312-review.test.js");
-const WEB_PATH = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_PATH = require("../config").paths.webHtml;
 const ANDROID_WWW = path.join(ROOT, "android-app", "www", "index.html");
 const ANDROID_ASSETS = path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html");
 const ANDROID_GRADLE = path.join(ROOT, "android-app", "android", "app", "build.gradle");
@@ -414,19 +416,19 @@ test("1.3.14 C9：辣子鸡 73.3% 的面板措辞保留，SYNC-RULES 记明出�
 test("1.3.14 版本：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
   assert.equal(rootHtml, rendererHtml, "两份 index.html 必须逐字节一致");
   for (const p of [HTML_PATH, ROOT_HTML_PATH]) {
-    assert.ok(fs.readFileSync(p, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 徽标未升");
+    assert.ok(fs.readFileSync(p, "utf8").includes(VH.badge), p + " 徽标未升");
   }
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, VH.androidVersion);
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.14"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.14"));
 });
@@ -434,7 +436,7 @@ test("1.3.14 版本：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode
 test("1.3.14 安卓 www 与 assets 同步了新徽标与本次改动", () => {
   for (const p of [ANDROID_WWW, ANDROID_ASSETS]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
+    assert.ok(html.includes(VH.badge), p + " 未同步新徽标");
     assert.ok(html.includes("五个社区公开源聚合"), p + " 未同步社区源清理");
     assert.ok(!/raw\.githubusercontent\.com\/svip-s\//.test(html), p + " 仍有 svip-s");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");
@@ -459,7 +461,7 @@ test("1.3.15 发版纪律：updates.json 的版本不超前于开发版本（只
   assert.match(up.windows.sha256, /^[0-9a-f]{64}$/);
   const apkg = JSON.parse(fs.readFileSync(path.join(ROOT, "android-app", "package.json"), "utf8")).version;
   assert.match(up.android.version, /^\d+\.\d+\.\d+$/, "android 清单版本应为合法 semver");
-  assert.ok(up.android.downloadUrl.endsWith("youxuan-android-" + up.android.version + "-debug.apk"), "android 下载地址必须与清单版本一致");
+  assert.ok(up.android.downloadUrl.match(new RegExp("youxuan-android-" + up.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")), "android 下载地址必须与清单版本一致");
   assert.ok(cmp(up.android.version, apkg) <= 0, "android 清单版本不能超前于 android-app/package.json");
 });
 

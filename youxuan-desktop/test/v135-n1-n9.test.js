@@ -6,10 +6,12 @@
  * N6 网页版保留最低下载去掉线路速度兜底；N7 IPv6 行计入无效；N8 恢复默认设置
  * 分按钮；N9 历史 run diff + 时间范围切换。
  * 渲染器函数从交付文件原样抽出（v30-phase2.test.js 的套路）；共享改动同时
- * 断言网页版部署文件（~/workspace/hymhidns-deploy/youxuan/index.html）里有
+ * 断言网页版部署文件（路径从 config/index.js 取，默认本仓 youxuan/index.html）里有
  * 同款改动；probe.js 的改判另见 test/ws-probe.test.js 的判定矩阵。
  */
 "use strict";
+
+const VH = require("./version-helper");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -21,9 +23,9 @@ const ROOT = path.join(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "renderer", "index.html");
 const ROOT_HTML_PATH = path.join(ROOT, "index.html");
 /* 网页版部署文件的路径：默认取本仓 youxuan/index.html（CI 与本机都成立）。
-   以前写死作者本机 /home/hatch/workspace/hymhidns-deploy 的绝对路径，
-   除作者机器以外一律 ENOENT；要验别的部署产物时用 WEB_PATH 环境变量覆盖。 */
-const WEB_PATH = process.env.WEB_PATH || path.join(__dirname, "..", "..", "youxuan", "index.html");
+   路径统一从 config/index.js 取；要验别的部署产物，
+   用 YOUXUAN_WEB_PATH 环境变量覆盖（只在 config/ 里读）。 */
+const WEB_PATH = require("../config").paths.webHtml;
 const DESKTOP_PATH = path.join(ROOT, "desktop.js");
 const RENDERER_DESKTOP_PATH = path.join(ROOT, "renderer", "desktop.js");
 const PKG_PATH = path.join(ROOT, "package.json");
@@ -748,12 +750,12 @@ test("N9 静态：snapTotal 进持久化与新建轮次；控件与接线两端�
 /* ================= 版本：桌面版 1.3.13 · 基于网页版 v34 ================= */
 
 test("版本：徽标、网页标题、package.json/lock 一致；根副本与渲染器一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.ok(rendererHtml.includes(VH.badge));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes(VH.badge));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
+  assert.equal(pkg.version, VH.pkgVersion);
   assert.ok(pkg.scripts.test.includes("test/v135-n1-n9.test.js"), "test 脚本未补 v135 测试文件");
   assert.ok(pkg.build.files.includes("proxycheck.js"), "build.files 缺 proxycheck.js（1.3.4 的教训）");
   assert.ok(pkg.build.files.includes("renderer/**/*"), "build.files 缺 renderer");

@@ -20,6 +20,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -34,7 +36,7 @@ const LOCK_PATH = path.join(ROOT, "package-lock.json");
 const README_PATH = path.join(ROOT, "README.md");
 const SYNC_PATH = path.join(ROOT, "SYNC-RULES.md");
 const UPDATES_PATH = path.join(ROOT, "updates.json");
-const WEB_PATH = process.env.WEB_PATH || path.join(ROOT, "..", "youxuan", "index.html");
+const WEB_PATH = require("../config").paths.webHtml;
 const ANDROID_GRADLE = path.join(ROOT, "android-app", "android", "app", "build.gradle");
 const ANDROID_PKG = path.join(ROOT, "android-app", "package.json");
 
@@ -713,17 +715,17 @@ test("1.3.13 网页版跨域兜底：corsRelayUrl / webFetchChain 存在，且�
 test("1.3.14 版本：桌面 1.3.16 / 网页版 v37 / 安卓 1.3.4（versionCode 8）", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG_PATH, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
-  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(webHtml.includes("<title>在线优选静态版 v37</title>"));
-  assert.ok(webHtml.includes(">v37</span>"));
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
+  assert.ok(rendererHtml.includes(VH.badge));
+  assert.ok(fs.readFileSync(ROOT_HTML_PATH, "utf8").includes(VH.badge));
+  assert.ok(webHtml.includes(VH.webTitle));
+  assert.ok(webHtml.includes(VH.webBadgeSpan));
   const gradle = fs.readFileSync(ANDROID_GRADLE, "utf8");
-  assert.match(gradle, /versionCode 8/);
-  assert.match(gradle, /versionName "1\.3\.4"/);
-  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, "1.3.4");
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
+  assert.equal(JSON.parse(fs.readFileSync(ANDROID_PKG, "utf8")).version, VH.androidVersion);
   assert.ok(fs.readFileSync(README_PATH, "utf8").includes("v1.3.13"));
   assert.ok(fs.readFileSync(SYNC_PATH, "utf8").includes("桌面版 1.3.13"));
 });
@@ -751,7 +753,7 @@ test("1.3.13 两份 index.html 逐字节一致；安卓 www 已按新徽标与�
     path.join(ROOT, "android-app", "android", "app", "src", "main", "assets", "public", "index.html"),
   ]) {
     const html = fs.readFileSync(p, "utf8");
-    assert.ok(html.includes("桌面版 v1.3.16 · 基于网页版 v37"), p + " 未同步新徽标");
+    assert.ok(html.includes(VH.badge), p + " 未同步新徽标");
     assert.ok(html.includes("function parseCleanIpHtml"), p + " 未同步 CleanIP 解析器");
     assert.ok(html.includes("function pruneEntriesBySlash24"), p + " 未同步 /24 精简");
     assert.ok(!html.includes('id="yxRouteBar"'), p + " 安卓副本不应带桌面专属路由面板");

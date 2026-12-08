@@ -12,6 +12,11 @@
       "dns.js",
       "notify.js",
       "updater.js",
+      "webdav.js",
+      "edgeplan.js",
+      "linepool.js",
+      "source-rotate.js",
+      "config/**/*",
       "renderer/**/*"
     ],
     "productName": "在线优选桌面版",
@@ -24,7 +29,8 @@
   "description": "在线优选桌面版：Cloudflare IP 优选（Electron / Windows），原生真实 TCP 延迟、逐 IP 下载速度与丢包率",
   "devDependencies": {
     "electron": "^38.0.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "eslint": "^9.39.5"
   },
   "license": "MIT",
   "main": "main.js",
@@ -32,8 +38,9 @@
   "scripts": {
     "dist": "electron-builder --win portable",
     "dist:dir": "electron-builder --win dir",
+    "lint": "eslint .",
     "start": "electron .",
-    "test": "node --test test/probe.test.js test/dns.test.js test/updater.test.js test/updater-net.test.js test/v136-upgrade.test.js test/v25-sync.test.js test/v26v27-sync.test.js test/v131-overview.test.js test/v29-quality.test.js test/ws-probe.test.js test/v30-phase2.test.js test/proxycheck.test.js test/v135-n1-n9.test.js test/v31-partner.test.js test/netroute.test.js test/html-structure.test.js test/v137-hunt.test.js test/v138-hunt.test.js test/v139-hunt.test.js test/v1310-hunt.test.js test/v1311-sources.test.js test/v1312-review.test.js test/v1313-sources-prune.test.js test/v1314-sources.test.js test/v1315-review.test.js test/v1316-review.test.js"
+    "test": "node --test test/probe.test.js test/dns.test.js test/updater.test.js test/updater-net.test.js test/v136-upgrade.test.js test/v25-sync.test.js test/v26v27-sync.test.js test/v131-overview.test.js test/v29-quality.test.js test/ws-probe.test.js test/v30-phase2.test.js test/proxycheck.test.js test/v135-n1-n9.test.js test/v31-partner.test.js test/netroute.test.js test/html-structure.test.js test/v137-hunt.test.js test/v138-hunt.test.js test/v139-hunt.test.js test/v1310-hunt.test.js test/v1311-sources.test.js test/v1312-review.test.js test/v1313-sources-prune.test.js test/v1314-sources.test.js test/v1315-review.test.js test/v1316-review.test.js test/v1317-config.test.js"
   },
-  "version": "1.3.16"
+  "version": "1.3.17"
 }

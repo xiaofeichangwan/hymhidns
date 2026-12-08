@@ -8,6 +8,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -404,16 +406,16 @@ test("finishRouteRun：中途停止只清没轮到的行，旧值不许留（§�
 test("版本号：桌面 1.3.16 + 网页版 v37；package / lock / 两份 index.html / README / SYNC-RULES 一致", () => {
   const pkg = JSON.parse(fs.readFileSync(PKG, "utf8"));
   const lock = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  assert.equal(pkg.version, "1.3.16");
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
-  assert.ok(fs.readFileSync(RENDERER, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.equal(pkg.version, VH.pkgVersion);
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
+  assert.ok(fs.readFileSync(RENDERER, "utf8").includes(VH.badge));
+  assert.ok(fs.readFileSync(ROOT_HTML, "utf8").includes(VH.badge));
   assert.ok(fs.readFileSync(README, "utf8").includes("v1.3.9"));
   assert.ok(fs.readFileSync(SYNC_RULES, "utf8").includes("桌面版 1.3.9"));
   /* 1.3.12：网页版升到 v33、安卓升到 1.3.0（本用例只验三者各自对齐，不锁死旧值） */
-  assert.ok(fs.readFileSync(path.join(ROOT, "..", "youxuan", "index.html"), "utf8").includes("在线优选静态版 v37"));
-  assert.ok(fs.readFileSync(path.join(ROOT, "android-app", "android", "app", "build.gradle"), "utf8").includes("versionName \"1.3.4\""));
+  assert.ok(fs.readFileSync(path.join(ROOT, "..", "youxuan", "index.html"), "utf8").includes("在线优选静态版 v" + VH.webVersion));
+  assert.ok(fs.readFileSync(path.join(ROOT, "android-app", "android", "app", "build.gradle"), "utf8").includes('versionName "' + VH.androidVersion + '"'));
 });
 
 /* 与 v138 同款不变量断言（不锁死具体版本）：清单版本不得超前于桌面版 package.json，

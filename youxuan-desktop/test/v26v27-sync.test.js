@@ -11,6 +11,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -678,7 +680,7 @@ test("v28 exportText CSV: 下载列走 dlValueOf + download_src 列标明来源"
 });
 
 test("v28 renderer: 徽章跟随当前版本；社区 IPDB 源已换成 raw 列表", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(rendererHtml.includes(VH.badge));
   /* 1.3.13：IPDB 官方优选 API 作为「优质 IP 库」的独立源接回来了（只取它的数据，见 BAT/SYNC 记录）；
      这条断言的本来意图是「IPDB 优选库卡片（ipdblib）不能再用旧社区 API」，所以只看那一块。 */
   const ipdbCard = rendererScript.slice(rendererScript.indexOf("var IPDB_FILES"), rendererScript.indexOf("function fetchIpdb"));

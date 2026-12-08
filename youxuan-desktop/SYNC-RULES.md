@@ -86,7 +86,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   验证：test/updater.test.js（10 用例）+ test/UpdateUtilTest.java（版本比较
   与 SHA256）+ Electron YX_SMOKE=1 自测（回环清单服务器：查到新版、下载验
   证通过、错哈希拒绝且不留文件）。
-- WebDAV 备份仍未做。
+- WebDAV 备份仍未做。（1.3.17 起已补，范围收小到「设置 + 最优 IP 列表」，见 1.3.17 章节。）
 
 ### MIKASA：v1.1.0（2026-12-02，网页版 v21 已同步）
 
@@ -599,6 +599,21 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   `updates.json` 的 windows（1.3.14）与 android（1.3.2）条目保持已发版版本不变；不打标签、不发 Release。
   `ci/workflow-ci-and-build.yml` 头部跟进 1.3.15（**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
 - **测试**：新增 `test/v1315-review.test.js`；旧用例的版本 / 徽标 / 源列表 / 停止文案断言同步跟进。
+
+### 桌面版 1.3.17 / 网页版 v38 / 安卓 1.3.5（2026-12-08，配置外置、边缘分离、429 轮换、按线建池、WebDAV 与安卓正式签名）
+
+- **上游同步（CFST-GUI v2.2.8）**：只借鉴「多测速地址 429 自动轮换」的功能想法，代码原创（`source-rotate.js` +
+  `probe.downloadOnce`）；未抄其 `probe.download_urls` / 轮换引擎代码。其余 v2.2.8 项（HTML 源提取、主题、
+  输入组分享）不在本批，HTML 源提取等 P0-2 落地后的下一批。
+- **配置外置（P0-1）**：路径与阈值集中到 `config/`，自定义 eslint 规则 + grep 兜底，CI 跑 `eslint . && npm test`。
+- **边缘池打标分离（P0-2）**：traceTop 跳过边缘行；边缘池单独重测，只进「边缘区」，不混主力候选 / Top N。
+- **按线建池（P2-7）**：联通榜 / 电信榜 / 移动榜分开，每条带实测轮次与优势值；数据见 `linepool.js`。
+- **WebDAV 备份**：只备设置 + 最优 IP 列表；手动/自动触发，密钥默认脱敏。
+- **失败行重跑**：> 5 行只重跑失败行一次；阈值与自动巡检同在 `config/app.json` 的 `runtime` 块。
+- **安卓 1.3.5（versionCode 9）**：Release 正式签名，四个 Secrets，缺密钥失败；不再 debug 签名发版。
+- **版本**：桌面 1.3.16 → 1.3.17、网页版 v37 → v38、安卓 1.3.4 → 1.3.5（versionCode 9）；
+  `updates.json` 保持已发版版本不变；`ci/workflow-ci-and-build.yml` 头部跟进 1.3.17，
+  `.github/workflows/ci-and-build.yml` 需人工覆盖正本（GitHub App 无 workflows 权限）。
 
 ### 桌面版 1.3.16 / 网页版 v37 / 安卓 1.3.4（2026-12-06，TXT 导出 IPv6 方括号、复制带端口开关、CSV 端口写法、替换式刷新与 DNS 半成功）
 

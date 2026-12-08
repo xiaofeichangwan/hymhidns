@@ -10,6 +10,8 @@
  */
 "use strict";
 
+const VH = require("./version-helper");
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -336,14 +338,15 @@ test("1.3.4 desktop.js：代理识别区 + 门禁 + 轮询/焦点/定时器跳�
 /* ================= ⑩ 版本断言 ================= */
 
 test("版本断言：徽标 1.3.13 · 基于网页版 v34；package.json / package-lock 顶层一致", () => {
-  assert.ok(rendererHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
-  assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, "1.3.16");
+  assert.ok(rendererHtml.includes(VH.badge));
+  const pkgv = JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version;
+  assert.equal(pkgv, VH.pkgVersion);
   const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8"));
-  assert.equal(lock.version, "1.3.16");
-  assert.equal(lock.packages[""].version, "1.3.16");
+  assert.equal(lock.version, pkgv);
+  assert.equal(lock.packages[""].version, pkgv);
   /* 根目录副本与渲染器一致（由发布流程保证，这里只断言关键行在两份里都有） */
   const rootHtml = fs.readFileSync(ROOT_HTML_PATH, "utf8");
-  assert.ok(rootHtml.includes("桌面版 v1.3.16 · 基于网页版 v37"));
+  assert.ok(rootHtml.includes(VH.badge));
   assert.ok(rootHtml.includes('id="yxProxyBadge"'));
 });
 

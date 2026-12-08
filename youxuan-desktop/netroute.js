@@ -37,6 +37,7 @@
 
 const { execFile } = require("child_process");
 const https = require("https");
+const config = require("./config");
 
 /* ================= 常量 ================= */
 
@@ -735,7 +736,7 @@ function candidateNexttracePaths(deps) {
       home + "\\AppData\\Local\\Microsoft\\WinGet\\Links\\nexttrace.exe",
     ];
   }
-  return ["nexttrace", "/opt/homebrew/bin/nexttrace", "/usr/local/bin/nexttrace", "/usr/bin/nexttrace"];
+  return ["nexttrace"].concat((config.tools && Array.isArray(config.tools.nexttracePaths)) ? config.tools.nexttracePaths.filter(function (p) { return p !== "nexttrace"; }) : []);
 }
 
 /** 探测一次并缓存（同一次运行里不重复 --version） */
