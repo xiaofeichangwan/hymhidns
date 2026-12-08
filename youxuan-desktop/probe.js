@@ -355,11 +355,14 @@ function downloadFull(ip, port, bytes, timeoutMs, source) {
         let headerDone = false;
         let headerBuf = Buffer.alloc(0);
         let received = 0;
+        let status = null;
         tlsSock.on("data", (d) => {
           if (!headerDone) {
             headerBuf = Buffer.concat([headerBuf, d]);
             const idx = headerBuf.indexOf("\r\n\r\n");
             if (idx < 0) return;
+            const parsed = parseHttpResponse(headerBuf);
+            status = parsed ? parsed.status : null;
             received += Math.max(0, headerBuf.length - (idx + 4));
             headerDone = true;
           } else {
@@ -368,7 +371,12 @@ function downloadFull(ip, port, bytes, timeoutMs, source) {
         });
         tlsSock.once("end", () => {
           clearTimeout(timer);
-          finish({ ok: true, bytes: received, ms: Date.now() - start });
+          /* 非 2xx 不算成功：带回 status 让上层判断 429 轮换，别把错误体当测速字节算 Mbps */
+          if (typeof status === "number" && (status < 200 || status >= 300)) {
+            finish({ ok: false, status, error: "http-" + status });
+            return;
+          }
+          finish({ ok: true, bytes: received, status, ms: Date.now() - start });
         });
         tlsSock.once("error", (e) => { clearTimeout(timer); finish({ ok: false, error: "tls-error:" + (e && e.code ? e.code : "unknown") }); });
         tlsSock.once("timeout", () => { clearTimeout(timer); finish({ ok: false, error: "tls-timeout" }); });

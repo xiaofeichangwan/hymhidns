@@ -23,6 +23,7 @@ const { execFileSync } = require("node:child_process");
 
 const C = require("../config");
 const paths = C.paths;
+const VH = require("./version-helper");
 const edge = require("../edgeplan");
 const linepool = require("../linepool");
 const rotate = require("../source-rotate");
@@ -48,7 +49,7 @@ test("P0-1：config 路径全部存在，路径只从 config 出", () => {
     assert.equal(typeof paths[k], "string", "config.paths 缺 " + k);
     assert.ok(fs.existsSync(paths[k]), k + " 不存在：" + paths[k]);
   });
-  assert.ok(paths.repoRoot.endsWith("hymhidns"), "repoRoot 应指向仓库根");
+  assert.ok(fs.existsSync(path.join(paths.repoRoot, "youxuan-desktop", "config", "app.json")), "repoRoot 应指向仓库根");
 });
 
 test("P0-1：env 覆盖只在 config 层生效（YOUXUAN_WEB_PATH）", () => {
@@ -207,6 +208,36 @@ test("P1-4：downloadOnce 单源 429 不中断，换源重测当前 IP", async (
   assert.ok(r.rotations[0].includes("429"));
 });
 
+test("P1-3：回退 downloadFull 返回 429 时轮换下一源，不把错误体算成功", async () => {
+  const probe = require("../probe");
+  const seen = [];
+  const r = await probe.downloadOnce("5.5.5.5", {
+    bytes: 1024,
+    shards: 1,
+    timeoutMs: 2000,
+    downloadUrls: ["https://a.example/d?bytes={bytes}", "https://b.example/d"],
+    deps: {
+      /* 分片先报非 429 失败，逼 downloadOnce 走完整 GET 回退 */
+      downloadShard: async (ip, port, bytes, s, e, tmo, src) => {
+        await new Promise((r) => setTimeout(r, 15));
+        return { ok: false, status: 500 };
+      },
+      downloadFull: async (ip, port, bytes, tmo, src) => {
+        seen.push(src.host);
+        await new Promise((r) => setTimeout(r, 15));
+        if (src.host === "a.example") return { ok: false, status: 429, error: "http-429" };
+        return { ok: true, bytes: bytes, status: 200, ms: 10 };
+      },
+    },
+  });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.source, "https://b.example/d");
+  assert.ok(r.mbps > 0);
+  assert.ok(seen.includes("a.example") && seen.includes("b.example"));
+  assert.equal(r.rotations.length, 1);
+  assert.ok(r.rotations[0].includes("429"));
+});
+
 test("P1-4：两份 HTML 的拉取链都识别 429 并记录轮换", () => {
   [rendererHtml, webHtml].forEach((html, i) => {
     assert.ok(html.includes("err.status=r.status"), (i ? "网页版" : "桌面版") + " 状态码没带出来");
@@ -250,7 +281,7 @@ test("P2-7：.235 只上联通榜，不进电信榜；结果行有榜标签", ()
 
 test("WebDAV：只备设置 + 最优 IP 列表，密钥默认脱敏", () => {
   const payload = webdav.buildBackupPayload({
-    settings: { keepPer: 20, cfToken: "SECRET-CF", telegramBotToken: "SECRET-TG", webdavPass: "SECRET-WD", runs: [{ big: "history" }], edgePool: [] },
+    settings: { keepPer: 20, cfToken: "SECRET-CF", telegramBotToken: "SECRET-TG", webdavPass: "SECRET-WD", aliyunKey: "SECRET-ALI", dnsKey: "SECRET-DNS", keyboard: "keep-me", passenger: "keep-me-too", runs: [{ big: "history" }], edgePool: [] },
     bestIps: [{ ip: "1.2.3.4", port: 443, avg: 30 }, { ip: "5.6.7.8", avg: 40, dl: 12 }],
     version: "1.3.17",
     at: "2026-12-08T00:00:00Z",
@@ -259,12 +290,20 @@ test("WebDAV：只备设置 + 最优 IP 列表，密钥默认脱敏", () => {
   assert.equal(payload.settings.keepPer, 20);
   assert.equal(payload.settings.cfToken, undefined);
   assert.equal(payload.settings.telegramBotToken, undefined);
+  assert.equal(payload.settings.aliyunKey, undefined, "aliyunKey 是阿里云 AccessKey，必须脱敏");
+  assert.equal(payload.settings.dnsKey, undefined, "以 Key 结尾的字段必须脱敏");
+  assert.equal(payload.settings.keyboard, "keep-me", "keyboard 不以 key 结尾，不该误脱敏");
+  assert.equal(payload.settings.passenger, "keep-me-too", "passenger 不以 pass 结尾，不该误脱敏");
+  assert.ok(payload.redactedKeys.includes("aliyunKey"));
+  assert.ok(payload.redactedKeys.includes("dnsKey"));
   assert.equal(payload.settings.runs, undefined);
   assert.deepEqual(payload.bestIps.map((x) => x.ip), ["1.2.3.4", "5.6.7.8"]);
   assert.equal(payload.counts.bestIps, 2);
   assert.ok(payload.redactedKeys.includes("cfToken"));
   const text = JSON.stringify(payload);
   assert.ok(!text.includes("SECRET-CF") && !text.includes("SECRET-TG") && !text.includes("SECRET-WD"), "密钥泄漏进备份");
+  assert.ok(!text.includes("SECRET-ALI") && !text.includes("SECRET-DNS"), "Key 结尾的密钥泄漏进备份");
+  assert.ok(text.includes("keep-me") && text.includes("keep-me-too"), "非密钥字段被误脱敏");
   assert.ok(!text.includes("history"), "全量历史泄漏进备份");
 });
 
@@ -349,11 +388,11 @@ test("版本不变量：桌面 1.3.17 / 网页 v38 / 安卓 1.3.5（versionCode 
   assert.ok(webTitle, "网页标题缺版本");
   assert.equal(badge[2], webTitle[1], "桌面徽标里的网页版号与网页标题不一致");
   assert.ok(webHtml.includes(">v" + webTitle[1] + "</span>"), "网页徽标没跟上标题");
-  assert.match(gradle, /versionCode 9/);
-  assert.match(gradle, /versionName "1\.3\.5"/);
-  assert.equal(androidPkg.version, "1.3.5");
-  assert.equal(androidLock.version, "1.3.5");
-  assert.equal(androidLock.packages[""].version, "1.3.5");
+  assert.match(gradle, new RegExp("versionCode " + VH.androidVersionCode));
+  assert.ok(gradle.includes('versionName "' + VH.androidVersion + '"'));
+  assert.equal(androidPkg.version, VH.androidVersion);
+  assert.equal(androidLock.version, VH.androidVersion);
+  assert.equal(androidLock.packages[""].version, VH.androidVersion);
   /* 工作流头部三端口径不能写死旧版 */
   const wm = workflow.match(/当前口径：(\d+\.\d+\.\d+)（网页版 v(\d+) \/ 安卓 (\d+\.\d+\.\d+)）/);
   assert.ok(wm, "工作流头部口径格式不对");

@@ -4,7 +4,9 @@ apply plugin: 'com.android.application'
    密钥不写进仓库：CI 用 GitHub Actions Secrets —— ANDROID_KEYSTORE_BASE64 /
    ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD；
    ci/android-release-apk.sh 把 base64 解到临时文件并导出 ANDROID_KEYSTORE_FILE。
-   本地发布也可以自己设这四个环境变量（或 keystore.properties，已被 .gitignore 忽略）。 */
+   本地发布也可以用 keystore.properties（已被 .gitignore 忽略）提供
+   storeFile / storePassword / keyAlias / keyPassword，不必设环境变量；
+   只有 CI 的 base64 输入没有 properties 等价物。 */
 def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) {
@@ -87,11 +89,13 @@ gradle.taskGraph.whenReady { graph ->
     }
     if (!wantsRelease) return
     def missing = []
-    ["ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"].each { name ->
-        def v = System.getenv(name)
-        if (v == null || v.trim().isEmpty()) missing << name
-    }
-    if (!releaseStoreFile) missing << "ANDROID_KEYSTORE_FILE（由 ci/android-release-apk.sh 从 BASE64 解出）"
+    /* 签名材料按 envOrProp 取：环境变量或 keystore.properties 任一来源都算数；
+       ANDROID_KEYSTORE_BASE64 只是 CI 脚本的输入（解出 keystore 文件后导出
+       ANDROID_KEYSTORE_FILE），gradle 本身不直接读它，这里不硬查。 */
+    if (!releaseStoreFile) missing << "ANDROID_KEYSTORE_FILE（或 keystore.properties 的 storeFile）"
+    if (!releaseStorePassword) missing << "ANDROID_KEYSTORE_PASSWORD（或 keystore.properties 的 storePassword）"
+    if (!releaseKeyAlias) missing << "ANDROID_KEY_ALIAS（或 keystore.properties 的 keyAlias）"
+    if (!releaseKeyPassword) missing << "ANDROID_KEY_PASSWORD（或 keystore.properties 的 keyPassword）"
     if (!missing.isEmpty()) {
         throw new GradleException("Release APK 缺少签名配置：" + missing.join("、") + "。拒绝用 debug 签名发版。")
     }

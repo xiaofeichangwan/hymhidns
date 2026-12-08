@@ -89,6 +89,13 @@ test.before(async () => {
         sock.end(httpResponse(200, "OK", { "Content-Type": "text/plain", "Content-Length": body.length, Connection: "close" }, body));
         return;
       }
+      if (url.startsWith("/__down429")) {
+        /* P1-3：限流源——429 + 错误体，downloadFull 必须返回 ok:false/status:429，
+           不能把错误体当测速字节算 Mbps */
+        const body = Buffer.from("rate limited");
+        sock.end(httpResponse(429, "Too Many Requests", { "Content-Length": body.length, Connection: "close" }, body));
+        return;
+      }
       if (url.startsWith("/__down")) {
         const bytesMatch = /bytes=(\d+)/.exec(url);
         const total = bytesMatch ? parseInt(bytesMatch[1], 10) : 1024;
@@ -187,6 +194,15 @@ test("downloadFull: 完整流式 GET 回退能拿到字节数", async () => {
   const r = await probe.downloadFull("127.0.0.1", tlsPort, 20480, 10000);
   assert.equal(r.ok, true);
   assert.equal(r.bytes, 20480);
+  assert.equal(r.status, 200);
+});
+
+test("downloadFull: 429 返回 ok:false 与 status:429（P1-3，不把错误体算成功）", async () => {
+  const r = await probe.downloadFull("127.0.0.1", tlsPort, 1024, 10000,
+    { host: "127.0.0.1", path: "/__down429?bytes=1024", url: "https://127.0.0.1/__down429?bytes=1024" });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 429);
+  assert.equal(r.error, "http-429");
 });
 
 test("resolveHost: localhost 解析出 127.0.0.1", async (t) => {

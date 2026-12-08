@@ -15,7 +15,7 @@
 const config = require("./config");
 
 const BACKUP_FORMAT = "youxuan-backup-v1";
-const SECRET_KEY_RE = /(token|password|passwd|secret|apikey|api_key|privatekey|credential|pass$)/i;
+const SECRET_KEY_RE = /(token|password|passwd|secret|apikey|api_key|privatekey|credential|pass$|key$)/i;
 const NON_SETTING_KEYS = new Set(["runs", "pool", "poolText", "results", "history", "edgePool", "sources", "logs"]);
 
 function isPlainObject(v) {
