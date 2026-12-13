@@ -214,7 +214,9 @@
     var c = (NATIVE && NATIVE.appConfig && NATIVE.appConfig.download) || {};
     return {
       downloadUrls: Array.isArray(c.urls) ? c.urls : undefined,
-      rotateOn429: c.rotateOn429 !== false
+      rotateOn429: c.rotateOn429 !== false,
+      /* 1.3.18（cfnb 的 BANDWIDTH_NODE_INTERVAL，部分同步）：相邻两 IP 间隔，0 = 不节流 */
+      nodeIntervalMs: (typeof c.nodeIntervalMs === "number" && isFinite(c.nodeIntervalMs) && c.nodeIntervalMs > 0) ? Math.round(c.nodeIntervalMs) : 0
     };
   }
 
@@ -231,17 +233,22 @@
     if (!kept.length) return Promise.resolve();
     log("下载段开始：对保留前 " + kept.length + " 个做逐 IP 下载测速（原生实测）…");
     var conc = 3, idx = 0, done = 0;
+    var nodeGap = downloadCfg().nodeIntervalMs;
+    if (nodeGap > 0) log("下载段：相邻 IP 间隔 " + nodeGap + "ms（config download.nodeIntervalMs，cfnb 的 BANDWIDTH_NODE_INTERVAL 部分同步）", "info");
     function lane() {
       if ((signal && signal.aborted) || idx >= kept.length) return Promise.resolve();
       var r = kept[idx++];
       var dc = downloadCfg();
-      return NATIVE.download(r.ip, {
-        bytes: DS.dlStageBytes || 5242880,
-        shards: DS.dlStageShards || 4,
-        timeoutMs: 15000,
-        downloadUrls: dc.downloadUrls,
-        rotateOn429: dc.rotateOn429,
-        port: (typeof r.port === "number" && r.port > 0) ? r.port : undefined
+      var gapWait = (nodeGap > 0) ? new Promise(function (res) { setTimeout(res, nodeGap); }) : Promise.resolve();
+      return gapWait.then(function () {
+        return NATIVE.download(r.ip, {
+          bytes: DS.dlStageBytes || 5242880,
+          shards: DS.dlStageShards || 4,
+          timeoutMs: 15000,
+          downloadUrls: dc.downloadUrls,
+          rotateOn429: dc.rotateOn429,
+          port: (typeof r.port === "number" && r.port > 0) ? r.port : undefined
+        });
       }).then(function (res) {
         if (res && res.ok) {
           r.dl = res.mbps;
@@ -1068,6 +1075,7 @@
 
       + '<section class="panel" id="yxWebdavSection"><h2>WebDAV 自动备份</h2>'
       + '<p class="desc">只备份「设置 + 最优 IP 列表」，不备份全量测速历史（历史结果里可能有几百条，没必要传）。设置里的 Token / 密码默认脱敏，备份文件不会包含 Cloudflare / DNS / Telegram 的密钥。地址、账号只存在本机。</p>'
+      + '<p class="desc" style="border:1px solid rgba(245,184,76,.45);background:rgba(245,184,76,.10);border-radius:8px;padding:8px 10px">⚠ 脱敏边界（1.3.18 补明）：备份的设置是 DS 全量、只对形如 token / password / secret / key 的字段脱敏；<code>includeSecrets</code> 没有界面开关，只在 <code>config/app.json</code> 的 <code>webdav.includeSecrets</code> 里手工打开（打开后密钥会明文进备份，风险自负）。这两个行为都是已知 O 项（O-6 / O-7），没在本版改。</p>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">启用 WebDAV 备份</span><span class="b" style="display:block">手动点「立即备份」也受这个开关控制；关掉不影响优选</span></span><input type="checkbox" id="yxWebdavEnabled" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WebDAV 地址</span><span class="b" style="display:block">如 https://dav.example.com/remote.php/dav/files/me/（只支持 http/https）</span></span><input type="text" id="yxWebdavUrl" placeholder="https://dav.example.com/..." style="width:320px" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">用户名</span></span><input type="text" id="yxWebdavUser" style="width:200px" /></div>'
@@ -1464,6 +1472,7 @@
   function upsertRoute(ip, value) {
     if (!routeResults[ip]) routeOrder.push(ip);
     routeResults[ip] = value;
+    window.__yxRouteResults = routeResults; /* 1.3.18：证据分级面板要读逐跳结果 */
     renderRouteOut();
   }
 
@@ -1603,6 +1612,16 @@
           if (rr && rr.loading) routeResults[ip] = { ok: false, error: "cancelled", cancelled: true };
         });
       }
+      renderRouteOut();
+      /* 1.3.18：routeTargetHit 优先排序——真正到达目标的 trace 排前面（同组内保持原顺序），
+         只影响展示顺序，不改任何测量值。 */
+      var hitOrder = [], missOrder = [];
+      routeOrder.forEach(function (ip) {
+        var rr = routeResults[ip];
+        var hit = !!(rr && rr.ok && (rr.targetHit === true || (Array.isArray(rr.hops) && rr.hops.some(function (h) { return h && h.ip === ip; }))));
+        (hit ? hitOrder : missOrder).push(ip);
+      });
+      routeOrder = hitOrder.concat(missOrder);
       renderRouteOut();
       var completed = (res && typeof res.completed === "number") ? res.completed : total;
       var failed = routeOrder.filter(function (ip) { return routeResults[ip] && routeResults[ip].ok === false && !routeResults[ip].cancelled; }).length;
@@ -1878,10 +1897,179 @@
     var clearBtn = el("yxHuntClearBtn");
     if (clearBtn) clearBtn.addEventListener("click", clearHuntRecords);
     renderHuntTable();
+    /* 1.3.18：桌面专属的 SNI 探测与离线归属面板（没有桥接时各自隐藏） */
+    initSniSection();
+    initAttribSection();
     routeStatus("装了 nexttrace 会用它（带每跳 ASN），没有就用系统 tracert/traceroute。并发默认 4 路（1–5 可调）。");
     /* 结果行里的「验路由」按钮按 window.__yxRouteReady 渲染；本文件比主脚本晚执行，
        所以这里补渲染一次排名，保证首屏就有按钮 */
     try { renderRanking(); } catch (e) { /* ignore */ }
+  }
+
+  /* ================= 1.3.18：自定义 SNI/Host/path 探测 + 离线归属（桌面专属） =================
+     两件事都只在这里启用：安卓/网页没有对应桥接时整段不跑（HTML 也在同步脚本里删掉）。
+     口径钉死：SNI 探测与 CF-Ray 404 只是附加证据，任何路径都不得单独产出「真 CF」标签；
+     真 CF 只认官方 ips-v4 段内或 AS209242（+ WS 探针）。 */
+
+  var SNI_READY = typeof NATIVE.sniProbe === "function";
+  var ATTRIB_READY = typeof NATIVE.attribStatus === "function";
+
+  function sniStatus(text) {
+    var e = el("yxSniStatus");
+    if (e) e.textContent = text || "";
+  }
+
+  function sniResultHtml(ip, res) {
+    if (!res) return "";
+    var okColor = res.cfRay ? "var(--good)" : "var(--warn)";
+    var rows = [];
+    rows.push('<div><b>' + esc(ip) + '</b> <span style="color:' + okColor + ';font-weight:600">' + esc(res.code || "—") + '</span>'
+      + ' <span class="routehint">' + esc((res.ms != null ? res.ms + "ms · " : "") + "HTTP " + (res.status == null ? "—" : res.status)) + '</span></div>');
+    rows.push('<div class="routehint">Host/SNI ' + esc(res.host || "") + ' · path ' + esc(res.path || "") + '</div>');
+    rows.push('<div class="routehint">CF-Ray：' + esc(res.cfRay || "无") + (res.server ? (' · Server：' + esc(res.server)) : "") + '</div>');
+    rows.push('<div class="routehint" style="color:var(--dim)">' + esc(res.note || "") + '</div>');
+    return '<div class="routecard" style="margin-top:8px">' + rows.join("") + '</div>';
+  }
+
+  function runSniProbe() {
+    if (!SNI_READY) { toast("当前端不支持自定义 SNI 探测"); return; }
+    var list = keptResults();
+    var ip = (val("yxSniIp") || "").trim() || (list[0] && list[0].ip) || "";
+    if (!ip) { toast("先跑一次优选，或在 IP 框里填一个 IP"); return; }
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) { toast("IP 格式不对（只支持 IPv4 字面量）"); return; }
+    var host = (val("yxSniHost") || "").trim();
+    var p = (val("yxSniPath") || "").trim();
+    var btn = el("yxSniBtn");
+    if (btn) btn.disabled = true;
+    sniStatus("正在探测 " + ip + " …");
+    NATIVE.sniProbe(ip, { host: host, path: p, timeoutMs: 6000 }).then(function (res) {
+      var out = el("yxSniOut");
+      if (out) out.innerHTML = sniResultHtml(ip, res);
+      sniStatus(res && res.cfRay ? "有 CF-Ray（附加证据，不是真 CF 判定）" : "完成：没有拿到 CF-Ray 证据");
+    }).catch(function () {
+      sniStatus("探测失败：网络错误");
+    }).then(function () {
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  function attribStatusLine(st) {
+    if (!st || st.error) return "离线归属：状态读取失败";
+    var isp = st.ispip || {};
+    var bgp = st.bgp || {};
+    function age(ms) {
+      if (ms == null) return "未建缓存";
+      var h = Math.round(ms / 3600000);
+      return h < 1 ? (Math.max(1, Math.round(ms / 60000)) + " 分钟前") : (h + " 小时前");
+    }
+    return "ispip 表 " + age(isp.ageMs) + (isp.stale ? "（已过期，等刷新）" : "") +
+      " · BGP 起源表 " + age(bgp.ageMs) + (bgp.stale ? "（已过期，等刷新）" : "") +
+      " · 规则 24h 刷新 / 7 天回退";
+  }
+
+  function renderAttribStatus(st) {
+    var line = el("yxAttribStatus");
+    if (line) line.textContent = attribStatusLine(st);
+    var detail = el("yxAttribDetail");
+    if (!detail) return;
+    if (!st || st.error) { detail.innerHTML = ""; return; }
+    var isp = st.ispip || {};
+    var bgp = st.bgp || {};
+    var ispSrc = (isp.sources || []).map(function (s) {
+      return esc(s.file) + (s.ok ? " ok" : (" 失败：" + esc(s.error || ""))) + (s.stale ? "（回退）" : "");
+    }).join(" · ");
+    var bgpSrc = (bgp.sources || []).map(function (s) {
+      return "AS" + s.asn + (s.ok ? (" " + (s.count || 0) + " 段") : (" 失败：" + esc(s.error || ""))) + (s.stale ? "（回退）" : "");
+    }).join(" · ");
+    detail.innerHTML = '<div class="routehint">ispip 文件：' + (ispSrc || "—") + '</div>'
+      + '<div class="routehint">BGP 前缀：' + (bgpSrc || "—") + '</div>';
+  }
+
+  function loadAttribStatus() {
+    if (!ATTRIB_READY) return Promise.resolve(null);
+    return NATIVE.attribStatus().then(function (st) {
+      renderAttribStatus(st);
+      return st;
+    }).catch(function () { return null; });
+  }
+
+  function refreshAttrib() {
+    if (!ATTRIB_READY) { toast("当前端不支持离线归属"); return; }
+    var btn = el("yxAttribRefreshBtn");
+    if (btn) btn.disabled = true;
+    var line = el("yxAttribStatus");
+    if (line) line.textContent = "正在拉取 ispip 与 BGP 前缀表（首次约几秒）…";
+    NATIVE.attribRefresh().then(function (res) {
+      renderAttribStatus(res && res.status ? res.status : null);
+      log("离线归属刷新：" + (res && res.ok ? "完成" : "部分失败（沿用缓存，标 stale）"), res && res.ok ? "ok" : "warn");
+    }).catch(function () {
+      if (line) line.textContent = "刷新失败：网络错误（继续用缓存）";
+    }).then(function () {
+      if (btn) btn.disabled = false;
+    });
+  }
+
+  function selfCheckAttrib() {
+    if (!ATTRIB_READY) { toast("当前端不支持离线归属"); return; }
+    var out = el("yxAttribSelf");
+    if (out) out.textContent = "正在识别本机当前出口…";
+    NATIVE.attribSelfCheck().then(function (r) {
+      if (!out) return;
+      if (!r || !r.ok) {
+        out.textContent = "自检未完成：" + esc((r && r.error) || "未知") + "（不影响国内跳归属证据）";
+        return;
+      }
+      out.innerHTML = '当前出口 ' + esc(r.egressIp) + ' → <b>' + esc(r.label || "未在 ispip 表内") + '</b>'
+        + '<span class="routehint">（ispip 表 ' + esc(r.tableState || "") + (r.stale ? " · 回退" : "") + '；这只是「本机现在走哪家」，不覆盖 traceroute 的国内跳归属）</span>';
+    }).catch(function () {
+      if (out) out.textContent = "自检失败：网络错误";
+    });
+  }
+
+  function prescreenAttrib() {
+    if (!ATTRIB_READY) { toast("当前端不支持离线归属"); return; }
+    var list = keptResults();
+    var n = Math.min(100, Math.max(1, list.length));
+    var ips = list.slice(0, n).map(function (r) { return r.ip; });
+    if (!ips.length) { toast("还没有保留名单，先跑一次优选"); return; }
+    var out = el("yxAttribPrescreen");
+    if (out) out.textContent = "正在对保留名单前 " + ips.length + " 个做起源 ASN 预筛…";
+    NATIVE.attribPrescreen(ips).then(function (res) {
+      if (!res || !res.ok) { if (out) out.textContent = "预筛失败"; return; }
+      var map = window.__yxOriginAsn || (window.__yxOriginAsn = {});
+      (res.results || []).forEach(function (x) { if (x && x.ip) map[x.ip] = x.origin || null; });
+      var s = res.summary || {};
+      if (out) {
+        out.innerHTML = '预筛完成：' + (s.total || 0) + ' 个，起源 ASN 命中精品（CN2/CUII/CMIN2/CUG）' + (s.premiumOrigin || 0)
+          + ' 个，ispip 认得国内运营商 ' + (s.domesticCarrier || 0) + ' 个，两层都未判定 ' + (s.unknown || 0) + ' 个。'
+          + '<span class="routehint">' + esc(res.note || "") + '</span>';
+      }
+      log("起源 ASN 预筛完成：" + (s.premiumOrigin || 0) + "/" + (s.total || 0) + " 命中精品 ASN（不是路径）", "info");
+      try { renderRanking(); } catch (e) { /* ignore */ }
+    }).catch(function () {
+      if (out) out.textContent = "预筛失败：网络错误";
+    });
+  }
+
+  function initAttribSection() {
+    if (!el("yxAttribPanel")) return;
+    if (!ATTRIB_READY) { el("yxAttribPanel").style.display = "none"; return; }
+    el("yxAttribPanel").style.display = "";
+    loadAttribStatus();
+    var rb = el("yxAttribRefreshBtn");
+    if (rb) rb.addEventListener("click", refreshAttrib);
+    var sb = el("yxAttribSelfBtn");
+    if (sb) sb.addEventListener("click", selfCheckAttrib);
+    var pb = el("yxAttribPreBtn");
+    if (pb) pb.addEventListener("click", prescreenAttrib);
+  }
+
+  function initSniSection() {
+    if (!el("yxSniPanel")) return;
+    if (!SNI_READY) { el("yxSniPanel").style.display = "none"; return; }
+    el("yxSniPanel").style.display = "";
+    var b = el("yxSniBtn");
+    if (b) b.addEventListener("click", runSniProbe);
   }
 
   var lastPlan = null;

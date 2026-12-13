@@ -16,6 +16,7 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const APP_JSON = path.join(__dirname, "app.json");
@@ -106,6 +107,7 @@ const app = readAppConfig();
 const runtimeIn = app.runtime && typeof app.runtime === "object" ? app.runtime : {};
 const downloadIn = app.download && typeof app.download === "object" ? app.download : {};
 const webdavIn = app.webdav && typeof app.webdav === "object" ? app.webdav : {};
+const attribIn = app.attrib && typeof app.attrib === "object" ? app.attrib : {};
 
 const runtime = {
   retryFailedThreshold: envInt("YOUXUAN_RETRY_FAILED_THRESHOLD", Number.isFinite(+runtimeIn.retryFailedThreshold) ? +runtimeIn.retryFailedThreshold : 5),
@@ -126,6 +128,8 @@ const download = {
   bytes: envInt("YOUXUAN_DOWNLOAD_BYTES", Number.isFinite(+downloadIn.bytes) ? +downloadIn.bytes : 5242880),
   shards: envInt("YOUXUAN_DOWNLOAD_SHARDS", Number.isFinite(+downloadIn.shards) ? +downloadIn.shards : 4),
   timeoutMs: envInt("YOUXUAN_DOWNLOAD_TIMEOUT_MS", Number.isFinite(+downloadIn.timeoutMs) ? +downloadIn.timeoutMs : 15000),
+  /* 1.3.18（cfnb 93686242 的 BANDWIDTH_NODE_INTERVAL，部分同步）：相邻两个 IP 下载测速之间的间隔，0 = 不节流 */
+  nodeIntervalMs: envInt("YOUXUAN_DOWNLOAD_NODE_INTERVAL_MS", Number.isFinite(+downloadIn.nodeIntervalMs) ? Math.max(0, +downloadIn.nodeIntervalMs) : 0),
 };
 
 const webdav = {
@@ -140,4 +144,19 @@ const webdav = {
   includeSecrets: envBool("YOUXUAN_WEBDAV_INCLUDE_SECRETS", !!webdavIn.includeSecrets),
 };
 
-module.exports = { paths, runtime, download, webdav, appConfigPath: APP_JSON, readAppConfig };
+/* 1.3.18 离线归属（ispip 国内跳归属 + 本地 BGP 起源 ASN 预筛）。
+   缓存目录默认在用户主目录下（不写进仓库、不进安装包），env 可换；
+   24h 刷新、7 天回退、schema 版本号在 attrib.js 里管。 */
+const attrib = {
+  cacheDir: envStr("YOUXUAN_ATTRIB_CACHE_DIR") ||
+    path.join(os.homedir(), typeof attribIn.cacheDirName === "string" && attribIn.cacheDirName ? attribIn.cacheDirName : ".youxuan-attrib-cache"),
+  ttlHours: envInt("YOUXUAN_ATTRIB_TTL_HOURS", Number.isFinite(+attribIn.ttlHours) ? +attribIn.ttlHours : 24),
+  fallbackDays: envInt("YOUXUAN_ATTRIB_FALLBACK_DAYS", Number.isFinite(+attribIn.fallbackDays) ? +attribIn.fallbackDays : 7),
+  selfCheckMinutes: envInt("YOUXUAN_ATTRIB_SELFCHECK_MINUTES", Number.isFinite(+attribIn.selfCheckMinutes) ? +attribIn.selfCheckMinutes : 30),
+  ispipBase: envStr("YOUXUAN_ATTRIB_ISPIP_BASE") || (typeof attribIn.ispipBase === "string" ? attribIn.ispipBase : "https://ispip.clang.cn/"),
+  ispipFiles: Array.isArray(attribIn.ispipFiles) ? attribIn.ispipFiles.slice() : [],
+  bgpProviders: Array.isArray(attribIn.bgpProviders) ? attribIn.bgpProviders.slice() : [],
+  bgpAsns: Array.isArray(attribIn.bgpAsns) ? attribIn.bgpAsns.slice() : [],
+};
+
+module.exports = { paths, runtime, download, webdav, attrib, appConfigPath: APP_JSON, readAppConfig };

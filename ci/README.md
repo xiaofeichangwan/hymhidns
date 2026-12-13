@@ -33,4 +33,4 @@ pwsh -File ci/windows-portable-exe.ps1   # Windows + Node 22
   已补进仓库。
 - `test/v131-overview.test.js` 与 `test/v135-n1-n9.test.js` 里写死了作者本机路径
   `/home/hatch/workspace/hymhidns-deploy/youxuan/index.html`；`ci/test.sh` 会把这个
-  路径软链到 checkout。以后把 `WEB_PATH` 改成环境变量覆盖，这段就能删。
+  路径统一从 `youxuan-desktop/config/index.js` 的 `paths` 取；需要指向别的 checkout 用 `YOUXUAN_REPO_ROOT` / `YOUXUAN_WEB_PATH`（1.3.17 起 `WEB_PATH` 只是配置层的兼容名）。

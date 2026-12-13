@@ -12,6 +12,7 @@
 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 桌面优选工具，网页版的功能来源 |
 | IPDB | https://github.com/ymyuuu/IPDB | MIT | Cloudflare IP 库（优选反代 IP / 优选官方 IP 原始列表），我们的数据源 |
 | cfnb | https://github.com/xinyitang3/cfnb | MIT | 全自动 Cloudflare 优选工具（Python），功能想法来源 |
+| sinspired/CloudflareBestIP | https://github.com/sinspired/CloudflareBestIP | GPL-3.0 | 第 5 个「思路源」（2026-12-13 Lei 批准）：起源 ASN 预筛、traceroute ASN 排序、证据分级、SNI 探测、来源注册表结构 |
 
 ## 版权红线（不可违反）
 
@@ -32,6 +33,7 @@
 | 2 | MIKASA-OPTIMIZER | https://github.com/guyue1337/MIKASA-OPTIMIZER | CC BY-NC-ND 4.0 | 下载测速数量、按下载速度 Top-N 导出、1024 精测池、四种排序、阶段统计、下载测速候选的稳定性复测、来源全量刷新改替换式写入（v1.1.1；我们做成可选、默认关） | 2026-11-26（网页版）；2026-12-03（桌面版继承） |
 | 3 | IPDB | https://github.com/ymyuuu/IPDB | MIT | 数据源：bestproxy.txt（优选反代 IP）与 bestcf.txt（优选官方 IP）作为 IP 来源页新数据源；只拉公开原始文件，不用其 API | 2026-12-03 |
 | 4 | cfnb | https://github.com/xinyitang3/cfnb | MIT | 万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签 + DNS 推送过滤、端口前置过滤、源拉取重试 | 2026-12-03 |
+| 5 | sinspired/CloudflareBestIP | https://github.com/sinspired/CloudflareBestIP | GPL-3.0 | 本地 BGP 起源 ASN 预筛（24h/7天缓存 + SHA-256 绑定）、traceroute 逐跳 ASN 与 routeTargetHit 排序、证据分级文案（入口/路径/标签分开）、自定义 SNI/Host/path + CF-Ray 404、来源注册表五分类结构（只借结构不借数据）；ProxyIP 暂缓专题、Mihomo 只借概念、解锁检测不采纳 | 2026-12-13 |
 
 ## 怎么做同步
 
@@ -40,6 +42,7 @@
    - https://github.com/guyue1337/MIKASA-OPTIMIZER/releases
    - https://github.com/ymyuuu/IPDB/releases（IPDB 无 releases、无 tags，改为看提交记录 / 原始数据文件是否更新）
    - https://github.com/xinyitang3/cfnb/releases（cfnb 同样无 releases，改为看提交记录）
+   - https://github.com/sinspired/CloudflareBestIP/releases（第 5 个思路源，2026-12-13 登记）
    - 以后新登记的项目同理。
 2. 对新版本的每个新功能逐条过一遍，判断：
    - 桌面版能不能用 → 能用就加进桌面版；
@@ -653,3 +656,40 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
   `updates.json` 保持已发版版本不变；`ci/workflow-ci-and-build.yml` 头部跟进 1.3.16
   （**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
 - **测试**：新增 `test/v1316-review.test.js`；旧用例的版本 / 徽标 / 移动复制 / `.github` 不变量断言同步跟进。
+
+### 桌面版 1.3.18 / 网页版 v39 / 安卓 1.3.6（2026-12-13，竞品五件套、离线归属与 BGP 起源、隔离池与来源注册表）
+
+- **上游检查（2026-12-13）**：CFST-GUI 仍 v2.2.8（HTML 源提取本批落地）；MIKASA 仍 v1.1.1（稳定性复测数据本批关账）；
+  IPDB 只有数据刷新；cfnb 基线 `e4674e1b` → `93686242`（3 个提交，结论「部分同步」，契约见
+  `docs/upstream-cfnb-contract.md`）；新登记 sinspired/CloudflareBestIP 作第 5 个思路源（GPL-3.0，只借思路）。
+- **竞品五件套（全端适用子集）**：初测/精测双数并列 + 口径标注（共享带宽初测仅供参考、独占带宽精测为准）；
+  注册地 vs 实际出口并列（Anycast 下 colo ≠ 注册地）；运营商标注 + 延迟方差（σ）；复测失败项独立清单 +
+  一键完整复测（只测失败 IP、不改候选池、绕过历史跳过）；条目级来源溯源（来源 + 本轮时间）。
+- **来源注册表五分类（折入五件套第 5 条）**：`config/source-registry.json` + `registry.js`，官方段 / AS209242 /
+  已知上游 / 待验 / 隔离，每条带来源时间戳；上游准入门 `admissionOf()` 挂同一张表；`ci/purity-check.mjs`
+  输出逐条 PASS/FAIL 清单（ducky 条件 1/2/3/7）。
+- **离线归属（桌面 only）**：`attrib.js` 把 ispip 国内跳归属与本地 BGP 起源 ASN 合成一个模块，三层证据分开
+  （ispip 归属 / BGP 起源 / ispip 自检当前运营商；自检不覆盖归属）；BGP 只出起源 ASN、不做逐跳归因；
+  缓存 24h / 7 天回退 / `SCHEMA_VERSION` / SHA-256 绑定，多源不同步先到先得、回退不混版本。
+- **traceroute 增强（桌面 only）**：`netroute.js` 结果带 `targetHit` / `entryAsn` / `pathAsns`（逐跳 ASN 标记），
+  `routeTargetHit` / `sortByTargetHit` 做终点命中优先排序（只改展示顺序）；全端证据分级文案把
+  入口 ASN / 路径 / 标签分开存与展示，明确「起源 ASN ≠ 路径 ASN」。
+- **自定义 SNI / Host / path + CF-Ray 404（桌面 only）**：`probe.sniProbe` 复用 WS 传输，返回
+  `evidence:"additional"`；404+CF-Ray 只说明「到了带 CF-Ray 的边缘」，反代也可能带，任何输出路径都不单独产出
+  真 CF 标签。真 CF 仍只认官方 ips-v4 或 AS209242（+ WS 探针）。
+- **CFST-GUI v2.2.8 HTML 源提取 + URL 去重**：`looksLikeHtml` / `stripHtmlToText` / `parseHtmlIpList` +
+  `normalizeUrlKey` / `importedUrlKeys`，手填链接导入时 HTML 自动转文本，同一链接成功导入过就不再重拉。
+- **cfnb 部分同步**：只跟 `BANDWIDTH_NODE_INTERVAL`（`config download.nodeIntervalMs`，默认 0 = 关，桌面/安卓
+  下载段生效，网页无下载段不适用）；权重（TCP 8 / HTTP true / JITTER 10）与 `BANDWIDTH_WORKERS 3→1` 不跟，
+  理由见契约文档（量纲不同、会破坏既有证据口径）。
+- **隔离池**：linux0922 与 luckyops/add.txt 只进隔离观察池（每条待 Lei 实线测、来源时间戳），与
+  mystvbox+vipmc838 103 条共用实测批次但永不混池；验纯 155 条 = 通过 151 + 失败 4（linux0922 的 4 个
+  `104.29.*` 不在官方段内，清单见 `ci/purity-check.mjs` 输出）。
+- **版本**：桌面 1.3.17 → 1.3.18、网页版 v38 → v39、安卓 1.3.5 → 1.3.6（versionCode 10）；
+  `updates.json` 保持已发版版本不变；`ci/workflow-ci-and-build.yml` 头部跟进 1.3.18
+  （**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
+- **未做的上游项与理由**：sinspired 的 ProxyIP 四分类（暂缓专题，真 CF 标准不降级）、Mihomo 内嵌真实代理
+  （只借概念，GPL 分发合规复杂）、流媒体解锁检测（弱相关、端点脆弱，不采纳）；其官方 CIDR 表已污染
+  （530 万 vs 官方 152 万），不采纳其官方判定。
+- **测试**：新增 `test/v1318-attrib.test.js`（离线归属 / 注册表 / SNI / routeTargetHit）与
+  `test/v1318-review.test.js`（五件套渲染层、复测入口、HTML 提取、来源表、版本与发版纪律）。

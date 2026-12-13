@@ -636,6 +636,89 @@ function wsSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/* ================= 1.3.18：自定义 SNI / Host / path 探测 + CF-Ray 404 语义 =================
+   这是 WS 探针的轻量邻居：不需要节点凭据，只做一次普通 HTTPS GET（TLS SNI = host，
+   HTTP Host = host，路径可自定义），看响应头里有没有 CF-Ray。
+
+   **证据口径（钉死）**：这一项只是「附加证据」，任何输出路径都不得单独产出「真 CF」
+   标签。真 CF 只认官方 ips-v4 段内或 AS209242（+ WS 探针）。CF-Ray 404 的语义也很窄：
+   「请求确实到了带 CF-Ray 的边缘，只是这个路径 404」——反代 IP 同样可能返回 CF-Ray，
+   所以它不能证明这个 IP 自己就是 CF 官方段内地址。 */
+const SNI_DEFAULT_HOST = "cloudflare.com";
+const SNI_DEFAULT_PATH = "/";
+const SNI_DEFAULT_TIMEOUT_MS = 5000;
+
+/** 域名收敛：只留主机名允许字符；非法就退回默认 host */
+function sanitizeSniHost(v) {
+  if (typeof v !== "string") return SNI_DEFAULT_HOST;
+  const s = v.trim().toLowerCase();
+  if (!s || s.length > 253 || !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(s) || s.indexOf("..") >= 0) return SNI_DEFAULT_HOST;
+  return s;
+}
+
+/** 普通 GET 请求（不带 Upgrade，不发任何凭据） */
+function buildSniRequest(host, path) {
+  return "GET " + path + " HTTP/1.1\r\n" +
+    "Host: " + host + "\r\n" +
+    "Connection: close\r\n" +
+    "User-Agent: youxuan-desktop/1.0\r\n\r\n";
+}
+
+/**
+ * 响应头判定（纯函数，可单测）。
+ *   cf-ray 存在 → 到了带 CF-Ray 的边缘（code cf-ray）；404 + cf-ray → cf-404-ray；
+ *   1034 → edge-restricted；403 → forbidden；其余 → http-<status>（无 CF-Ray）。
+ * 返回 {ok, code, status, cfRay, server, verdict, note}；verdict 只描述证据，不做真 CF 判定。
+ */
+function classifySniResponse(status, headers) {
+  const h = headers || {};
+  const cfRay = h["cf-ray"] || null;
+  const server = h["server"] || "";
+  const base = { status: status == null ? null : status, cfRay, server };
+  if (cfRay) {
+    if (status === 404) {
+      return { ...base, ok: true, code: "cf-404-ray", verdict: "cf-edge-404",
+        note: "404 且带 CF-Ray：请求到了带 CF-Ray 的边缘，只是这个路径不存在；反代也可能带 CF-Ray，不能单独当真 CF" };
+    }
+    return { ...base, ok: true, code: "cf-ray", verdict: "cf-edge",
+      note: "响应带 CF-Ray：请求经过了一个 CF 边缘；这只是附加证据，真 CF 仍只认官方段或 AS209242" };
+  }
+  if (status === 1034) return { ...base, ok: false, code: "edge-restricted", verdict: "edge-restricted", note: "1034：Edge IP Restricted" };
+  if (status === 403) return { ...base, ok: false, code: "forbidden", verdict: "forbidden", note: "403：被拒绝" };
+  return { ...base, ok: false, code: "http-" + (status == null ? "none" : status), verdict: "no-cf-ray",
+    note: "没有 CF-Ray：不能证明请求经过 Cloudflare" };
+}
+
+/**
+ * 一次自定义 SNI / Host / path 探测：TCP 连 ip:port → TLS（SNI=host）→
+ * GET path → 读响应头即判定。
+ * opts: {host=cloudflare.com, path=/, port=443, timeoutMs=5000}
+ * 返回 {ok, code, status, cfRay, server, ms, host, path, verdict, note, evidence:"additional"}
+ * deps.wsTransport 可注入（与 wsProbe 同一注入点，测试不需要真网络）。
+ */
+async function sniProbe(ip, opts, deps) {
+  const o = opts || {};
+  const port = clampInt(o.port, 443, 1, 65535);
+  const timeoutMs = clampInt(o.timeoutMs, SNI_DEFAULT_TIMEOUT_MS, 100, 30000);
+  const host = sanitizeSniHost(o.host);
+  const p = sanitizeWsPath(o.path);
+  const start = Date.now();
+  const request = buildSniRequest(host, p);
+  const transport = (deps && deps.wsTransport) || defaultWsTransport;
+  let res;
+  try {
+    res = await transport(ip, port, { sni: host, path: p, request, key: null, timeoutMs });
+  } catch (e) {
+    const code = (e && typeof e.code === "string" && e.code) ||
+      (e && typeof e.message === "string" && e.message) || "unknown-error";
+    return { ok: false, code, status: null, cfRay: null, server: "", ms: Date.now() - start, host, path: p, verdict: "error",
+      note: "探测失败，不能据此判断该 IP 是否 CF", evidence: "additional" };
+  }
+  const ms = Date.now() - start;
+  const c = classifySniResponse(res && res.status, res && res.headers);
+  return { ...c, ms, host, path: p, evidence: "additional" };
+}
+
 /**
  * 批量 WS 握手探测：对 ips 逐个做 wsProbe。
  * opts 除 wsProbe 的字段外还可传 {concurrency, startIntervalMs}（只供测试调小；
@@ -710,6 +793,12 @@ module.exports = {
   /* WS 握手探测（阶段一第 1 项） */
   wsProbe,
   wsProbeBatch,
+  sniProbe,
+  classifySniResponse,
+  buildSniRequest,
+  sanitizeSniHost,
+  SNI_DEFAULT_HOST,
+  SNI_DEFAULT_PATH,
   classifyWsResponse,
   buildWsHandshakeRequest,
   defaultWsTransport,

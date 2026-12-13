@@ -469,7 +469,7 @@
         <div class="shade"></div>
         <div class="inner">
           <div class="kicker"><span id="kickerGlobe"></span><span>Cloudflare 多地区 IP 优选 · 浏览器本地实测</span></div>
-          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.17 · 基于网页版 v38</span></h1>
+          <h1>在线优选 <span id="verBadge" style="font-size:.45em;vertical-align:middle">桌面版 v1.3.18 · 基于网页版 v39</span></h1>
           <p class="sub">多来源聚合候选池，七个地区独立优选；延迟和抖动都在你这台设备上实测，按综合质量排序。</p>
           <div class="pills">
             <span class="pill">本地真实测速</span>
@@ -626,6 +626,7 @@
         <p class="sub2">各源上次成功 / 新鲜度 / 失败原因。失败不刷新“上次成功”；过期只告警，不摘除、不影响候选池。新鲜度阈值按各源实测更新节奏定（IPDB 6 小时、DustinWin 72 小时、微测网 12 小时、CloudFlareYes 7 天；节奏未知的源不判）。</p>
         <div id="srcHealthList" style="margin-top:4px"></div>
       </section>
+      <div id="registryPanel" style="display:none;margin:12px 0"></div>
     </div>
 
     <!-- ======= 反代 IP ======= -->
@@ -792,11 +793,46 @@
         </div>
         <div id="yxRouteOut"></div>
       </div>
+      <section class="panel" id="yxSniPanel" style="margin:12px 0;padding:14px 16px;display:none">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">
+          <b>自定义 SNI / Host / path 探测（附加证据）</b>
+          <span class="routehint">CF-Ray 404 只说明请求到了带 CF-Ray 的边缘（反代也可能带），不能单独判定真 CF</span>
+        </div>
+        <div class="rctrl" style="margin-top:8px">
+          <label class="routehint" for="yxSniIp">IP</label>
+          <input type="text" id="yxSniIp" placeholder="留空 = 保留名单第 1 个" style="width:170px" aria-label="要做 SNI 探测的 IP" />
+          <label class="routehint" for="yxSniHost">SNI/Host</label>
+          <input type="text" id="yxSniHost" value="cloudflare.com" style="width:180px" aria-label="SNI 与 Host 头" />
+          <label class="routehint" for="yxSniPath">path</label>
+          <input type="text" id="yxSniPath" value="/" style="width:150px" aria-label="请求路径" />
+          <button type="button" class="btn" id="yxSniBtn">探测</button>
+          <span class="routehint" id="yxSniStatus"></span>
+        </div>
+        <div id="yxSniOut"></div>
+      </section>
+      <section class="panel" id="yxAttribPanel" style="margin:12px 0;padding:14px 16px;display:none">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">
+          <b>离线归属与 BGP 起源 ASN（桌面专属）</b>
+          <span class="routehint">三层证据分开存：ispip 国内跳归属 / BGP 起源 ASN / ispip 自检当前运营商；自检不覆盖归属</span>
+        </div>
+        <p class="routehint" style="margin:8px 0 0">ispip 表（ispip.clang.cn 分运营商 CIDR）给 traceroute 国内跳补运营商归属；BGP 前缀索引（RIPEstat 主、IPVerse 备）只回答「这个 IP 的前缀由哪个 AS 公告」，<b>不做逐跳归因</b>。缓存 24 小时、失败回退 7 天，sha256 绑定防串源。</p>
+        <div class="rctrl" style="margin-top:8px">
+          <button type="button" class="btn" id="yxAttribRefreshBtn">刷新归属表</button>
+          <button type="button" class="btn" id="yxAttribSelfBtn">自检当前运营商</button>
+          <button type="button" class="btn" id="yxAttribPreBtn">起源 ASN 预筛保留名单</button>
+          <span class="routehint" id="yxAttribStatus">正在读取缓存状态…</span>
+        </div>
+        <div id="yxAttribDetail" style="margin-top:6px"></div>
+        <div class="routehint" id="yxAttribSelf" style="margin-top:6px"></div>
+        <div class="routehint" id="yxAttribPrescreen" style="margin-top:6px"></div>
+      </section>
       <div id="rankingEmpty" class="empty-panel">
         <p>还没有测速结果。先去总览跑一次优选。</p>
         <button type="button" class="btn grad" data-goto="overview" style="margin-top:16px">去总览</button>
       </div>
       <div id="rankingGroups" style="display:flex;flex-direction:column;gap:16px"></div>
+      <div id="failPanel" style="display:none;margin-top:16px"></div>
+      <div id="evidencePanel" style="display:none;margin-top:16px"></div>
       <div id="edgeRanking" style="display:none;margin-top:16px"></div>
     </div>
 
@@ -1694,7 +1730,7 @@ var lineInfo = null;
 var sampleCount = 100;
 var assets = [];
 var runs = [];
-/* v30 边缘池：3 次探测里失败 1 次的 IP 先存这里，下一轮优选强制重测（精测多测 2 次）；
+/* 边缘池：3 次探测里失败 1 次的 IP 先存这里，下一轮由边缘区单独重测 5 次（1.3.17 起不再混进主力候选；旧 v30「精测多测 2 次」已删）；
    元素 {ip, region, att, fail, samples, at, edgePromoted}，随设置一起存进 localStorage，最多 200 条 */
 var edgePool = [];
 /* 1.3.17（P0-2）：本轮边缘区展示行（晋升 / 淘汰 / 新入池），只用于渲染，不进 results */
@@ -2505,6 +2541,7 @@ function goTab(key){
   window.scrollTo(0,0);
   if(key==="export") renderExport();
   if(key==="ranking") renderRanking();
+  if(key==="sources") renderRegistryPanel();
   if(key==="sources" && !cfState.cidrs && !cfState.loading) refreshLibrary();
   if(key==="proxy"){
     renderProxy();
@@ -3446,6 +3483,9 @@ function fetchWithRetry(url, ms, retries, delayMs){
   }
   return tryOnce();
 }
+/* 拉取链（实际行为，O-8 对齐）：raw.githubusercontent.com 地址先试 jsDelivr 镜像、再试原地址；
+   每一跳最长 10 秒、失败重试 1 次（间隔 600ms）；整条链另有 45 秒总上限（Promise.race）；
+   某一跳 429 时不重试同一地址，直接轮换下一跳并记日志。 */
 function fetchChain(urls, ms){
   var list=[], seen={};
   function push(u){ if(u && !seen[u]){ seen[u]=true; list.push(u); } }
@@ -4222,16 +4262,60 @@ function fetchQualityLive(){
     });
   });
 }
+/* 1.3.18（CFST-GUI v2.2.8 的「HTML 源提取 + URL 去重」想法，代码原创）：
+   很多社区源给的是一张 HTML 页面而不是纯文本：页面里既有一行一个 IP 的表格，也有导航、
+   脚本、广告里的数字。这里先剥 script/style 与标签，再交给 parsePoolText——解析、地区标注、
+   去重都走现有那一套，不另起一套。
+   URL 去重：同一个链接（忽略大小写 / 尾斜杠 / 协议差异）成功拉过一次就不再重复拉，
+   避免同一个源被反复导入把池子灌满重复项。 */
+function looksLikeHtml(text){
+  var s=String(text==null? "" : text).slice(0,2000).toLowerCase();
+  return /<(!doctype\s+html|html|head|body|table|div|ul|li)\b/.test(s);
+}
+function stripHtmlToText(html){
+  var s=String(html==null? "" : html);
+  s=s.replace(/<script\b[\s\S]*?<\/script>/gi, " ").replace(/<style\b[\s\S]*?<\/style>/gi, " ");
+  s=s.replace(/<!--[\s\S]*?-->/g, " ");
+  s=s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(tr|p|div|li|table|h[1-6])>/gi, "\n");
+  s=s.replace(/<[^>]+>/g, " ");
+  s=s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"').replace(/&#(\d{2,5});/g, function(_,n){ try{ return String.fromCharCode(+n); }catch(e){ return " "; } });
+  return s;
+}
+function parseHtmlIpList(html){
+  var p=parsePoolText(stripHtmlToText(html));
+  p.html=true;
+  return p;
+}
+function normalizeUrlKey(u){
+  var s=String(u==null? "" : u).trim();
+  if(!s) return "";
+  try{
+    var x=new URL(s);
+    var path=(x.pathname||"/").replace(/\/+$/, "") || "/";
+    return (x.host+path+(x.search||"")).toLowerCase();
+  }catch(e){ return s.toLowerCase(); }
+}
+var importedUrlKeys={}; /* 本会话已成功导入过的链接（成功才记，失败可重试） */
 function fetchRemote(key, label, url, fallbacks){
   if(busyKey) return Promise.resolve();
+  var ukey=normalizeUrlKey(url);
+  if(ukey && importedUrlKeys[ukey]){
+    srcNotice=label+" 这个链接已经导入过了（同一链接不重复拉取；要重拉先刷新页面或换链接）";
+    log("跳过重复链接："+label+"（"+ukey+"）", "info");
+    renderSources();
+    return Promise.resolve();
+  }
   busyKey=key; srcNotice=null; renderSources();
   var urls=[url].concat(fallbacks||[]);
   var mir=ghMirror(url); if(mir) urls.push(mir);
   return fetchChain(urls, 15000).then(function(text){
-    var parsed=parsePoolText(text);
+    /* 1.3.18：HTML 页面自动转文本后再解析（不另起解析器，走同一套 parsePoolText） */
+    var parsed=looksLikeHtml(text)? parseHtmlIpList(text) : parsePoolText(text);
     var entries=parsed.entries;
     if(parsed.cidrs.length) entries=entries.concat(expandCidrList(parsed.cidrs, sampleCount));
+    if(ukey && entries.length) importedUrlKeys[ukey]=Date.now();
     busyKey=null;
+    if(parsed.html) log(label+"：识别为 HTML 源，已剥标签后提取（"+entries.length+" 个候选）", "info");
     mergeEntries(key, label, entries, parsed.invalid, parsed.invalidV6||0, parsed.netZero||0);
   }).catch(function(e){
     busyKey=null;
@@ -4463,10 +4547,31 @@ function batchRuntimeCfg(){
   return {retryFailedThreshold:(isFinite(th)&&th>=0)? th : 5, autoRetryMaxRounds:(isFinite(mx)&&mx>=0)? mx : 1,
     autoInspect:(c.autoInspect && typeof c.autoInspect==="object")? c.autoInspect : null};
 }
+var retestScopeIps=null; /* 1.3.18：复测失败项的临时范围（IP 列表），runTest 用完即清 */
+var retestBypassHistory=false; /* 复测失败项时绕过「历史连续差跳过」——这些 IP 本来就刚失败过 */
+function retestFailedRows(){
+  var rows = (typeof failRowsOf==="function")? failRowsOf(results) : [];
+  if(!rows.length){ toast("本轮没有失败项"); renderFailPanel(); return; }
+  if(typeof runningNow==="function" && runningNow()){ toast("正在跑，等这一轮结束再复测"); return; }
+  retestScopeIps = rows.map(function(r){ return r.ip; });
+  runTest();
+}
+window.__yxRetestFailed = retestFailedRows;
 function runTest(){
   if(runningNow()){ if(abortCtrl) abortCtrl.abort(); return; }
   showFormError(null);
   var entries=poolEntries();
+  /* 1.3.18：复测失败项（独立入口）——本轮只测失败清单里的 IP，走完整流程；
+     不动用户的候选池，测完自动清掉临时范围。 */
+  var retestScope = retestScopeIps;
+  retestScopeIps = null;
+  if(retestScope && retestScope.length){
+    entries = retestScope.map(function(ip){ return {ip:ip, region:null, carrier:null, port:null}; });
+    retestBypassHistory = true;
+    log("复测失败项：本轮只测 " + entries.length + " 个失败 IP（走完整流程，不改候选池、不看历史跳过）", "warn");
+  } else {
+    retestBypassHistory = false;
+  }
   var scannedAll=entries.length;
   /* v31 合并：候选池为空时不再让用户先去「IP 来源」手动拉，直接自动拉一遍精选源再开测 */
   if(!entries.length){ autoLoadDefaultSources(); return; }
@@ -4486,7 +4591,7 @@ function runTest(){
      候选自带端口优先；没写端口的用这里选的端口；都没有按 443。 */
   var ownPortN=targets.filter(function(e){ return normalizePort(e && e.port); }).length;
   log("端口口径：候选自带端口优先；没写端口的按 "+(pf>0? pf : 443)+" 测"+(ownPortN? ("（本轮自带端口 "+ownPortN+" 个）") : ""), "info");
-  var skipInfo=skipBadHistory(targets);
+  var skipInfo=retestBypassHistory? {kept:targets, skipped:[]} : skipBadHistory(targets);
   if(skipInfo.skipped.length){ targets=skipInfo.kept; log("跳过 "+skipInfo.skipped.length+" 个历史连续差的 IP（最近一轮 100% 丢包或连续两轮都死，30 天内不再重复测）", "info"); }
   /* 1.3.17（P0-2）：边缘池不再强制塞进主力候选——粘 15 条就是 15 条候选。
      池内 IP 本轮单独跑一轮重测，结果只进「边缘区」，不进 results / Top N / 导出。 */
@@ -5652,6 +5757,8 @@ function renderProgRegions(){
 
 /* ================= 渲染：排名 ================= */
 var SORT_HINTS = {quality:"延迟 + 抖动惩罚", latency:"只看中位延迟", speed:"按反代榜单的逐 IP 实测下载速度从高到低（浏览器测不了逐 IP 下载，只有榜单里有实测值的 IP 参与速度排序，没有数据的排后面按综合质量）", loss:"按本轮探测丢包率从低到高（失败次数 / 总探测次数；浏览器分不清失败是 IP 不通、网络抖动还是超时，只是相对比较，不是标准 ICMP 丢包率，没有探测记录的排后面）"};
+/* 1.3.18：来源注册表摘要（桌面版优先用 preload 的完整表；安卓/网页用这份摘要） */
+var __yxRegistrySummary = {"generatedAt":"2026-12-13T10:45:00+08:00","table":[{"key":"official","label":"官方段","note":"Cloudflare 官方 ips-v4 / ips-v6","count":15,"at":"2026-12-13T10:45:00+08:00"},{"key":"as209242","label":"AS209242","note":"Spectrum 段，与官方段并列","count":1,"at":"2026-12-13T10:45:00+08:00"},{"key":"known","label":"已知上游","note":"已接入 QUALITY_SOURCES","count":18,"at":"2026-12-13T10:45:00+08:00"},{"key":"pending","label":"待验","note":"候选源，未过闸","count":2,"at":"2026-12-13T10:45:00+08:00"},{"key":"isolated","label":"隔离","note":"等 Lei 实线测，永不与正式池混池","count":155,"at":"2026-12-13T10:45:00+08:00"}],"isolated":[{"label":"linux0922（隔离观察池）","status":"pending-line-test","at":"2026-12-13T10:45:00+08:00","note":"不直接入正式池；与 mystvbox+vipmc838 103 条共用实测批次但永不混池。","count":15,"countV6":0},{"label":"luckyops/add.txt（隔离观察池）","status":"pending-line-test","at":"2026-12-13T10:45:00+08:00","note":"同上：先隔离，Lei 实线测通过才谈正式池。","count":59,"countV6":0},{"label":"mystvbox + vipmc838 103 条（隔离观察池）","status":"pending-line-test","at":"2026-12-13T10:45:00+08:00","note":"ducky 2026-12-09 接纳；v4 81 + v6 22，均在官方段内，待 Lei 实线测延迟与 WS 可用性；与 2026-12-06 未落地 +768 对账后再谈正式池。","count":81,"countV6":22}]};
 var SORT_NAMES = {quality:"综合评分", latency:"低延迟", speed:"高下载", loss:"低丢包"};
 function latClass(ms){ return ms<=200?"":(ms<=500?" mid":" bad"); }
 function isSaved(ip){ return assets.some(function(a){return a.ip===ip;}); }
@@ -5789,11 +5896,12 @@ function resultRow(r, i, dlHtml, showParts, usableMed){
   var saved=isSaved(r.ip);
   var latHtml = (r.ok && r.avg!=null)? '<span class="lat'+latClass(r.avg)+'">'+r.avg+' ms</span>' : '<span class="lat bad">超时</span>';
   var tag = r.region? '<span class="rtag">'+flagImg(r.region,18,12)+esc(r.region)+" "+esc(regionName(r.region))+(r.geo && r.geo.city? (" · "+esc(r.geo.city)) : "")+"</span>" : (r.geo && r.geo.cc? geoTagHtml(r.geo) : "");
-  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+linePoolTagsHtml(r)+nativeTagsHtml(r)+"</span>"
+  return '<li><span class="rank">'+(i+1)+'</span><span class="mid"><span class="ipline"><span class="ip">'+esc(r.ip)+"</span>"+(dlHtml||"")+lossHtml(r)+portTagHtml(r)+qualTagsHtml(r, usableMed)+wsCodeTagHtml(r)+stabTagHtml(r)+stackHtml(r)+tag+lineTagsHtml(r)+linePoolTagsHtml(r)+nativeTagsHtml(r)+dualMetricsHtml(r)+varTagHtml(r)+registrationVsEgressHtml(r)+sourceProvenanceHtml(r)+"</span>"
     +(samples?('<span class="samples" style="display:block">'+esc(samples)+"</span>"):"")
     +((showParts && r.avg!=null)?('<span class="samples" style="display:block">'+esc(scorePartsText(r))+"</span>"):"")
     +"</span>"+latHtml
     +((typeof window!=="undefined" && window.__yxRouteReady && r.ip)? '<button type="button" class="iconbtn" data-route="'+esc(r.ip)+'" aria-label="验 '+esc(r.ip)+' 的去程路由" title="验去程路由（本机 → 该 IP）">'+ICONS.route+"</button>" : "")
+    +'<button type="button" class="iconbtn" data-evidence="'+esc(r.ip)+'" aria-label="查看 '+esc(r.ip)+' 的证据分级" title="证据分级：入口 ASN / 路径 ASN / 起源 ASN / 标签分开显示（不会把起源 ASN 当路径）">证</button>'
     +'<button type="button" class="iconbtn" data-copy="'+esc(copyAddrOf(r))+'" aria-label="复制 '+esc(copyAddrOf(r))+'（是否带端口看导出页设置）" title="复制 '+esc(copyAddrOf(r))+'（带不带端口按导出页「复制带端口」设置）">'+ICONS.copy+"</button>"
     +'<button type="button" class="iconbtn'+(saved?" saved":"")+'" data-save="'+esc(r.ip)+'" data-region="'+esc(r.region||(r.geo?r.geo.cc:"")||"")+'" data-lat="'+(r.avg==null?"":r.avg)+'" aria-label="收藏 '+esc(r.ip)+'" aria-pressed="'+saved+'">'+ICONS.heart(saved)+"</button></li>";
 }
@@ -5809,6 +5917,10 @@ function bindRowButtons(scope){
       if(typeof window.__yxTraceRoute!=="function"){ toast("当前端不支持原生路由追踪"); return; }
       window.__yxTraceRoute(b.getAttribute("data-route"));
     });
+  });
+  /* 1.3.18：证据分级（入口 ASN / 路径 / 起源 ASN 分开显示） */
+  scope.querySelectorAll("[data-evidence]").forEach(function(b){
+    b.addEventListener("click", function(){ renderEvidencePanel(b.getAttribute("data-evidence")); });
   });
   scope.querySelectorAll("[data-save]").forEach(function(b){
     b.addEventListener("click", function(){
@@ -5920,9 +6032,11 @@ function renderRanking(){
   $("rankingSub").textContent += " 1.3.15 起下载测速通过的候选会再做短期延迟复测（默认 1 轮，桌面版页可设 0–5 轮，0 = 关），行内「稳定 x%」= 复测成功轮数 / 总轮数，只作参考，不参与保留名单与排序；结果行上的复制按钮默认带端口（IP:端口，条目没自带端口就用导出页的默认端口）。";
   $("rankingSub").textContent += " 行内「丢包 x%」是本轮探测失败次数 / 总探测次数（首轮 1 次 + 精测 2 次（边缘重测的再加 2 次）），只是本机本网络下的相对比较，不是标准 ICMP 丢包率；没有探测记录的显 —。";
   $("rankingSub").textContent += " 行内「推荐 / 可用」是 v30 两级标签：可用 = WS 握手通过且 0 失败、通过真 CF 校验（官方段前缀或机房标识），没有 WS 结果时按 3 次采样 0 失败 + 真 CF 校验（弱校验）；推荐 = 可用且延迟不高于同地区可用组的中位数；没有通过真 CF 校验的标「未验证真 CF」，不进推荐榜；WS 握手未通过的标「WS 未通过」；3 次里失败 1 次的进「边缘」池，下轮补测 2 次。WS 握手探测是桌面版专属（下载段之后对保留名单前 30 个做，SNI=隧道域名）。边缘池重测通过的 IP 会保留，但因 5 次里有 1 次失败，不标「可用」。行内还会显示 WS 握手返回码（如 WS rate-limited / WS tunnel-error），只作展示：429 是限流、503/504 是隧道过载，都不记 IP 失败，也不参与「可用」判定。";
+  $("rankingSub").textContent += " 1.3.18 起行内多三组数：初测（TCP 建连 / 首次握手，共享带宽，仅供参考）与精测（逐 IP 下载实测，独占带宽，以这个为准）并列；「注册地 ⇄ 实际出口」把第三方归属库记的地址和 /cdn-cgi/trace 读到的 colo 分开写（任播下两者不一样是正常的）；「σ」是本轮延迟样本的标准差（方差列，样本 < 2 不显示）。每行还有一个「来源」标签（条目级溯源：哪个源 + 本轮时间）和一个「证」按钮（证据分级：入口 ASN / 路径 ASN / 起源 ASN / 标签分开存、分开展示——起源 ASN ≠ 路径 ASN，任何一层都不能单独证明真 CF）。失败项在本页下方有独立清单与一键完整复测。";
+  renderFailPanel();
   var groups=computeGroups(results, selectedRegions, keep, cap, sortMode);
   $("rankingEmpty").classList.toggle("hidden", groups.length>0);
-  if(!groups.length){ $("resultFilters").innerHTML=""; $("rankingGroups").innerHTML=""; return; }
+  if(!groups.length){ renderFailPanel(); $("resultFilters").innerHTML=""; $("rankingGroups").innerHTML=""; return; }
   if(carrierFilter!=="ALL"){
     groups=groups.map(function(g){
       return {key:g.key, name:g.name, included:g.included, avgLatency:g.avgLatency,
@@ -5964,6 +6078,223 @@ function renderRanking(){
   });
   $("rankingGroups").innerHTML=html;
   bindRowButtons($("rankingGroups"));
+}
+
+/* ================= 1.3.18：竞品 5 件套（呈现层，全端共用） =================
+   1) 初测 / 精测双数并列 + 口径标注：共享带宽初测仅供参考、独占带宽精测为准；
+   2) 注册地 vs 实际出口并列（Anycast 下 colo 与注册地不是一回事）；
+   3) 运营商 + 延迟方差列；
+   4) 复测失败项独立入口（失败清单 + 一键完整复测）；
+   5) 条目级来源溯源（来源 + 时间）。
+   全部只做展示，不改保留名单、排序与导出判定。 */
+
+/* 延迟方差 σ：本轮有效延迟样本的样本标准差（分母 n−1）；< 2 个样本返回 null。
+   与狩猎记录表的抖动同口径（那边是 (IP,线路,时段) 最近 10 次窗口，这里是本轮全部样本）。 */
+function varianceOf(r){
+  var s=(r && Array.isArray(r.samples))? r.samples.filter(function(n){ return typeof n==="number" && isFinite(n); }) : [];
+  if(s.length<2) return null;
+  var m=0; s.forEach(function(n){ m+=n; }); m/=s.length;
+  var v=0; s.forEach(function(n){ v+=(n-m)*(n-m); }); v/=(s.length-1);
+  return Math.round(Math.sqrt(v)*10)/10;
+}
+function varTagHtml(r){
+  var sd=varianceOf(r);
+  if(sd==null) return "";
+  return '<span class="rtag" style="border-color:rgba(148,163,184,.45);color:var(--dim)" title="延迟方差 σ：本轮所有有效延迟样本的样本标准差（分母 n−1），样本少于 2 个不显示。只描述本机本网络下的抖动，不是线路 SLA">'+esc("σ "+sd+" ms · 方差")+'</span>';
+}
+/* 初测：TCP 建连 / 首次握手延迟；精测：逐 IP 下载实测速度。两个数并列，口径写清楚。 */
+function initialLatencyOf(r){
+  if(r && typeof r.tcp==="number" && isFinite(r.tcp)) return { v:r.tcp, src:"TCP 建连" };
+  if(r && Array.isArray(r.samples) && r.samples.length && typeof r.samples[0]==="number") return { v:r.samples[0], src:"首次握手" };
+  return null;
+}
+function preciseSpeedOf(r){
+  if(r && typeof r.dl==="number" && isFinite(r.dl) && r.dl>0) return { v:r.dl, src:"逐 IP 下载实测" };
+  var px=(typeof pxSpeedOf==="function")? pxSpeedOf(r && r.ip) : null;
+  if(typeof px==="number" && isFinite(px) && px>0) return { v:px, src:"榜单实测" };
+  return null;
+}
+function dualMetricsHtml(r){
+  var a=initialLatencyOf(r), b=preciseSpeedOf(r);
+  if(!a && !b) return "";
+  var out="";
+  if(a) out+='<span class="rtag" title="'+esc("共享带宽初测： "+a.src+"，只作参考——同一时刻的共享带宽会被同机其它任务占用，波动大")+'">'+esc("初测 "+a.v+" ms · 共享带宽")+"</span>";
+  if(b) out+='<span class="rtag" style="border-color:rgba(52,211,153,.5);color:var(--good)" title="'+esc("独占带宽精测： "+b.src+"，同一 IP 单独拉满下载；以这个数为准")+'">'+esc("精测 "+Math.round(b.v*10)/10+" Mbps · 独占带宽")+"</span>";
+  return out;
+}
+/* 注册地 vs 实际出口：注册地来自第三方 IP 归属库（国家/城市），实际出口是 /cdn-cgi/trace 读到的 colo。
+   Cloudflare 是任播，注册地 ≠ 落地机房，所以两个都写出来，不合并成一个数。 */
+function egressColoOf(r){
+  if(r && r.colo) return r.colo;
+  try{
+    if(window.__yxNativeMeta && window.__yxNativeMeta[r.ip] && window.__yxNativeMeta[r.ip].colo) return window.__yxNativeMeta[r.ip].colo;
+  }catch(e){ /* ignore */ }
+  var px=(typeof pxColoOf==="function")? pxColoOf(r && r.ip) : null;
+  return px || null;
+}
+function registryPlaceOf(r){
+  var cc=(r && r.region) || (r && r.geo && r.geo.cc) || "";
+  var city=(r && r.geo && r.geo.city) || "";
+  if(!cc) return null;
+  return { cc:cc, text:regionName(cc)+(city? (" · "+city) : "") };
+}
+function registrationVsEgressHtml(r){
+  var reg=registryPlaceOf(r), colo=egressColoOf(r);
+  if(!reg && !colo) return "";
+  var tip="注册地 = 第三方 IP 归属库记的地址（国家级较可信、城市仅供参考）；实际出口 = 本次探测 /cdn-cgi/trace 读到的 colo（Cloudflare 边缘机房代码）。Cloudflare 是任播网络，注册地 ≠ 实际落地机房，两个数不一样是正常的，不改变分组与名次。";
+  var text = (reg? ("注册地 "+reg.text) : "注册地 未知") + " ⇄ " + (colo? ("实际出口 "+colo) : "实际出口 未知");
+  return '<span class="rtag" style="border-color:rgba(96,165,250,.45);color:#93c5fd" title="'+esc(tip)+'">'+esc(text)+"</span>";
+}
+/* 条目级来源溯源：这个 IP 是从哪个源进的池子 + 本轮时间。来源未知写「候选池」，不编造来源。 */
+function currentRunAtText(){
+  if(typeof runs!=="undefined" && Array.isArray(runs) && runs.length){
+    var at=runs[0] && runs[0].at;
+    var d=(at instanceof Date)? at : new Date(at);
+    if(d && !isNaN(d.getTime())) return d.toLocaleString("zh-CN",{hour12:false});
+  }
+  return "";
+}
+function sourceProvenanceHtml(r){
+  if(!r || !r.ip) return "";
+  var label=(typeof sourceLabelOf==="function")? sourceLabelOf(r.ip) : "候选池";
+  var at=currentRunAtText();
+  var tip="条目级溯源：来源键是拉取这个 IP 的源（没有记录时写候选池）；时间是本轮结果定版时间。用来回溯坏源，不影响名次。";
+  return '<span class="rtag" style="border-color:rgba(148,163,184,.35);color:var(--dim)" title="'+esc(tip)+'">'+esc("来源 "+label+(at? (" · "+at) : ""))+"</span>";
+}
+/* ================= 1.3.18：证据分级（全端，入口 ASN / 路径 / 标签分开存与展示） =================
+   口径钉死：入口 ASN ≠ 路径 ASN ≠ 起源 ASN。
+   - 入口 ASN：路径上第一个公网跳的 ASN（本机接入侧，可能是你家宽带运营商）；
+   - 路径 ASN：traceroute 逐跳 ASN（只有桌面版验过路由才有）；
+   - 起源 ASN：BGP 公告这个 IP 前缀的 AS（attrib.js 本地索引，只有桌面版）；
+   - 标签：按 IP 归属 ASN / 来源分线打的「优质线路」「来源分线」这类说明。
+   四件事分开存、分开展示；谁都不能单独证明「真 CF」（真 CF 只认官方段或 AS209242 + WS 探针）。 */
+function evidenceOf(r){
+  if(!r || !r.ip) return null;
+  var rr=(window.__yxRouteResults && window.__yxRouteResults[r.ip]) || null;
+  var origin=(window.__yxOriginAsn && window.__yxOriginAsn[r.ip]) || null;
+  var asn=resultAsn(r);
+  var info=premiumInfoOf(asn);
+  return {
+    ip:r.ip,
+    hasRoute:!!(rr && rr.ok),
+    entry:(rr && rr.ok && rr.entryAsn)? rr.entryAsn : null,
+    path:(rr && rr.ok && Array.isArray(rr.pathAsns))? rr.pathAsns : [],
+    targetHit:!!(rr && rr.ok && rr.targetHit),
+    origin:origin || null,
+    tag:{ asn:asn||"", premium:info? {short:info.short, line:info.line} : null, carrierTag:(typeof carrierTagKey==="function")? carrierTagKey(r) : null },
+    source:{ label:(typeof sourceLabelOf==="function")? sourceLabelOf(r.ip) : "候选池", at:currentRunAtText() },
+  };
+}
+function routeAsnText(list){
+  return (list||[]).map(function(h){ return "#"+h.idx+" "+(h.ip||"")+" "+(h.asn? ("AS"+h.asn+(h.label? (" "+h.label) : "")) : (h.label? (h.label+"（网段/名称推断）") : "未判定")); }).join(" · ");
+}
+function evidenceHtml(r){
+  var e=evidenceOf(r);
+  if(!e) return "";
+  var entry = e.entry? ("#" + e.entry.idx + " " + e.entry.ip + " · AS" + e.entry.asn + (e.entry.label? (" " + e.entry.label) : "")) : (e.hasRoute? "路径上没有可判定的公网 ASN" : "未验路由（桌面版点行内路由按钮才有）");
+  var path = e.path.length? routeAsnText(e.path) : (e.hasRoute? "逐跳 ASN 全部未判定" : "未验路由");
+  var origin = e.origin? ("AS" + e.origin.asn + (e.origin.label? (" " + e.origin.label) : "") + " ← 前缀 " + e.origin.prefix + (e.origin.stale? "（缓存回退）" : "")) : "本地 BGP 索引未判定（桌面版首次使用会拉前缀表）";
+  var tag = (e.tag.premium? ("优质线路 " + e.tag.premium.short + " · " + e.tag.premium.line) : (e.tag.asn? ("归属 ASN " + e.tag.asn) : "没有 ASN 标签")) + (e.tag.carrierTag? (" · 来源分线 " + e.tag.carrierTag) : "");
+  var box='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px';
+  var cell='border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.02);font-size:12.5px;line-height:1.6';
+  return '<section class="panel" style="padding:14px 16px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">'
+    +'<b>证据分级 · '+esc(e.ip)+'</b><span style="font-size:12px;color:var(--dim)">入口 ASN ≠ 路径 ASN ≠ 起源 ASN；四层分开存、分开显示</span></div>'
+    +'<div style="'+box+'">'
+    +'<div style="'+cell+'"><b>① 入口 ASN</b><br>'+esc(entry)+'<br><span style="color:var(--dim)">本机接入侧第一个公网跳，不是目标</span></div>'
+    +'<div style="'+cell+'"><b>② 路径 ASN（逐跳）</b><br>'+esc(path)+'<br><span style="color:var(--dim)">终点'+(e.targetHit? "已到达" : "未到达")+'；只有 nexttrace 自带逐跳 ASN 才有</span></div>'
+    +'<div style="'+cell+'"><b>③ 起源 ASN（BGP）</b><br>'+esc(origin)+'<br><span style="color:var(--dim)">只说明这个前缀由谁公告，不是路径</span></div>'
+    +'<div style="'+cell+'"><b>④ 标签 / 溯源</b><br>'+esc(tag)+'<br><span style="color:var(--dim)">来源 '+esc(e.source.label+(e.source.at? (" · "+e.source.at) : ""))+'</span></div>'
+    +'</div><p style="margin:10px 0 0;font-size:12px;color:var(--dim)">真 CF 仍只认官方 ips-v4 段内或 AS209242（WS 握手探针为金标准）；自定义 SNI / CF-Ray 404 只是附加证据，任何一层都不能单独产出「真 CF」标签。</p></section>';
+}
+/* 失败清单：联系不上的 + 有丢包的都列出来（失败项独立入口），一键完整复测只测这些 IP。 */
+function failRowsOf(list){
+  return (Array.isArray(list)? list : []).filter(function(r){ return r && r.ip && (!r.ok || (typeof r.fail==="number" && r.fail>0)); });
+}
+function renderFailPanel(){
+  var box=$("failPanel");
+  if(!box) return;
+  var rows=failRowsOf(results);
+  if(!rows.length){ box.style.display="none"; box.innerHTML=""; return; }
+  var dead=rows.filter(function(r){ return !r.ok; }).length;
+  var html='<section class="panel" style="padding:14px 16px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">'
+    +'<b>失败清单（独立入口）</b><span style="font-size:12px;color:var(--dim)">'+rows.length+' 个（连接失败 '+dead+'，有丢包 '+(rows.length-dead)+'）</span></div>'
+    +'<p style="margin:6px 0 10px;font-size:12px;color:var(--dim)">和 1.3.17 的「失败行 > 阈值自动重跑一次」互补：这里是你手动点、只测这些 IP 的完整复测（重新走筛选 → 精测 → 下载 → 稳定性 → WS），不写回候选池，也不改你池子里的条目。</p>'
+    +'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" class="btn grad" id="yxRetestFailedBtn">一键完整复测失败项（'+rows.length+'）</button><span id="yxRetestHint" style="font-size:12px;color:var(--dim)"></span></div>'
+    +'<div style="display:flex;flex-direction:column;gap:6px;margin-top:10px">';
+  rows.slice(0,50).forEach(function(r){
+    var loss=(typeof r.att==="number" && r.att>0 && typeof r.fail==="number")? Math.round(r.fail*100/r.att) : null;
+    html+='<div style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;padding:6px 8px;border:1px solid var(--border);border-radius:8px">'
+      +'<b style="min-width:130px">'+esc(r.ip)+'</b>'
+      +'<span style="font-size:12px;color:'+(r.ok? "var(--warn)":"var(--bad)")+'">'+(r.ok? "有应答但丢包":"连接失败（超时）")+'</span>'
+      +(loss!=null? '<span style="font-size:12px;color:var(--dim)">丢包 '+loss+'%（'+r.fail+'/'+r.att+'）</span>':'')
+      +'<span style="font-size:12px;color:var(--dim)">来源 '+(typeof sourceLabelOf==="function"? esc(sourceLabelOf(r.ip)) : "候选池")+'</span></div>';
+  });
+  if(rows.length>50) html+='<div style="font-size:12px;color:var(--dim)">只列前 50 个；一键复测会测全部 '+rows.length+' 个。</div>';
+  html+='</div></section>';
+  box.innerHTML=html;
+  box.style.display="";
+  var btn=$("yxRetestFailedBtn");
+  if(btn) btn.addEventListener("click", function(){
+    if(typeof window.__yxRetestFailed==="function"){ window.__yxRetestFailed(); return; }
+    if(typeof retestFailedRows==="function"){ retestFailedRows(); return; }
+    toast("当前端不支持复测入口");
+  });
+}
+function renderEvidencePanel(ip){
+  var box=$("evidencePanel");
+  if(!box) return;
+  var row=null;
+  (results||[]).forEach(function(r){ if(!row && r && r.ip===ip) row=r; });
+  var html=row? evidenceHtml(row) : "";
+  if(!html){ box.style.display="none"; box.innerHTML=""; return; }
+  box.innerHTML=html;
+  box.style.display="";
+  try{ box.scrollIntoView({block:"nearest"}); }catch(e){ /* ignore */ }
+}
+/* ================= 1.3.18：来源注册表（五分类 + 隔离池 + 上游准入门） =================
+   数据来自 config/source-registry.json（preload 以 sourceRegistry 暴露）；验纯清单由
+   ci/purity-check.mjs 产出，面板只做展示，不在前端重算段校验。 */
+function registryTableOf(reg){
+  var rows=[
+    {key:"official", label:"官方段", note:"Cloudflare 官方 ips-v4 / ips-v6", count:(reg.official&&reg.official.entries? reg.official.entries.length:0), at:(reg.official&&reg.official.at)||""},
+    {key:"as209242", label:"AS209242", note:"Spectrum 段，与官方段并列", count:(reg.as209242&&reg.as209242.entries? reg.as209242.entries.length:0), at:(reg.as209242&&reg.as209242.at)||""},
+    {key:"known", label:"已知上游", note:"已接入 QUALITY_SOURCES", count:(reg.known||[]).length, at:(reg.known||[]).reduce(function(a,x){ return x.at&&x.at>a? x.at:a; },"")},
+    {key:"pending", label:"待验", note:"候选源，未过闸", count:(reg.pending||[]).length, at:(reg.pending||[]).reduce(function(a,x){ return x.at&&x.at>a? x.at:a; },"")},
+    {key:"isolated", label:"隔离", note:"等 Lei 实线测，永不与正式池混池", count:(reg.isolated||[]).reduce(function(n,g){ return n+((g.items||[]).length); },0), at:(reg.isolated||[]).reduce(function(a,g){ return g.at&&g.at>a? g.at:a; },"")}
+  ];
+  return rows;
+}
+function renderRegistryPanel(){
+  var box=$("registryPanel");
+  if(!box) return;
+  var reg=(window.youxuanNative && window.youxuanNative.sourceRegistry) || (typeof __yxRegistrySummary!=="undefined"? __yxRegistrySummary : null);
+  if(!reg){ box.style.display="none"; box.innerHTML=""; return; }
+  var rows=registryTableOf(reg);
+  var html='<section class="panel" style="padding:14px 16px"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline">'
+    +'<b>来源注册表（五分类）</b><span style="font-size:12px;color:var(--dim)">生成于 '+esc(reg.generatedAt||"—")+' · 验纯入口 ci/purity-check.mjs</span></div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px">';
+  rows.forEach(function(r){
+    html+='<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.02)">'
+      +'<div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline"><b>'+esc(r.label)+'</b><span style="font-size:12px;color:var(--dim)">'+r.count+' 条</span></div>'
+      +'<div style="font-size:12px;color:var(--dim);margin-top:4px">'+esc(r.note)+'</div>'
+      +'<div style="font-size:11.5px;color:var(--dim);margin-top:4px">来源时间戳 '+esc(r.at||"—")+'</div></div>';
+  });
+  html+='</div>';
+  if((reg.isolated||[]).length){
+    html+='<div style="margin-top:12px;font-size:12.5px"><b>隔离观察池</b>（不直接入正式池；与 mystvbox+vipmc838 共用实测批次但永不混池）<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">';
+    reg.isolated.forEach(function(g){
+      var nItem = Array.isArray(g.items) ? g.items.length : (g.count || 0);
+      var nV6 = Array.isArray(g.itemsV6) ? g.itemsV6.length : (g.countV6 || 0);
+      html+='<div style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;padding:6px 8px;border:1px solid var(--border);border-radius:8px">'
+        +'<b>'+esc(g.label)+'</b><span style="font-size:12px;color:var(--warn)">'+esc(g.status==="pending-line-test"? "待 Lei 实线测":g.status)+'</span>'
+        +'<span style="font-size:12px;color:var(--dim)">'+nItem+' 条'+(nV6? (" + v6 "+nV6+" 条"):"")+' · 来源时间戳 '+esc(g.at||"—")+'</span>'
+        +'<span style="font-size:11.5px;color:var(--dim)">'+esc(g.note||"")+'</span></div>';
+    });
+    html+='</div></div>';
+  }
+  html+='<p style="margin:10px 0 0;font-size:12px;color:var(--dim)">准入规则：官方段或 AS209242 + Lei 实线测通过才进正式池；隔离池可以低风险先入，但永不直接进正式池。逐条验纯清单（PASS / FAIL）看 ci/purity-check.mjs 的输出，不在这里重算。</p></section>';
+  box.innerHTML=html;
+  box.style.display="";
 }
 
 /* ================= 渲染：导出 ================= */
@@ -6463,7 +6794,7 @@ function applySettings(){
 
 /* ================= 渲染总入口 ================= */
 function renderAll(){
-  renderRegions(); renderSources(); renderStats(); renderCharts(); renderProgRegions(); renderProgress(); renderRanking(); renderExport(); renderAssets(); renderHistory(); renderProxy(); renderLinePools(); renderEdgeRanking();
+  renderRegions(); renderSources(); renderStats(); renderCharts(); renderProgRegions(); renderProgress(); renderRanking(); renderExport(); renderAssets(); renderHistory(); renderProxy(); renderLinePools(); renderEdgeRanking(); renderFailPanel(); renderRegistryPanel();
 }
 
 

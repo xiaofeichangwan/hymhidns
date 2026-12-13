@@ -447,6 +447,49 @@ function parseNexttrace(text) {
   return rawHops;
 }
 
+/* ================= 1.3.18：逐跳 ASN 证据 + 终点命中优先排序（纯函数，可单测）
+
+   证据分级的口径（全端文案共用）：
+     - 入口 ASN：路径上第一个公网跳的 ASN（可能是本机接入运营商，不是目标）；
+     - 路径 ASN：逐跳 ASN 列表（traceroute 项的事）；
+     - 标签：本模块按 ASN / 网段推出的三网精品标签。
+   三者分开存、分开展示，明确「起源 ASN ≠ 路径 ASN」——BGP 起源判定在 attrib.js，
+   只说明目标前缀由谁公告，不能拿来当逐跳归因。 */
+
+/** 这次 trace 有没有真正到达目标 IP（目标自己回了应答） */
+function routeTargetHit(result) {
+  if (!result || !result.ok) return false;
+  if (typeof result.targetHit === "boolean") return result.targetHit;
+  const target = result.target;
+  return !!(target && Array.isArray(result.hops) && result.hops.some((h) => h && h.ip === target));
+}
+
+/** 终点命中优先排序（稳定，不改同组内原顺序）：到目标的在前，其余在后 */
+function sortByTargetHit(results) {
+  const list = Array.isArray(results) ? results.slice() : [];
+  return list
+    .map((r, i) => ({ r, i, hit: routeTargetHit(r) ? 1 : 0 }))
+    .sort((a, b) => (b.hit - a.hit) || (a.i - b.i))
+    .map((x) => x.r);
+}
+
+/** 从逐跳结果提取入口 ASN / 路径 ASN（纯函数，给证据分级展示用）。
+    有 ASN 记 ASN；只有网段/运营商名称标签时也记一条（label 来源标清楚），
+    这样系统 tracert（没有每跳 ASN）也能看出路径经过了哪些已识别段。 */
+function pathAsnEvidence(hops) {
+  const list = Array.isArray(hops) ? hops : [];
+  const path = [];
+  let entry = null;
+  for (const h of list) {
+    if (!h || !h.ip || h.private) continue;
+    if (!h.asn && !h.label) continue;
+    const rec = { idx: h.idx, ip: h.ip, asn: h.asn || null, label: h.label || "", tier: h.tier || null, source: h.source || null };
+    path.push(rec);
+    if (!entry) entry = rec;
+  }
+  return { entry, path };
+}
+
 /* ================= 汇总（纯函数，可单测） ================= */
 
 /**
@@ -989,6 +1032,8 @@ async function finishRoute(ctx) {
 
   const sum = summarizeRoute(cleanHops);
   const ruleC = evaluateRuleC(cleanHops);
+  const evidence = pathAsnEvidence(cleanHops);
+  const targetHit = cleanHops.some((h) => h && h.ip === ip);
   return {
     ok: true,
     target: ip,
@@ -1000,6 +1045,9 @@ async function finishRoute(ctx) {
     carriers: sum.carriers,
     summary: sum.text,
     ruleC,
+    targetHit,
+    entryAsn: evidence.entry,
+    pathAsns: evidence.path,
     elapsedMs: Date.now() - start,
     degraded: degraded || null,
     lookupSkipped,
@@ -1023,6 +1071,9 @@ module.exports = {
   summarizeRoute,
   evaluateRuleC,
   isRuleCPremiumHop,
+  routeTargetHit,
+  sortByTargetHit,
+  pathAsnEvidence,
   sanitizeTarget,
   isPrivateIp,
   isIPv4,

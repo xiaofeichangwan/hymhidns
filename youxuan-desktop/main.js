@@ -19,6 +19,7 @@ const dns = require("./dns");
 const notify = require("./notify");
 const updater = require("./updater");
 const webdav = require("./webdav");
+const attrib = require("./attrib");
 
 const APP_NAME = "在线优选桌面版";
 
@@ -350,6 +351,48 @@ function registerIpc() {
     } catch (e) {
       return list.map((ip) => ({ ip, ok: false, code: "probe-error", ms: 0, status: null, cfRay: null }));
     }
+  });
+
+  // 1.3.18：自定义 SNI / Host / path 探测（附加证据，不单独产出真 CF 标签）
+  ipcMain.handle("native:sniProbe", async (_e, ip, opts) => {
+    if (typeof ip !== "string" || !ip) return { ok: false, code: "bad-ip", status: null, cfRay: null, evidence: "additional" };
+    try {
+      const o = opts || {};
+      return await probe.sniProbe(ip, { host: o.host, path: o.path, port: o.port, timeoutMs: o.timeoutMs });
+    } catch (e) {
+      return { ok: false, code: "probe-error", status: null, cfRay: null, evidence: "additional" };
+    }
+  });
+
+  /* 1.3.18 离线归属（桌面 only）：ispip 国内跳归属 / BGP 起源 ASN 预筛 / ispip 自检。
+     三层证据各自返回、各自展示；自检不写回归属证据。缓存目录放 userData，不进安装包。 */
+  function attribDeps() {
+    let dir = "";
+    try { dir = path.join(app.getPath("userData"), "attrib-cache"); } catch (e) { dir = ""; }
+    return dir ? { cacheDir: dir } : {};
+  }
+  ipcMain.handle("native:attribStatus", () => {
+    try { return attrib.status(attribDeps()); } catch (e) { return { error: "attrib-status-error" }; }
+  });
+  ipcMain.handle("native:attribRefresh", async () => {
+    try {
+      const a = await attrib.loadIspip({ ...attribDeps(), force: true });
+      const b = await attrib.loadBgp({ ...attribDeps(), force: true });
+      return { ok: a.ok || b.ok, ispip: a.meta, bgp: b.meta, status: attrib.status(attribDeps()) };
+    } catch (e) {
+      return { ok: false, error: "attrib-refresh-error" };
+    }
+  });
+  ipcMain.handle("native:attribOf", async (_e, ip) => {
+    if (typeof ip !== "string" || !ip) return { ok: false, error: "bad-ip" };
+    try { return await attrib.attribOf(ip, attribDeps()); } catch (e) { return { ok: false, error: "attrib-error" }; }
+  });
+  ipcMain.handle("native:attribPrescreen", async (_e, ips) => {
+    if (!Array.isArray(ips)) return { ok: false, error: "bad-ips" };
+    try { return await attrib.prescreen(ips, attribDeps()); } catch (e) { return { ok: false, error: "attrib-error" }; }
+  });
+  ipcMain.handle("native:attribSelfCheck", async () => {
+    try { return await attrib.selfCheck(attribDeps()); } catch (e) { return { ok: false, layer: "self", error: "attrib-error" }; }
   });
 
   // 域名解析（系统 DNS）

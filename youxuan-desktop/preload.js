@@ -9,7 +9,19 @@
 "use strict";
 
 const { contextBridge, ipcRenderer } = require("electron");
+const fs = require("fs");
+const path = require("path");
 const appConfig = require("./config");
+
+/* 1.3.18：来源注册表快照（五分类 + 隔离池）。数据只在 config/source-registry.json，
+   渲染器不读文件，只拿这份纯数据；ci/purity-check.mjs 用同一份文件做验纯。 */
+function readSourceRegistry() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, "config", "source-registry.json"), "utf8"));
+  } catch (e) {
+    return null;
+  }
+}
 
 contextBridge.exposeInMainWorld("youxuanNative", {
   platform: "electron",
@@ -20,7 +32,11 @@ contextBridge.exposeInMainWorld("youxuanNative", {
     runtime: appConfig.runtime,
     download: appConfig.download,
     webdav: appConfig.webdav,
+    attrib: appConfig.attrib,
   },
+
+  /** 1.3.18 来源注册表快照（官方段 / AS209242 / 已知上游 / 待验 / 隔离） */
+  sourceRegistry: readSourceRegistry(),
 
   /** 一次原生探测：{ok, ms, tcpMs, tlsMs, colo, loc} 或 {ok:false, error}
       opts.port：1.3.6 逐端口探测（不传按 443） */
@@ -37,6 +53,16 @@ contextBridge.exposeInMainWorld("youxuanNative", {
 
   /** 域名解析：{ok, addresses} 或 {ok:false, error} */
   resolve: (host) => ipcRenderer.invoke("native:resolve", host),
+
+  /** 1.3.18：自定义 SNI / Host / path 探测（附加证据） */
+  sniProbe: (ip, opts) => ipcRenderer.invoke("native:sniProbe", ip, opts || {}),
+
+  /** 1.3.18：离线归属（ispip 国内跳归属 / BGP 起源 ASN / 自检），三层分开返回 */
+  attribStatus: () => ipcRenderer.invoke("native:attribStatus"),
+  attribRefresh: () => ipcRenderer.invoke("native:attribRefresh"),
+  attribOf: (ip) => ipcRenderer.invoke("native:attribOf", ip),
+  attribPrescreen: (ips) => ipcRenderer.invoke("native:attribPrescreen", ips),
+  attribSelfCheck: () => ipcRenderer.invoke("native:attribSelfCheck"),
 
   /** 去程路由追踪（本机 → 目标）：{ok, forward:true, method, protocol, hops, premium, summary, …}
       opts.protocol = "icmp"|"tcp"（1.3.10；tcp 需要 nexttrace） */

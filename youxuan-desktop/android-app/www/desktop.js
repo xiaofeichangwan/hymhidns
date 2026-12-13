@@ -214,7 +214,9 @@
     var c = (NATIVE && NATIVE.appConfig && NATIVE.appConfig.download) || {};
     return {
       downloadUrls: Array.isArray(c.urls) ? c.urls : undefined,
-      rotateOn429: c.rotateOn429 !== false
+      rotateOn429: c.rotateOn429 !== false,
+      /* 1.3.18（cfnb 的 BANDWIDTH_NODE_INTERVAL，部分同步）：相邻两 IP 间隔，0 = 不节流 */
+      nodeIntervalMs: (typeof c.nodeIntervalMs === "number" && isFinite(c.nodeIntervalMs) && c.nodeIntervalMs > 0) ? Math.round(c.nodeIntervalMs) : 0
     };
   }
 
@@ -231,17 +233,22 @@
     if (!kept.length) return Promise.resolve();
     log("下载段开始：对保留前 " + kept.length + " 个做逐 IP 下载测速（原生实测）…");
     var conc = 3, idx = 0, done = 0;
+    var nodeGap = downloadCfg().nodeIntervalMs;
+    if (nodeGap > 0) log("下载段：相邻 IP 间隔 " + nodeGap + "ms（config download.nodeIntervalMs，cfnb 的 BANDWIDTH_NODE_INTERVAL 部分同步）", "info");
     function lane() {
       if ((signal && signal.aborted) || idx >= kept.length) return Promise.resolve();
       var r = kept[idx++];
       var dc = downloadCfg();
-      return NATIVE.download(r.ip, {
-        bytes: DS.dlStageBytes || 5242880,
-        shards: DS.dlStageShards || 4,
-        timeoutMs: 15000,
-        downloadUrls: dc.downloadUrls,
-        rotateOn429: dc.rotateOn429,
-        port: (typeof r.port === "number" && r.port > 0) ? r.port : undefined
+      var gapWait = (nodeGap > 0) ? new Promise(function (res) { setTimeout(res, nodeGap); }) : Promise.resolve();
+      return gapWait.then(function () {
+        return NATIVE.download(r.ip, {
+          bytes: DS.dlStageBytes || 5242880,
+          shards: DS.dlStageShards || 4,
+          timeoutMs: 15000,
+          downloadUrls: dc.downloadUrls,
+          rotateOn429: dc.rotateOn429,
+          port: (typeof r.port === "number" && r.port > 0) ? r.port : undefined
+        });
       }).then(function (res) {
         if (res && res.ok) {
           r.dl = res.mbps;
@@ -1068,6 +1075,7 @@
 
       + '<section class="panel" id="yxWebdavSection"><h2>WebDAV 自动备份</h2>'
       + '<p class="desc">只备份「设置 + 最优 IP 列表」，不备份全量测速历史（历史结果里可能有几百条，没必要传）。设置里的 Token / 密码默认脱敏，备份文件不会包含 Cloudflare / DNS / Telegram 的密钥。地址、账号只存在本机。</p>'
+      + '<p class="desc" style="border:1px solid rgba(245,184,76,.45);background:rgba(245,184,76,.10);border-radius:8px;padding:8px 10px">⚠ 脱敏边界（1.3.18 补明）：备份的设置是 DS 全量、只对形如 token / password / secret / key 的字段脱敏；<code>includeSecrets</code> 没有界面开关，只在 <code>config/app.json</code> 的 <code>webdav.includeSecrets</code> 里手工打开（打开后密钥会明文进备份，风险自负）。这两个行为都是已知 O 项（O-6 / O-7），没在本版改。</p>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">启用 WebDAV 备份</span><span class="b" style="display:block">手动点「立即备份」也受这个开关控制；关掉不影响优选</span></span><input type="checkbox" id="yxWebdavEnabled" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">WebDAV 地址</span><span class="b" style="display:block">如 https://dav.example.com/remote.php/dav/files/me/（只支持 http/https）</span></span><input type="text" id="yxWebdavUrl" placeholder="https://dav.example.com/..." style="width:320px" /></div>'
       + '<div class="setrow"><span class="lab"><span class="a" style="display:block">用户名</span></span><input type="text" id="yxWebdavUser" style="width:200px" /></div>'

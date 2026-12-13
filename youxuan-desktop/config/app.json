@@ -1,9 +1,5 @@
 {
   "_note": "在线优选运行配置（仓库只留安全默认值；env 可覆盖，见 README.md）。改这里不要在代码里写死路径或数值。",
-  "paths": {
-    "rendererHtml": "renderer/index.html",
-    "webHtml": "../youxuan/index.html"
-  },
   "runtime": {
     "retryFailedThreshold": 5,
     "autoRetryMaxRounds": 1,
@@ -14,7 +10,12 @@
     }
   },
   "tools": {
-    "nexttracePaths": ["nexttrace", "/opt/homebrew/bin/nexttrace", "/usr/local/bin/nexttrace", "/usr/bin/nexttrace"]
+    "nexttracePaths": [
+      "nexttrace",
+      "/opt/homebrew/bin/nexttrace",
+      "/usr/local/bin/nexttrace",
+      "/usr/bin/nexttrace"
+    ]
   },
   "download": {
     "urls": [
@@ -24,7 +25,89 @@
     "rotateOn429": true,
     "bytes": 5242880,
     "shards": 4,
-    "timeoutMs": 15000
+    "timeoutMs": 15000,
+    "nodeIntervalMs": 0
+  },
+  "attrib": {
+    "_note": "1.3.18 离线归属：ispip 国内跳归属 + 本地 BGP 起源 ASN 预筛。24h 缓存 / 7 天回退，sources 只放公开数据文件。",
+    "ttlHours": 24,
+    "fallbackDays": 7,
+    "selfCheckMinutes": 30,
+    "cacheDirName": ".youxuan-attrib-cache",
+    "ispipBase": "https://ispip.clang.cn/",
+    "ispipFiles": [
+      {
+        "carrier": "ct",
+        "label": "电信",
+        "file": "chinatelecom.txt"
+      },
+      {
+        "carrier": "cu",
+        "label": "联通",
+        "file": "unicom_cnc.txt"
+      },
+      {
+        "carrier": "cm",
+        "label": "移动",
+        "file": "cmcc.txt"
+      },
+      {
+        "carrier": "gd",
+        "label": "广电",
+        "file": "chinabtn.txt"
+      },
+      {
+        "carrier": "edu",
+        "label": "教育网",
+        "file": "cernet.txt"
+      },
+      {
+        "carrier": "gw",
+        "label": "长宽/鹏博士",
+        "file": "gwbn.txt"
+      },
+      {
+        "carrier": "cn",
+        "label": "中国大陆（未细分）",
+        "file": "all_cn.txt"
+      }
+    ],
+    "bgpProviders": [
+      {
+        "name": "ripestat",
+        "url": "https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS{asn}"
+      },
+      {
+        "name": "ipverse",
+        "url": "https://raw.githubusercontent.com/ipverse/asn-ip/master/as/{asn}/ipv4-aggregated.txt"
+      }
+    ],
+    "bgpAsns": [
+      {
+        "asn": 4809,
+        "carrier": "ct",
+        "label": "CN2",
+        "tier": "premium"
+      },
+      {
+        "asn": 9929,
+        "carrier": "cu",
+        "label": "CUII",
+        "tier": "premium"
+      },
+      {
+        "asn": 58807,
+        "carrier": "cm",
+        "label": "CMIN2",
+        "tier": "premium"
+      },
+      {
+        "asn": 10099,
+        "carrier": "cu",
+        "label": "CUG",
+        "tier": "premium"
+      }
+    ]
   },
   "webdav": {
     "enabled": false,

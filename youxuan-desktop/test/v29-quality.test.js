@@ -551,7 +551,7 @@ test("1.3.2 ensureCfPrefixes：已有直接用；否则等 refreshLibrary；拿�
 
 /* ---------- ⑧ 版本与接线断言 ---------- */
 
-test("版本跟随：徽标 1.3.16 · 基于网页版 v37；package.json 1.3.16；接线齐全", () => {
+test("版本跟随：徽标 / package.json 与交付文件一致（不写死版本号）；接线齐全", () => {
   assert.ok(rendererHtml.includes(VH.badge));
   assert.equal(JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version, VH.pkgVersion);
   // QUALITY_SOURCES：1.3.11 起 7 个源（新增 liaowan / yilovezy），key 与 label 按规约

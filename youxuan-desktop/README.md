@@ -50,6 +50,28 @@ SHA256，对不上就丢弃、绝不安装；桌面版新 exe 下载到当前 ex
 界面确认安装）。清单默认地址 https://hym.hidns.vip/youxuan-desktop/updates.json，
 见 SYNC-RULES.md。v1.1.0 仍不做的：WebDAV 备份。（1.3.17 起已补，范围收小到「设置 + 最优 IP 列表」，见下。）
 
+v1.3.18 新增（2026-12-13，竞品五件套、离线归属与 BGP 起源、隔离池与来源注册表）：
+
+- **竞品五件套（全端适用子集）**：初测 / 精测双数并列（共享带宽初测仅供参考、独占带宽精测为准）；
+  注册地 vs 实际出口并列（Anycast 下 colo ≠ 注册地）；运营商标注 + 延迟方差 σ；复测失败项独立清单 +
+  一键完整复测（只测失败 IP、不改候选池）；条目级来源溯源（来源 + 本轮时间）。
+- **来源注册表五分类**：`config/source-registry.json` + `registry.js`（官方段 / AS209242 / 已知上游 /
+  待验 / 隔离，每条带来源时间戳）；上游准入门挂同一张表；`ci/purity-check.mjs` 输出逐条 PASS/FAIL 清单。
+- **离线归属（桌面）**：`attrib.js` 一个模块、三层证据分开——ispip 国内跳归属 / BGP 起源 ASN 预筛 /
+  ispip 自检当前运营商（自检不覆盖归属）；BGP 只出起源 ASN、不做逐跳归因；24h / 7 天回退、
+  schema 版本号、SHA-256 绑定。
+- **traceroute 增强（桌面）**：结果带 `targetHit` / `entryAsn` / `pathAsns`，`routeTargetHit` 终点命中优先排序；
+  全端证据分级把入口 ASN / 路径 / 标签分开存与展示（起源 ASN ≠ 路径 ASN）。
+- **自定义 SNI / Host / path + CF-Ray 404（桌面）**：只作附加证据（`evidence:"additional"`），
+  任何输出路径都不单独产出「真 CF」标签；真 CF 仍只认官方 ips-v4 或 AS209242（+ WS 探针）。
+- **CFST-GUI v2.2.8 HTML 源提取 + URL 去重**：HTML 页面自动剥标签后走现有解析器；同一链接成功导入过不再重拉。
+- **cfnb 部分同步**：只跟 `BANDWIDTH_NODE_INTERVAL`（`config download.nodeIntervalMs`，默认 0），
+  权重与带宽参数不跟（理由见 `docs/upstream-cfnb-contract.md`），基线 `e4674e1b` → `93686242`。
+- **隔离池**：linux0922 + luckyops/add.txt 只进隔离观察池（待 Lei 实线测），与 mystvbox+vipmc838 103 条
+  共用实测批次但永不混池；验纯 155 条 = 通过 151 + 失败 4（4 个 `104.29.*` 不在官方段）。
+- **版本**：桌面 1.3.17 → 1.3.18、网页版 v38 → v39、安卓 1.3.5 → 1.3.6（versionCode 10）；
+  `updates.json` 保持已发版版本不变，本版不打标签、不发 Release。
+
 v1.3.17 新增（2026-12-08，配置外置、边缘池分离、429 轮换、按线建池、WebDAV 备份与安卓正式签名）：
 
 - **配置外置（P0-1）**：仓库/Web/构建产物路径与运行阈值集中到 `config/`（`config/index.js` + `config/app.json`），

@@ -21,7 +21,7 @@
 
   var EDGE_MAX_POOL = 200;
   var EDGE_MAX_CANDIDATES = 100;
-  var EDGE_RETEST_PROBES = 5;   /* 本轮共 5 次：1 次首轮 + 4 次边缘补测 */
+  var EDGE_RETEST_PROBES = 5;   /* 1.3.17 起边缘区独立重测 5 次（不进主力候选的 3 次采样；旧 v30「首轮+4 次补测」已删） */
   var EDGE_PROMOTE_MAX_FAILS = 1;
   var EDGE_DROP_MIN_FAILS = 2;
 
