@@ -3,7 +3,9 @@
 | 文件 | 作用 |
 |---|---|
 | `workflow-ci-and-build.yml` | 工作流正本。**必须复制到 `.github/workflows/ci-and-build.yml` 才会生效**（原因见文件头：仓库连接的 GitHub App 没有 `workflows` 权限，推送 `.github/workflows/` 会被 GitHub 拒绝）。 |
-| `test.sh` | `npm ci` + `npm test`（221 项单元测试）。 |
+| `test.sh` | `npm ci` + `npm test`（635 项单元测试）。 |
+| `purity-check.mjs` | 来源注册表脚本化验纯：逐条 PASS/FAIL + 隔离池分组状态 + 定版待测批次（`--strict` 有 FAIL 时退出码 1）。 |
+| `isolated-dedupe.mjs` | 隔离池对正式池全量去重：命中标 `in-formal-pool`（不进待测、不重测），blocked 不被覆盖；`--write` 写回注册表，`--check` 复验。 |
 | `android-debug-apk.sh` | 同步渲染器 → `npx cap sync android` → `gradle assembleDebug` → APK 落到 `out/`。 |
 | `windows-portable-exe.ps1` | `npm ci` → `electron-builder --win portable` → exe 落到 `out/`。 |
 

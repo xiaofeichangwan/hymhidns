@@ -56,14 +56,27 @@ if (arg("--check-official")) {
 }
 
 const result = registryMod.purityCheck(registry);
+const batch = registryMod.batchOf(registry);
 
 if (arg("--json")) {
-  console.log(JSON.stringify({ summary: result.summary, rows: result.rows }, null, 2));
+  console.log(JSON.stringify({ summary: result.summary, batch, rows: result.rows }, null, 2));
 } else {
   console.log(registryMod.formatPurityReport(result));
   console.log("");
-  console.log("隔离池分组：" + registry.isolated.map((g) => g.id + " " + g.items.length + " 条（" + g.status + "）").join(" · "));
-  console.log("准入规则：官方段或 AS209242 + Lei 实线测通过才进正式池；隔离池永不与正式池混池。");
+  console.log("隔离池分组（总条数 / 状态）：" + registry.isolated.map((g) => {
+    const c = registryMod.statusCountsOf(g);
+    return g.id + " " + c.total + " 条（待测 " + c.pending + (c.inFormalPool ? " · 已在正式池 " + c.inFormalPool : "") +
+      (c.blocked ? " · blocked " + c.blocked : "") + "）";
+  }).join(" · "));
+  console.log("待实线测批次（定版）：" + batch.v4 + " 条 v4（" +
+    batch.groups.map((g) => g.id + " " + g.pending).join(" + ") + "）+ " + batch.v6 + " 条 v6 = " + batch.total + " 条");
+  if (registry.formalPool) {
+    console.log("正式池去重基线：" + registry.formalPool.source + " · " + registry.formalPool.count + " 条 · " +
+      registry.formalPool.at + "（复验：node ci/isolated-dedupe.mjs " +
+      (registry.formalPool.sha256 ? "--pool <同一份全量池>" : "--hits --pool <去重清单>") + " --check）");
+  }
+  console.log("准入规则：官方段或 AS209242 + Lei 实线测通过才进正式池；隔离池永不与正式池混池；" +
+    "已在正式池（in-formal-pool）与 blocked（验纯失败）的条目不进待测清单，上游同步也不得把它们拉回 pending。");
 }
 
 if (arg("--strict") && result.summary.failed > 0) process.exitCode = 1;

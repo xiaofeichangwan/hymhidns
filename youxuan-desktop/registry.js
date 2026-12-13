@@ -23,8 +23,25 @@ const CATEGORIES = [
   { key: "isolated", label: "隔离", note: "隔离观察池：等 Lei 实线测，永不与正式池混池" },
 ];
 
-const FORMAL_STATUSES = ["measured-pass"];
-const ISOLATED_STATUSES = ["pending-line-test", "measured-fail", "measured-pass"];
+/* 条目状态（1.3.18 终审修复：隔离池去重与验纯失败的处置状态）
+ *   pending-line-test  待 Lei 实线测（唯一会进实线测批次的隔离状态）
+ *   in-formal-pool     已在正式池（对正式池全量去重命中，不再进待测清单，也不再让 Lei 重测）
+ *   blocked            封禁（验纯失败等），既不入池也不回待测清单；上游同步不得把它拉回 pending
+ *   measured-pass      实线测通过（唯一可进正式池的状态）
+ *   measured-fail      实线测未通过（留在隔离池观察，可复测） */
+const STATUS_PENDING = "pending-line-test";
+const STATUS_IN_FORMAL_POOL = "in-formal-pool";
+const STATUS_BLOCKED = "blocked";
+const STATUS_MEASURED_PASS = "measured-pass";
+const STATUS_MEASURED_FAIL = "measured-fail";
+
+const FORMAL_STATUSES = [STATUS_MEASURED_PASS];
+const TESTABLE_STATUSES = [STATUS_PENDING, STATUS_MEASURED_FAIL, STATUS_MEASURED_PASS];
+const IN_FORMAL_POOL_STATUSES = [STATUS_IN_FORMAL_POOL];
+const BLOCKED_STATUSES = [STATUS_BLOCKED];
+const ISOLATED_STATUSES = [STATUS_PENDING, STATUS_MEASURED_FAIL, STATUS_MEASURED_PASS, STATUS_IN_FORMAL_POOL, STATUS_BLOCKED];
+/* 上游同步不可降级的状态：已有结论的条目，后续同步一律保持，不得拉回 pending */
+const STICKY_STATUSES = [STATUS_BLOCKED, STATUS_IN_FORMAL_POOL, STATUS_MEASURED_PASS, STATUS_MEASURED_FAIL];
 
 function isIPv4(s) {
   if (typeof s !== "string") return false;
@@ -108,20 +125,41 @@ function normalizeRegistry(raw) {
       note: x.note || "",
       count: Number(x.count) || 0,
     })),
+    formalPool: d.formalPool && typeof d.formalPool === "object"
+      ? {
+        source: d.formalPool.source || "",
+        at: d.formalPool.at || "",
+        count: Number(d.formalPool.count) || 0,
+        sha256: d.formalPool.sha256 || "",
+        note: d.formalPool.note || "",
+      }
+      : null,
+    batch: d.batch && typeof d.batch === "object"
+      ? {
+        id: d.batch.id || "",
+        at: d.batch.at || "",
+        note: d.batch.note || "",
+        v4: Number(d.batch.v4) || 0,
+        v6: Number(d.batch.v6) || 0,
+        total: Number(d.batch.total) || 0,
+      }
+      : null,
     isolated: (Array.isArray(d.isolated) ? d.isolated : []).map((x) => ({
       id: x.id || "",
       label: x.label || x.id || "",
       source: x.source || "",
       at: x.at || "",
       batch: x.batch || "",
-      status: x.status || "pending-line-test",
+      status: x.status || STATUS_PENDING,
       note: x.note || "",
       items: (Array.isArray(x.items) ? x.items : []).map((it) => ({
         ip: it.ip || "",
         port: Number(it.port) || 443,
         note: it.note || "",
         at: it.at || x.at || "",
-        status: it.status || x.status || "pending-line-test",
+        status: it.status || x.status || STATUS_PENDING,
+        blockedReason: it.blockedReason || "",
+        poolNote: it.poolNote || "",
       })),
       itemsV6: Array.isArray(x.itemsV6) ? x.itemsV6.slice() : [],
     })),
@@ -163,6 +201,7 @@ function purityCheck(registry) {
         sourceLabel: group.label,
         ip: it.ip,
         port: it.port,
+        status: it.status,
         category: c.category,
         matchedCidr: c.matchedCidr,
         pass: !!c.category,
@@ -184,6 +223,43 @@ function purityCheck(registry) {
   };
 }
 
+/** 隔离池分组统计：待测 / 已在正式池 / 封禁 / 已实测，v4 与 v6 分开计 */
+function statusCountsOf(group) {
+  const items = group && Array.isArray(group.items) ? group.items : [];
+  return {
+    total: items.length,
+    pending: items.filter((x) => x.status === STATUS_PENDING).length,
+    inFormalPool: items.filter((x) => x.status === STATUS_IN_FORMAL_POOL).length,
+    blocked: items.filter((x) => x.status === STATUS_BLOCKED).length,
+    measuredPass: items.filter((x) => x.status === STATUS_MEASURED_PASS).length,
+    measuredFail: items.filter((x) => x.status === STATUS_MEASURED_FAIL).length,
+  };
+}
+
+/**
+ * 待实线测批次（定版口径，CLI / 面板 / 交付文档共用）：
+ *   只数 status === pending-line-test 的条目，v4 与 v6 分开；三组来源分开记，永不混池。
+ * 返回 { groups: [{id,label,pending,pendingV6,inFormalPool,blocked}], v4, v6, total }
+ */
+function batchOf(registry) {
+  const r = registry && registry.official ? registry : normalizeRegistry(registry);
+  const groups = r.isolated.map((g) => {
+    const c = statusCountsOf(g);
+    return {
+      id: g.id,
+      label: g.label,
+      pending: c.pending,
+      pendingV6: (g.itemsV6 || []).length,
+      inFormalPool: c.inFormalPool,
+      blocked: c.blocked,
+      total: c.total,
+    };
+  });
+  const v4 = groups.reduce((n, g) => n + g.pending, 0);
+  const v6 = groups.reduce((n, g) => n + g.pendingV6, 0);
+  return { groups, v4, v6, total: v4 + v6 };
+}
+
 /** 逐条通过 / 失败清单（纯文本，CLI 与交付文档共用同一份口径） */
 function formatPurityReport(result) {
   const lines = [];
@@ -191,8 +267,9 @@ function formatPurityReport(result) {
   lines.push("验纯：" + s.total + " 条，通过 " + s.passed + " 条（官方段 " + s.byCategory.official +
     "、AS209242 " + s.byCategory.as209242 + "），失败 " + s.failed + " 条");
   for (const row of result.rows) {
+    const tag = row.status === STATUS_PENDING ? "" : "  [" + row.status + "]";
     lines.push((row.pass ? "PASS " : "FAIL ") + row.ip + ":" + row.port +
-      "  [" + row.source + "]" + (row.pass ? " ← " + row.matchedCidr : " ← 不在官方段 / AS209242"));
+      "  [" + row.source + "]" + (row.pass ? " ← " + row.matchedCidr : " ← 不在官方段 / AS209242") + tag);
   }
   return lines.join("\n");
 }
@@ -201,39 +278,101 @@ function formatPurityReport(result) {
  * 上游准入门（常态机制，不是一次性动作）：
  *   正式池准入 = 分类为 official / as209242 + 状态 measured-pass（Lei 实线测通过）；
  *   隔离池准入可以低风险先入（来源明确 + 在官方段内），但永不直接进正式池。
+ *   已在正式池（in-formal-pool）与封禁（blocked）的条目永不再进待测清单。
  * 返回 { admit, reason, category, matchedCidr }
  */
 function admissionOf(item, registry) {
   const r = registry && registry.official ? registry : normalizeRegistry(registry);
   const c = classifyIp(item && item.ip, r);
   const status = (item && item.status) || "pending-line-test";
+  if (status === STATUS_BLOCKED) {
+    const why = (item && item.blockedReason) || "purity-failed";
+    return {
+      admit: false,
+      reason: "已封禁（" + why + "）：不入池，也不回待测清单",
+      category: c.category,
+      matchedCidr: c.matchedCidr,
+    };
+  }
+  if (status === STATUS_IN_FORMAL_POOL) {
+    return {
+      admit: false,
+      reason: "已在正式池：不进待测清单，也不重复实线测",
+      category: c.category,
+      matchedCidr: c.matchedCidr,
+    };
+  }
   if (!c.category) {
     return { admit: false, reason: "不在官方 ips-v4 段内，也不是 AS209242 段", category: null, matchedCidr: "" };
   }
   if (FORMAL_STATUSES.indexOf(status) < 0) {
     return {
       admit: false,
-      reason: status === "measured-fail" ? "试跑未通过" : "待 Lei 实线测（隔离观察池）",
+      reason: status === STATUS_MEASURED_FAIL
+        ? "试跑未通过"
+        : (ISOLATED_STATUSES.indexOf(status) < 0 ? "状态不在准入取值内：" + status : "待 Lei 实线测（隔离观察池）"),
       category: c.category,
       matchedCidr: c.matchedCidr,
     };
   }
-  if (ISOLATED_STATUSES.indexOf(status) < 0 && FORMAL_STATUSES.indexOf(status) < 0) {
-    return { admit: false, reason: "状态不在准入取值内：" + status, category: c.category, matchedCidr: c.matchedCidr };
-  }
   return { admit: true, reason: "官方段/AS209242 + Lei 实线测通过", category: c.category, matchedCidr: c.matchedCidr };
+}
+
+/**
+ * 上游同步后的条目状态（硬规则，防回滚）：
+ *   已有结论的状态（blocked / in-formal-pool / measured-pass / measured-fail）一律保持，
+ *   上游再怎么发同一批 IP，也不得把它们拉回 pending-line-test；其余按上游默认进 pending。
+ *   验纯失败的条目即使上游重新出现，也直接落到 blocked。
+ * 返回 { status, changed, reason }
+ */
+function syncStatusOf(existing, upstream, registry) {
+  const r = registry && registry.official ? registry : normalizeRegistry(registry);
+  const prev = existing && existing.status ? existing.status : "";
+  const want = (upstream && upstream.status) || STATUS_PENDING;
+  if (prev && STICKY_STATUSES.indexOf(prev) >= 0) {
+    return { status: prev, changed: false, reason: "已有结论，上游同步不降级" };
+  }
+  const c = classifyIp(upstream && upstream.ip, r);
+  if (!c.category && want === STATUS_PENDING) {
+    return { status: STATUS_BLOCKED, changed: prev !== STATUS_BLOCKED, reason: "验纯失败（不在官方段 / AS209242），落 blocked" };
+  }
+  return { status: want, changed: prev !== want, reason: "按上游默认" };
+}
+
+/**
+ * 合并一次上游同步：返回新条目表（不修改入参）。
+ *   已有条目按 syncStatusOf 保持结论；新条目按上游状态与验纯结果入表。
+ */
+function mergeSync(existingItems, upstreamItems, registry) {
+  const r = registry && registry.official ? registry : normalizeRegistry(registry);
+  const byIp = new Map();
+  for (const it of Array.isArray(existingItems) ? existingItems : []) byIp.set(it.ip, { ...it });
+  for (const up of Array.isArray(upstreamItems) ? upstreamItems : []) {
+    if (!up || !up.ip) continue;
+    const prev = byIp.get(up.ip) || null;
+    const s = syncStatusOf(prev, up, r);
+    const next = prev
+      ? { ...prev, ...up, status: s.status, blockedReason: s.status === STATUS_BLOCKED ? (prev.blockedReason || "purity-failed") : (prev.blockedReason || "") }
+      : { ip: up.ip, port: Number(up.port) || 443, note: up.note || "", at: up.at || "", status: s.status, blockedReason: s.status === STATUS_BLOCKED ? "purity-failed" : "" };
+    byIp.set(up.ip, next);
+  }
+  return Array.from(byIp.values());
 }
 
 /** 五分类汇总表（面板与交付文档共用） */
 function buildTable(registry) {
   const r = registry && registry.official ? registry : normalizeRegistry(registry);
+  const isoItems = r.isolated.reduce((acc, g) => acc.concat(g.items), []);
   const counts = {
     official: r.official.entries.length,
     as209242: r.as209242.entries.length,
     known: r.known.length,
     pending: r.pending.length,
-    isolated: r.isolated.reduce((n, g) => n + g.items.length, 0),
+    isolated: isoItems.length,
   };
+  const isoPending = isoItems.filter((x) => x.status === STATUS_PENDING).length;
+  const isoInPool = isoItems.filter((x) => x.status === STATUS_IN_FORMAL_POOL).length;
+  const isoBlocked = isoItems.filter((x) => x.status === STATUS_BLOCKED).length;
   const ats = {
     official: r.official.at,
     as209242: r.as209242.at,
@@ -247,6 +386,9 @@ function buildTable(registry) {
     note: c.note,
     count: counts[c.key],
     at: ats[c.key] || "",
+    ...(c.key === "isolated"
+      ? { pendingCount: isoPending, inFormalPoolCount: isoInPool, blockedCount: isoBlocked }
+      : {}),
   }));
 }
 
@@ -262,7 +404,16 @@ function provenanceOf(ip, sourceKey, label, at) {
 
 module.exports = {
   CATEGORIES,
+  STATUS_PENDING,
+  STATUS_IN_FORMAL_POOL,
+  STATUS_BLOCKED,
+  STATUS_MEASURED_PASS,
+  STATUS_MEASURED_FAIL,
   FORMAL_STATUSES,
+  TESTABLE_STATUSES,
+  IN_FORMAL_POOL_STATUSES,
+  BLOCKED_STATUSES,
+  STICKY_STATUSES,
   ISOLATED_STATUSES,
   isIPv4,
   ipv4ToInt,
@@ -273,7 +424,11 @@ module.exports = {
   classifyIp,
   purityCheck,
   formatPurityReport,
+  statusCountsOf,
+  batchOf,
   admissionOf,
+  syncStatusOf,
+  mergeSync,
   buildTable,
   provenanceOf,
 };

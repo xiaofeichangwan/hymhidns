@@ -67,8 +67,10 @@ v1.3.18 新增（2026-12-13，竞品五件套、离线归属与 BGP 起源、隔
 - **CFST-GUI v2.2.8 HTML 源提取 + URL 去重**：HTML 页面自动剥标签后走现有解析器；同一链接成功导入过不再重拉。
 - **cfnb 部分同步**：只跟 `BANDWIDTH_NODE_INTERVAL`（`config download.nodeIntervalMs`，默认 0），
   权重与带宽参数不跟（理由见 `docs/upstream-cfnb-contract.md`），基线 `e4674e1b` → `93686242`。
-- **隔离池**：linux0922 + luckyops/add.txt 只进隔离观察池（待 Lei 实线测），与 mystvbox+vipmc838 103 条
-  共用实测批次但永不混池；验纯 155 条 = 通过 151 + 失败 4（4 个 `104.29.*` 不在官方段）。
+- **隔离池**：linux0922 + luckyops/add.txt + mystvbox+vipmc838 只进隔离观察池，与正式池永不混池。对正式池全量去重后
+  定版待测批次 **136 条 = 114 v4（linux0922 11 + luckyops 22 + mystvbox 81）+ 22 v6**；已在正式池的条目标
+  `in-formal-pool`（不让 Lei 重测），验纯失败的 4 条 `104.29.*` 标 `blocked` / `purity-failed` 且上游同步不得拉回 pending。
+  验纯 155 条 = 通过 151 + 失败 4；去重工具 `ci/isolated-dedupe.mjs`，准入与同步规则 `registry.admissionOf` / `syncStatusOf`。
 - **版本**：桌面 1.3.17 → 1.3.18、网页版 v38 → v39、安卓 1.3.5 → 1.3.6（versionCode 10）；
   `updates.json` 保持已发版版本不变，本版不打标签、不发 Release。
 

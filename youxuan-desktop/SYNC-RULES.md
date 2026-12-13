@@ -21,6 +21,9 @@
 - IPDB 与 cfnb 均为 MIT 协议，同样只借鉴想法、不搬代码；IPDB 只用它的公开原始数据文件（bestproxy.txt / bestcf.txt），不用它的 API 服务。
 - 看它们的 README / releases / 界面截图来理解功能怎么做，功能描述可以写，代码一行都不能搬。
 - 我们项目里不要出现它们仓库的源码文件。
+- **sinspired/CloudflareBestIP（GPL-3.0）的数据表一条都不能用，尤其是它的官方 CIDR 表——已确认被 ipinfo 数据污染：
+  27,443 条 / 530 万地址 vs Cloudflare 官方 152 万，膨胀 3 倍以上。真 CF 永远只认 Cloudflare 官方
+  `ips-v4` / `ips-v6` 实拉结果与 AS209242，**绝不采纳 sinspired 的「官方段」判定**，也不把它表里的条目当验纯依据。**
 
 ## 借鉴项目登记
 
@@ -106,6 +109,21 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 
 - 登记时状态：2026-12-03 评估完，融合排在网页版 v26 后面做（v27）；**已于 2026-12-04 00:00 融完上线（网页版 v27，提交 6415b53e）**：万能解析器（中文国名、emoji 国旗、JSON）、评分权重可调、落地协议标签（网页版只标候选 IP 自身地址族，真正的落地栈实测属于桌面版）、端口前置过滤、源拉取重试；微信通知（WxPusher）不做，Lei 用 Telegram。桌面版与安卓版待下一轮同步跟进。
 - 以后同步时看：config.json 新增参数、README 功能清单变化。
+
+### sinspired/CloudflareBestIP：v2.0.0（基线 commit `773025ca`，2026-12-13 登记为第 5 个思路源）
+
+- 许可证 GPL-3.0：只借思路，不搬代码、不搬数据表（尤其不搬它的官方 CIDR 表，已污染，见「版权红线」）。
+- 登记时已借的思路（1.3.18 落地）：本地 BGP 起源 ASN 预筛（24h / 7 天回退 / SHA-256 绑定，只出起源 ASN、不做逐跳归因）、
+  traceroute 逐跳 ASN 标记与 `routeTargetHit` 终点优先排序、证据分级文案（入口 ASN / 路径 / 标分开，明写「起源 ASN ≠ 路径 ASN」）、
+  自定义 SNI / Host / path 探测 + CF-Ray 404 只当附加证据、来源注册表五分类结构（官方段 / AS209242 / 已知上游 / 待验 / 隔离）。
+- **借鉴候选清单（尚未落地的，下次同步逐条评估做不做）**：
+  - `community_asn_filter.go`：社区 ASN 过滤（按社区表剔除偷跑网段的 ASN）；
+  - `line_trace.go`：线路追踪的线路类型判定（与我们 `netroute.js` 的 CN2 GIA / CN2 / CUII / CMIN2 / CTGNet 判定对悟）；
+  - `proxycheck*.go`：ProxyIP 检测的四分类（暂缓专题，真 CF 标准不降级）；
+  - `mihomocheck/`：Mihomo 内嵌真实代理与延迟检测（只借概念，GPL 分发合规复杂）；
+  - 流媒体解锁检测（已评估：弱相关、端点脆弱，不采纳）。
+- **同步时重点看的文件（变化就看，不直接抄）**：`community_asn_filter.go`、`line_trace.go`、`proxycheck*.go`、`mihomocheck/`。
+- 同步方式：它没有 releases，直接看 `main` 分支提交记录与上述文件；一旦发现新思路，按「做 / 不做 + 理由」记到本文件。
 
 ### 网页版 v25 → 桌面版 v1.2.0（2026-12-04，见 v25-sync-worklog.md）
 
@@ -261,7 +279,7 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 
 ## 同步检查清单（每次同步时照着打勾）
 
-- [ ] 查了登记表里每个项目的 releases 最新版本（CFST-GUI、MIKASA、IPDB、cfnb，以及以后新登记的；IPDB 与 cfnb 无 releases，改为看提交记录）
+- [ ] 查了登记表里每个项目的 releases 最新版本（CFST-GUI、MIKASA、IPDB、cfnb、sinspired，以及以后新登记的；IPDB、cfnb、sinspired 无 releases，改为看提交记录）
 - [ ] 新功能逐条列出，标了桌面版做 / 网页版做 / 不做及原因
 - [ ] 桌面版改了并通过 `node --check` 与逻辑测试
 - [ ] 网页版改了（如适用）并重新部署、验证了线上哈希
@@ -682,9 +700,12 @@ v1 明确不做的（以后同步时再评估）：WebDAV 备份。
 - **cfnb 部分同步**：只跟 `BANDWIDTH_NODE_INTERVAL`（`config download.nodeIntervalMs`，默认 0 = 关，桌面/安卓
   下载段生效，网页无下载段不适用）；权重（TCP 8 / HTTP true / JITTER 10）与 `BANDWIDTH_WORKERS 3→1` 不跟，
   理由见契约文档（量纲不同、会破坏既有证据口径）。
-- **隔离池**：linux0922 与 luckyops/add.txt 只进隔离观察池（每条待 Lei 实线测、来源时间戳），与
-  mystvbox+vipmc838 103 条共用实测批次但永不混池；验纯 155 条 = 通过 151 + 失败 4（linux0922 的 4 个
-  `104.29.*` 不在官方段内，清单见 `ci/purity-check.mjs` 输出）。
+- **隔离池**：linux0922（15 条，其中 4 条 `104.29.*` 验纯失败封禁）、luckyops/add.txt（59 条，对正式池去重后 37 条已在池、真新增 22）、
+  mystvbox+vipmc838 103 条（v4 81 + v6 22）只进隔离观察池（每条带状态与来源时间戳），与正式池永不混池；
+  验纯 155 条 = 通过 151 + 失败 4（linux0922 的 4 个 `104.29.*` 不在官方段内，标 `blocked` / `purity-failed`，
+  上游同步也不得拉回 `pending-line-test`，见 `registry.syncStatusOf` / `mergeSync`）。
+  定版待测批次 **136 条 = 114 v4（11 + 22 + 81）+ 22 v6**，三组来源分开记；已在正式池的条目标 `in-formal-pool`，
+  不让 Lei 重测已知 IP（去重工具 `ci/isolated-dedupe.mjs`，池快照不入仓）。
 - **版本**：桌面 1.3.17 → 1.3.18、网页版 v38 → v39、安卓 1.3.5 → 1.3.6（versionCode 10）；
   `updates.json` 保持已发版版本不变；`ci/workflow-ci-and-build.yml` 头部跟进 1.3.18
   （**发版前需人工整份覆盖到 `.github/workflows/ci-and-build.yml`**）。
