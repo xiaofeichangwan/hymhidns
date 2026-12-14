@@ -516,7 +516,15 @@ test("updates.json：android 条目只指已发版资产（不提前写未发版
   assert.ok(cmp(m.android.version, pkg.version) <= 0, "清单 android.version 不能超前于 android-app/package.json");
   assert.ok(m.android.downloadUrl.match(new RegExp("youxuan-android-" + m.android.version.replace(/\./g,"\\.") + "-(?:release|debug)\\.apk$")), "下载地址应与版本号一致");
   assert.ok(!/应用内检查更新（每天最多一次/.test(m.android.releaseNotes), "旧文案把没接上的功能说成有");
-  assert.ok(m.android.releaseNotes.includes("1.2.0 起应用内检查更新与下载可用"));
+  /* 1.3.18 发版时清单 android.releaseNotes 换成了 1.3.6 的用户版口径
+     （「应用内检查更新只查不下载，下载完校验 SHA256…」），原来写死的
+     「1.2.0 起应用内检查更新与下载可用」已经下线。写死某一句文案每轮发版都会红，
+     改成断言文案讲的是真实行为（与 checkUpdate/downloadUpdate 的实际能力一致），
+     文案改口径时同步改这两条。 */
+  assert.ok(typeof m.android.releaseNotes === "string" && m.android.releaseNotes.trim().length > 0, "releaseNotes 不能为空");
+  assert.ok(m.android.releaseNotes.includes(m.android.version), "releaseNotes 应标明本条目版本号");
+  assert.ok(/只查不下载/.test(m.android.releaseNotes), "应写清检查更新只查不下载（实际行为）");
+  assert.ok(/SHA256/.test(m.android.releaseNotes), "应写清下载后校验 SHA256（实际行为）");
   assert.ok(m._note.includes("1.3.7"), "_note 应说明 1.3.7 状态");
 });
 

@@ -299,8 +299,24 @@ test("版本：桌面 1.3.18 / 网页 v39 / 安卓 1.3.6（versionCode 10）", (
 });
 
 test("发版纪律：updates.json 不超前、没打 v1.3.18 标签的痕迹", () => {
-  assert.equal(updates.windows.version, "1.3.17");
-  assert.equal(updates.android.version, "1.3.5");
+  /* 1.3.18 正式发版前这里写死 windows 1.3.17 / android 1.3.5（「清单不许超前」）；
+     v1.3.18 推标签后 release job 把清单回写为 1.3.18 / 1.3.6（dd5a3d4），写死值必红。
+     改成同 v138 / 1.3.11 / 1.3.16 的不变量口径：清单版本不超前于三端开发版本、
+     下载地址与版本自洽、sha256 合法——发版回写后本用例保持绿，不用每轮再改。 */
+  const cmp = (a, b) => {
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  const wv = updates.windows.version;
+  assert.match(wv, /^\d+\.\d+\.\d+$/, "清单 windows 版本应为合法 semver");
+  assert.ok(cmp(wv, pkg.version) <= 0, "清单 windows 版本不能超前于 package.json，否则就是提前写了未发版的版本");
+  assert.ok(updates.windows.downloadUrl.endsWith("youxuan-desktop-" + wv + "-portable.exe"), "windows 下载地址必须与清单版本一致");
+  assert.match(updates.windows.sha256, /^[0-9a-f]{64}$/);
+  const av = updates.android.version;
+  assert.match(av, /^\d+\.\d+\.\d+$/, "清单 android 版本应为合法 semver");
+  assert.ok(cmp(av, VH.androidPkg.version) <= 0, "清单 android 版本不能超前于 android-app/package.json");
+  assert.ok(updates.android.downloadUrl.match(new RegExp("youxuan-android-" + av.replace(/\./g, "\\.") + "-(?:release|debug)\\.apk$")), "android 下载地址必须与清单版本一致");
   assert.ok(!rendererHtml.includes("v1.3.18 标签已打"));
   const workflow = fs.readFileSync(C.paths.workflowMirror, "utf8");
   assert.ok(workflow.includes("当前口径：1.3.18"));
