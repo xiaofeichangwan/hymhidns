@@ -186,19 +186,19 @@ test("registry：五分类表带时间戳与计数（真实注册表快照）", 
   assert.equal(table[1].count, 1);
   assert.equal(table[2].count, 18);
   assert.equal(table[3].count, 2);
-  assert.equal(table[4].count, 155);
+  assert.equal(table[4].count, 852, "隔离池 v4 = 136 定版批次 155 条 + +768 净新增 697 条");
   table.forEach((x) => assert.ok(x.at, x.key + " 缺来源时间戳"));
 });
 
 test("registry：验纯逐条 PASS/FAIL，官方段与 AS209242 分开计", () => {
   const r = registry.purityCheck(REG);
-  assert.equal(r.summary.total, 155);
+  assert.equal(r.summary.total, 852);
   assert.equal(r.summary.failed, 4, "linux0922 的 4 个 104.29.* 不在官方段内");
-  assert.equal(r.summary.passed, 151);
+  assert.equal(r.summary.passed, 848);
   const fails = r.rows.filter((x) => !x.pass).map((x) => x.ip).sort();
   assert.deepEqual(fails, ["104.29.111.26", "104.29.124.28", "104.29.125.105", "104.29.126.155"]);
   const text = registry.formatPurityReport(r);
-  assert.ok(/^验纯：155 条/.test(text));
+  assert.ok(/^验纯：852 条/.test(text));
   assert.ok(/^FAIL 104\.29\.111\.26:443/m.test(text));
   assert.ok(/^PASS 162\.159\.160\.132:443/m.test(text));
   assert.equal(registry.classifyIp("188.164.248.9", REG).category, "as209242");
@@ -206,8 +206,10 @@ test("registry：验纯逐条 PASS/FAIL，官方段与 AS209242 分开计", () =
 });
 
 test("registry：上游准入门——隔离池待测条目一律不直接入正式池", () => {
-  const item = REG.isolated[0].items.find((x) => x.status === registry.STATUS_PENDING);
-  assert.ok(item, "linux0922 应还有待测条目");
+  /* 2026-12-14 两批入池后 linux0922 已无待测条目，改从 +768 组取一条待测条目（准入门对所有隔离组同一套逻辑） */
+  const item = REG.isolated.find((g) => g.id === "plus768-2026-12-14").items
+    .find((x) => x.status === registry.STATUS_PENDING);
+  assert.ok(item, "+768 组应还有待测条目");
   const denied = registry.admissionOf(item, REG);
   assert.equal(denied.admit, false);
   assert.ok(/待 Lei 实线测/.test(denied.reason));

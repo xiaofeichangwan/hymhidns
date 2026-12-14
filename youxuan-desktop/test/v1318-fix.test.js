@@ -5,7 +5,9 @@
  *   ① 已在正式池的 IP 不得进待测清单，不让 Lei 重测已知 IP；
  *   ② 验纯失败的 4 条 104.29.* 必须落 blocked，且后续上游同步不得把它们拉回 pending；
  *   ③ 定版批次 = 114 条 v4（11 + 22 + 81）+ 22 条 v6 = 136 条，三组来源分开记、永不混池；
- *      2026-12-14 分档入池 53 条（47 v4 + 6 v6）后，待测余量 83 条（67 v4 + 16 v6）。
+ *      2026-12-14 两批入池（第 1 批 53 条 = 47 v4 + 6 v6；第 2 批 56 条 v4 联通补测）后 measured-pass 109 条，
+ *      双线均挂 3 条标 measured-fail，待测余量 24 条（10 v4 + 14 v6）；同一天另接入 ducky《+768 对账清单》
+ *      净新增 766 条（697 v4 + 69 v6）单列一组，待测总余量 707 v4 + 83 v6 = 790 条。
  */
 "use strict";
 
@@ -45,21 +47,30 @@ const DUCKY_NEW = [
   "104.17.230.186", "104.16.236.237",
 ];
 
-test("待测批次：分档入池后余 67 条 v4 + 16 条 v6 = 83 条，三组分开记", () => {
+test("待测批次：136 定版批次余 24 条 + +768 净新增 766 条，四组分开记", () => {
   const b = registry.batchOf(REG);
-  assert.deepEqual(b.groups.map((g) => g.id), ["linux0922", "luckyops", "mystvbox-vipmc838"]);
-  assert.equal(b.groups[0].pending, 10, "linux0922：15 条里 4 条封禁 + 1 条实测通过，剩 10 条待测");
-  assert.equal(b.groups[1].pending, 19, "luckyops：59 条里 37 条已在正式池 + 3 条实测通过，剩 19 条待测");
-  assert.equal(b.groups[2].pending, 38, "mystvbox+vipmc838：81 条 v4 里 43 条实测通过，剩 38 条待测");
-  assert.equal(b.groups[2].pendingV6, 16, "22 条 v6 里 6 条实测通过，剩 16 条待测");
-  assert.equal(b.v4, 67);
-  assert.equal(b.v6, 16);
-  assert.equal(b.total, 83);
-  /* 2026-12-14 分档入池：53 条 measured-pass；定版 136 = 83 待测 + 53 已通过 */
-  assert.equal(b.measuredPassV4, 47);
+  assert.deepEqual(b.groups.map((g) => g.id), ["linux0922", "luckyops", "mystvbox-vipmc838", "plus768-2026-12-14"]);
+  assert.equal(b.groups[0].pending, 0, "linux0922：15 条 = 4 条封禁 + 11 条实测通过，待测 0");
+  assert.equal(b.groups[1].pending, 3, "luckyops：59 条 = 37 已在池 + 18 实测通过 + 1 双线均挂，剩 3 条待测");
+  assert.equal(b.groups[2].pending, 7, "mystvbox+vipmc838：81 条 v4 里 74 条实测通过，剩 7 条待测");
+  assert.equal(b.groups[2].pendingV6, 14, "22 条 v6 里 6 条实测通过 + 2 条 measured-fail，剩 14 条待测");
+  assert.equal(b.groups[3].pending, 697, "+768 净新增 v4 全部待测");
+  assert.equal(b.groups[3].pendingV6, 69, "+768 净新增 v6 全部待测");
+  assert.equal(b.v4, 707);
+  assert.equal(b.v6, 83);
+  assert.equal(b.total, 790);
+  /* 2026-12-14 两批入池：53 + 56 = 109 条 measured-pass（103 v4 + 6 v6） */
+  assert.equal(b.measuredPassV4, 103);
   assert.equal(b.measuredPassV6, 6);
-  assert.equal(b.measuredPassTotal, 53);
-  assert.equal(b.total + b.measuredPassTotal, 136);
+  assert.equal(b.measuredPassTotal, 109);
+  /* 定版 136 = 待测 24 + 实测通过 109 + 未通过 3，一条不多一条不少（不算 37 条已在池的与 4 条 blocked） */
+  const all136 = REG.isolated.slice(0, 3).reduce((a, g) => a.concat(g.items, g.itemsV6), [])
+    .filter((x) => x.status !== registry.STATUS_IN_FORMAL_POOL && x.status !== registry.STATUS_BLOCKED);
+  assert.equal(all136.length, 136);
+  assert.equal(all136.filter((x) => x.status === registry.STATUS_PENDING).length, 24);
+  assert.equal(all136.filter((x) => x.status === registry.STATUS_MEASURED_PASS).length, 109);
+  assert.equal(all136.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).length, 3);
+  assert.equal(b.total - b.groups[3].pending - b.groups[3].pendingV6, 24, "+768 之外的待测余量就是 136 批次那 24 条");
 });
 
 /* ================= 2026-12-14 分档入池批复（电信 ≤400ms 35 条 ∪ 联通 Top 20 中不在上表的 18 条 = 53 条） =================
@@ -85,15 +96,39 @@ const TIER_PASS_V6 = [
   "2a06:98c1:3108:cb60:6610:ed8e:7ae4:8368", "2a06:98c1:310b:39b:f8af:f6b5:8817:e7a4",
 ];
 
-test("分档入池：53 条（47 v4 + 6 v6）标 measured-pass，与批复清单逐条一致", () => {
+/* ================= 2026-12-14 第 2 批：家里联通补测 56 条 v4（0% 丢包）=================
+ * 实测导出：attachments/2026-12-14/youxuan-ips-9225ed41052a4b878162f832734db00e.txt
+ * 对账结论：downloads/隔离池-联通补测83条结果-2026-12-14.md —— 83 条待补测里 56 条 v4 全部 0% 丢包通过，
+ * 11 条 v4 未过、16 条 v6 未测出。清单原样锁在这里：谁把某条改回 pending，这条用例立刻红。
+ */
+const UNICOM_PASS_V4 = [
+  "104.16.236.237", "104.16.251.150", "104.16.255.94", "104.17.113.58",
+  "104.17.130.31", "104.17.134.125", "104.17.143.115", "104.17.146.246",
+  "104.17.147.12", "104.17.147.6", "104.17.150.70", "104.17.154.54",
+  "104.17.180.182", "104.17.22.122", "104.17.230.186", "104.17.28.82",
+  "104.17.31.95", "104.17.56.194", "104.17.98.90", "104.18.206.164",
+  "104.18.26.28", "104.18.34.250", "104.18.36.150", "104.18.40.171",
+  "104.18.43.142", "104.19.107.128", "104.19.135.191", "104.19.233.38",
+  "104.20.22.47", "104.20.28.172", "104.21.35.129", "104.21.41.99",
+  "104.21.80.245", "104.24.132.166", "104.24.187.222", "104.24.197.10",
+  "104.25.58.170", "104.26.1.201", "104.26.3.129", "104.26.5.87",
+  "104.27.115.53", "104.27.23.53", "141.101.122.227", "162.159.133.178",
+  "162.159.145.241", "162.159.237.33", "162.159.32.223", "162.159.90.194",
+  "162.159.95.56", "172.64.151.192", "172.64.152.144", "172.64.157.150",
+  "172.66.142.26", "172.66.202.141", "172.66.210.19", "172.67.71.10",
+];
+
+test("分档入池：两批共 109 条（103 v4 + 6 v6）标 measured-pass，与批复 / 联通补测清单逐条一致", () => {
   const iso = REG.isolated;
   const passV4 = iso.reduce((a, g) => a.concat(g.items
     .filter((x) => x.status === registry.STATUS_MEASURED_PASS).map((x) => x.ip)), []).sort();
   const passV6 = iso.reduce((a, g) => a.concat(g.itemsV6
     .filter((x) => x.status === registry.STATUS_MEASURED_PASS).map((x) => x.ip)), []).sort();
-  assert.equal(passV4.length, 47, "v4 实测通过 47 条");
+  assert.equal(TIER_PASS_V4.length, 47);
+  assert.equal(UNICOM_PASS_V4.length, 56);
+  assert.equal(passV4.length, 103, "v4 实测通过 103 条 = 第 1 批 47 + 第 2 批 56");
   assert.equal(passV6.length, 6, "v6 实测通过 6 条");
-  assert.deepEqual(passV4, TIER_PASS_V4.slice().sort());
+  assert.deepEqual(passV4, TIER_PASS_V4.concat(UNICOM_PASS_V4).sort());
   assert.deepEqual(passV6, TIER_PASS_V6.slice().sort());
   /* 每条都带实测依据：note 写延迟 / 路线，poolNote 写状态与入池口径，不写没有证据的表述 */
   iso.forEach((g) => {
@@ -104,17 +139,23 @@ test("分档入池：53 条（47 v4 + 6 v6）标 measured-pass，与批复清单
   });
 });
 
-test("分档入池：电信未过的 3 条留 pending-line-test，本批一条都不标 measured-fail", () => {
-  const notPassed = ["172.64.79.208", "2606:4700:8ca1::c9ae:bf8f", "2606:4700:8ca5::dc34:c624"];
-  const all = REG.isolated.reduce((a, g) => a.concat(g.items, g.itemsV6), []);
-  notPassed.forEach((ip) => {
+test("分档入池第 2 批：双线均挂的 3 条标 measured-fail，其余 24 条留 pending-line-test", () => {
+  /* 172.64.79.208：电信未过 + 联通未过；两条 v6：电信未过 + 联通未测出。联通补测也挂才标失败（批复 §二 口径）。 */
+  const dualFailed = ["172.64.79.208", "2606:4700:8ca1::c9ae:bf8f", "2606:4700:8ca5::dc34:c624"];
+  const all = REG.isolated.slice(0, 3).reduce((a, g) => a.concat(g.items, g.itemsV6), []);
+  dualFailed.forEach((ip) => {
     const it = all.find((x) => x.ip === ip);
     assert.ok(it, ip + " 不在注册表里");
-    assert.equal(it.status, registry.STATUS_PENDING, ip + " 单线一次超时不标失败，等联通补测");
+    assert.equal(it.status, registry.STATUS_MEASURED_FAIL, ip + " 双线均挂才标 measured-fail");
+    assert.ok(/2026-12-14/.test(it.note) && /实测|未测出/.test(it.note), ip + " 的 note 缺双线实测依据");
+    assert.ok(/measured-fail/.test(it.poolNote), ip + " 的 poolNote 缺状态说明");
+    assert.equal(registry.admissionOf(it, REG).admit, false, ip + " 未通过不得进正式池");
   });
-  assert.equal(all.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).length, 0,
-    "粘性状态单线一次超时太狠，本批不标 measured-fail");
-  assert.equal(all.filter((x) => x.status === registry.STATUS_PENDING).length, 83, "余 83 条全部留待测");
+  assert.equal(all.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).length, 3, "136 批次里只有这 3 条 measured-fail");
+  assert.equal(all.filter((x) => x.status === registry.STATUS_PENDING).length, 24, "余 24 条（10 v4 + 14 v6）留待测");
+  /* measured-fail 仍是可复测状态：留在隔离池，不进正式池，也不删 */
+  assert.ok(registry.TESTABLE_STATUSES.includes(registry.STATUS_MEASURED_FAIL));
+  assert.ok(registry.STICKY_STATUSES.includes(registry.STATUS_MEASURED_FAIL), "上游同步不得把它拉回 pending");
 });
 
 test("v6 条目也是条目级状态：验纯认官方 ips-v6 段，measured-pass 才准进正式池", () => {
@@ -177,8 +218,8 @@ test("验纯失败：4 条 104.29.* 标 blocked / purity-failed，且与验纯 F
   const fails = r.rows.filter((x) => !x.pass);
   assert.deepEqual(fails.map((x) => x.ip).sort(), PUIRTY_FAILS.slice().sort());
   fails.forEach((x) => assert.equal(x.status, registry.STATUS_BLOCKED, x.ip + " 验纯失败却没封禁"));
-  assert.equal(r.summary.total, 155);
-  assert.equal(r.summary.passed, 151);
+  assert.equal(r.summary.total, 852, "隔离池 v4 条目 852 条（155 + +768 净新增 697）");
+  assert.equal(r.summary.passed, 848);
 });
 
 test("准入门：blocked 与 in-formal-pool 都不得进正式池，理由写清", () => {
@@ -246,9 +287,10 @@ test("luckyops 拆分与 ducky 去重清单逐条一致（37 已在池 / 22 真�
   assert.equal(DUCKY_IN_POOL.length, 37);
   assert.equal(DUCKY_NEW.length, 22);
   assert.deepEqual(inPool, DUCKY_IN_POOL.slice().sort());
-  assert.deepEqual(pending.concat(passed).sort(), DUCKY_NEW.slice().sort(),
-    "真新增 22 条 = 3 条实测通过（2026-12-14 分档入池）+ 19 条待测");
-  assert.deepEqual(inPool.concat(pending, passed).sort(), g.items.map((x) => x.ip).sort(), "三组必须刚好覆盖 59 条");
+  const failed = g.items.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).map((x) => x.ip).sort();
+  assert.deepEqual(pending.concat(passed, failed).sort(), DUCKY_NEW.slice().sort(),
+    "真新增 22 条 = 18 条实测通过 + 1 条双线均挂（172.64.79.208）+ 3 条待测");
+  assert.deepEqual(inPool.concat(pending, passed, failed).sort(), g.items.map((x) => x.ip).sort(), "四组必须刚好覆盖 59 条");
   /* 另外两组：与池零重合，没有任何 in-formal-pool */
   assert.equal(REG.isolated.find((x) => x.id === "linux0922").items
     .filter((x) => x.status === registry.STATUS_IN_FORMAL_POOL).length, 0);
@@ -272,9 +314,11 @@ function tmpCopy() {
   const reg = path.join(dir, "registry.json");
   /* 从一份“未去重”的副本开始：luckyops 全部 pending，才看得出 --write 真的动了数据 */
   const raw = JSON.parse(JSON.stringify(RAW));
-  /* 仓库里的注册表已带结论（37 条 in-formal-pool、53 条 measured-pass）；去重测的是
-     「还没去重、还没实测的副本」会发生什么，所以这两类先回到 pending；
-     blocked（验纯失败）是数据本身的结论，保持不动。 */
+  /* 仓库里的注册表已带结论（37 条 in-formal-pool、109 条 measured-pass、3 条 measured-fail）；去重测的是
+     「还没去重、还没实测的副本」会发生什么，所以这几类先回到 pending；
+     blocked（验纯失败）是数据本身的结论，保持不动。
+     +768 组是另一次对账接入的批次（与 136 定版批次永不混池），这份副本只验 136 批次，先把它摘掉。 */
+  raw.isolated = raw.isolated.filter((g) => g.id !== "plus768-2026-12-14");
   for (const g of raw.isolated) {
     for (const it of g.items) {
       if (it.status === registry.STATUS_BLOCKED) continue;
@@ -294,6 +338,39 @@ function tmpCopy() {
   fs.writeFileSync(pool, DUCKY_IN_POOL.join("\n") + "\n", "utf8");
   return { dir, reg, pool };
 }
+
+test("去重 CLI：+768 组同受去重管——命中的标 in-formal-pool，已实测的结论不被覆盖", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yx-plus768-"));
+  const reg = path.join(dir, "registry.json");
+  fs.writeFileSync(reg, JSON.stringify(RAW, null, 2) + "\n", "utf8");
+  const g = RAW.isolated.find((x) => x.id === "plus768-2026-12-14");
+  assert.ok(g, "注册表里应有 +768 组");
+  const probe = g.items.filter((x) => x.status === registry.STATUS_PENDING).slice(0, 3).map((x) => x.ip);
+  const keepPass = "104.18.39.16";   /* 136 批次里第 1 批 measured-pass */
+  const keepFail = "172.64.79.208";   /* 双线均挂 measured-fail */
+  assert.ok(g.items.some((x) => x.ip === keepPass) === false, "这两个探针 IP 不属于 +768 组");
+  const pool = path.join(dir, "pool.txt");
+  fs.writeFileSync(pool, probe.concat([keepPass, keepFail]).join("\n") + "\n", "utf8");
+  const w = run(["--pool", pool, "--write", "--registry", reg, "--label", "测试池"]);
+  assert.equal(w.status, 0, w.stderr || w.stdout);
+  const after = registry.normalizeRegistry(JSON.parse(fs.readFileSync(reg, "utf8")));
+  const g2 = after.isolated.find((x) => x.id === "plus768-2026-12-14");
+  probe.forEach((ip) => {
+    assert.equal(g2.items.find((x) => x.ip === ip).status, registry.STATUS_IN_FORMAL_POOL, ip + " 命中池应清单标 in-formal-pool");
+  });
+  const all = after.isolated.reduce((a, x) => a.concat(x.items, x.itemsV6), []);
+  assert.equal(all.find((x) => x.ip === keepPass).status, registry.STATUS_MEASURED_PASS, "已实测通过不被去重覆盖");
+  assert.equal(all.find((x) => x.ip === keepFail).status, registry.STATUS_MEASURED_FAIL, "measured-fail 不被去重覆盖");
+  assert.equal(all.filter((x) => x.status === registry.STATUS_MEASURED_PASS).length, 109);
+  assert.equal(all.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).length, 3);
+  /* 写回后 batch 跟实算走：+768 里被判在池的 3 条退出待测余量 */
+  const b = registry.batchOf(after);
+  assert.equal(after.batch.v4, b.v4);
+  assert.equal(after.batch.total, b.total);
+  /* 这份测试池只有 5 条：37 条 in-formal-pool 因不在本池被还原成 pending（--write 既有语义），
+     +768 的 3 条探针进了池 → 707 + 37 - 3 = 741 */
+  assert.equal(b.v4, 707 + 37 - probe.length);
+});
 
 function run(args) {
   return spawnSync(process.execPath, [path.join(REPO, "ci", "isolated-dedupe.mjs")].concat(args), {
