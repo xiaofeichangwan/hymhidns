@@ -65,11 +65,18 @@ if (arg("--json")) {
   console.log("");
   console.log("隔离池分组（总条数 / 状态）：" + registry.isolated.map((g) => {
     const c = registryMod.statusCountsOf(g);
-    return g.id + " " + c.total + " 条（待测 " + c.pending + (c.inFormalPool ? " · 已在正式池 " + c.inFormalPool : "") +
-      (c.blocked ? " · blocked " + c.blocked : "") + "）";
+    return g.id + " " + c.total + " 条 v4（待测 " + c.pending +
+      (c.measuredPass ? " · 已实测通过 " + c.measuredPass : "") +
+      (c.inFormalPool ? " · 已在正式池 " + c.inFormalPool : "") +
+      (c.blocked ? " · blocked " + c.blocked : "") + "）" +
+      (c.totalV6 ? " + v6 " + c.totalV6 + " 条（待测 " + c.pendingV6 +
+        (c.measuredPassV6 ? " · 已实测通过 " + c.measuredPassV6 : "") + "）" : "");
   }).join(" · "));
-  console.log("待实线测批次（定版）：" + batch.v4 + " 条 v4（" +
-    batch.groups.map((g) => g.id + " " + g.pending).join(" + ") + "）+ " + batch.v6 + " 条 v6 = " + batch.total + " 条");
+  console.log("待实线测批次（余量）：" + batch.v4 + " 条 v4（" +
+    batch.groups.map((g) => g.id + " " + g.pending).join(" + ") + "）+ " + batch.v6 + " 条 v6（" +
+    batch.groups.filter((g) => g.totalV6).map((g) => g.id + " " + g.pendingV6).join(" + ") +
+    "）= " + batch.total + " 条；已实测通过 " + batch.measuredPassTotal + " 条（v4 " +
+    batch.measuredPassV4 + " + v6 " + batch.measuredPassV6 + "）");
   if (registry.formalPool) {
     console.log("正式池去重基线：" + registry.formalPool.source + " · " + registry.formalPool.count + " 条 · " +
       registry.formalPool.at + "（复验：node ci/isolated-dedupe.mjs " +

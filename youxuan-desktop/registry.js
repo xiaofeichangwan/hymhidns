@@ -55,6 +55,52 @@ function isIPv4(s) {
   return true;
 }
 
+/* IPv6：同一条目状态与 v4 一样是条目级的（2026-12-14 分档入池起 v6 也带 status），
+ * 所以注册表里 itemsV6 以对象形式存；旧的「[地址]#备注」字符串写法仍可读入（按 pending 兜底）。 */
+function ipv6ToBigInt(s) {
+  if (typeof s !== "string") return null;
+  let t = s.trim().replace(/^\[/, "").replace(/\]$/, "");
+  const zone = t.indexOf("%");
+  if (zone >= 0) t = t.slice(0, zone);
+  if (t.indexOf(":") < 0) return null;
+  const halves = t.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const nums = [];
+  for (const part of head.concat(tail)) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(part)) return null;
+    nums.push(parseInt(part, 16));
+  }
+  let groups;
+  if (halves.length === 2) {
+    if (nums.length > 8) return null;
+    const fill = new Array(8 - nums.length).fill(0);
+    groups = head.map((x) => parseInt(x, 16)).concat(fill, tail.map((x) => parseInt(x, 16)));
+  } else {
+    if (nums.length !== 8) return null;
+    groups = nums;
+  }
+  let n = 0n;
+  for (const g of groups) n = (n << 16n) | BigInt(g);
+  return n;
+}
+
+function parseCidr6(text) {
+  if (typeof text !== "string") return null;
+  const m = /^([0-9a-fA-F:]+)\/(\d{1,3})$/.exec(text.trim());
+  if (!m) return null;
+  const base = ipv6ToBigInt(m[1]);
+  const prefix = Number(m[2]);
+  if (base == null || prefix < 0 || prefix > 128) return null;
+  return { cidr: text.trim(), base, prefix };
+}
+
+function inCidr6(ipBig, e) {
+  const shift = BigInt(128 - e.prefix);
+  return (ipBig >> shift) === (e.base >> shift);
+}
+
 function ipv4ToInt(ip) {
   if (!isIPv4(ip)) return null;
   const p = ip.split(".").map(Number);
@@ -161,7 +207,31 @@ function normalizeRegistry(raw) {
         blockedReason: it.blockedReason || "",
         poolNote: it.poolNote || "",
       })),
-      itemsV6: Array.isArray(x.itemsV6) ? x.itemsV6.slice() : [],
+      itemsV6: (Array.isArray(x.itemsV6) ? x.itemsV6 : []).map((v) => {
+        if (v && typeof v === "object") {
+          return {
+            ip: v.ip || "",
+            port: Number(v.port) || 443,
+            note: v.note || "",
+            at: v.at || x.at || "",
+            status: v.status || x.status || STATUS_PENDING,
+            blockedReason: v.blockedReason || "",
+            poolNote: v.poolNote || "",
+          };
+        }
+        /* 1.3.18 旧写法 "[地址]#备注"：字符串没有条目级状态，按 pending 兜底 */
+        const rawText = String(v || "");
+        const m = /^\[?([^\]\s#]+)\]?(?:#(.*))?$/.exec(rawText);
+        return {
+          ip: m ? m[1] : "",
+          port: 443,
+          note: m && m[2] ? m[2] : "",
+          at: x.at || "",
+          status: STATUS_PENDING,
+          blockedReason: "",
+          poolNote: "",
+        };
+      }),
     })),
   };
 }
@@ -173,6 +243,17 @@ function normalizeRegistry(raw) {
  */
 function classifyIp(ip, registry) {
   const r = registry && registry.official ? registry : normalizeRegistry(registry);
+  if (typeof ip === "string" && ip.indexOf(":") >= 0) {
+    /* v6 同样只认真 CF 官方 ips-v6 段：2026-12-14 起 v6 也能是 measured-pass，
+       不补这一段的话 admissionOf 会把实测通过的 v6 判成「不在官方段」而拒入正式池。 */
+    const n6 = ipv6ToBigInt(ip);
+    if (n6 == null) return { ip, category: null, matchedCidr: "", source: "" };
+    for (const e of (r.official.entriesV6 || [])) {
+      const p = parseCidr6(e);
+      if (p && inCidr6(n6, p)) return { ip, category: "official", matchedCidr: p.cidr, source: r.official.source };
+    }
+    return { ip, category: null, matchedCidr: "", source: "" };
+  }
   const n = ipv4ToInt(ip);
   if (n == null) return { ip, category: null, matchedCidr: "", source: "" };
   const off = parseCidrList(r.official.entries).entries;
@@ -226,20 +307,28 @@ function purityCheck(registry) {
 /** 隔离池分组统计：待测 / 已在正式池 / 封禁 / 已实测，v4 与 v6 分开计 */
 function statusCountsOf(group) {
   const items = group && Array.isArray(group.items) ? group.items : [];
+  const itemsV6 = group && Array.isArray(group.itemsV6) ? group.itemsV6 : [];
+  const n = (list, st) => list.filter((x) => x.status === st).length;
   return {
     total: items.length,
-    pending: items.filter((x) => x.status === STATUS_PENDING).length,
-    inFormalPool: items.filter((x) => x.status === STATUS_IN_FORMAL_POOL).length,
-    blocked: items.filter((x) => x.status === STATUS_BLOCKED).length,
-    measuredPass: items.filter((x) => x.status === STATUS_MEASURED_PASS).length,
-    measuredFail: items.filter((x) => x.status === STATUS_MEASURED_FAIL).length,
+    pending: n(items, STATUS_PENDING),
+    inFormalPool: n(items, STATUS_IN_FORMAL_POOL),
+    blocked: n(items, STATUS_BLOCKED),
+    measuredPass: n(items, STATUS_MEASURED_PASS),
+    measuredFail: n(items, STATUS_MEASURED_FAIL),
+    totalV6: itemsV6.length,
+    pendingV6: n(itemsV6, STATUS_PENDING),
+    measuredPassV6: n(itemsV6, STATUS_MEASURED_PASS),
+    blockedV6: n(itemsV6, STATUS_BLOCKED),
   };
 }
 
 /**
  * 待实线测批次（定版口径，CLI / 面板 / 交付文档共用）：
  *   只数 status === pending-line-test 的条目，v4 与 v6 分开；三组来源分开记，永不混池。
- * 返回 { groups: [{id,label,pending,pendingV6,inFormalPool,blocked}], v4, v6, total }
+ *   v6 自 2026-12-14 起也是条目级状态（itemsV6 对象写法），不再是「有就行」一律待测。
+ * 返回 { groups: [{id,label,pending,pendingV6,inFormalPool,blocked,measuredPass,measuredPassV6,total,totalV6}],
+ *        v4, v6, total（待测余量）, measuredPassV4, measuredPassV6, measuredPassTotal }
  */
 function batchOf(registry) {
   const r = registry && registry.official ? registry : normalizeRegistry(registry);
@@ -249,15 +338,27 @@ function batchOf(registry) {
       id: g.id,
       label: g.label,
       pending: c.pending,
-      pendingV6: (g.itemsV6 || []).length,
+      pendingV6: c.pendingV6,
       inFormalPool: c.inFormalPool,
       blocked: c.blocked,
+      measuredPass: c.measuredPass,
+      measuredPassV6: c.measuredPassV6,
       total: c.total,
+      totalV6: c.totalV6,
     };
   });
-  const v4 = groups.reduce((n, g) => n + g.pending, 0);
-  const v6 = groups.reduce((n, g) => n + g.pendingV6, 0);
-  return { groups, v4, v6, total: v4 + v6 };
+  const sum = (key) => groups.reduce((n, g) => n + g[key], 0);
+  const v4 = sum("pending");
+  const v6 = sum("pendingV6");
+  return {
+    groups,
+    v4,
+    v6,
+    total: v4 + v6,
+    measuredPassV4: sum("measuredPass"),
+    measuredPassV6: sum("measuredPassV6"),
+    measuredPassTotal: sum("measuredPass") + sum("measuredPassV6"),
+  };
 }
 
 /** 逐条通过 / 失败清单（纯文本，CLI 与交付文档共用同一份口径） */

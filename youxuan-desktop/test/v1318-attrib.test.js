@@ -205,8 +205,9 @@ test("registry：验纯逐条 PASS/FAIL，官方段与 AS209242 分开计", () =
   assert.equal(registry.classifyIp("8.8.8.8", REG).category, null);
 });
 
-test("registry：上游准入门——隔离池一律不直接入正式池", () => {
-  const item = REG.isolated[0].items[0];
+test("registry：上游准入门——隔离池待测条目一律不直接入正式池", () => {
+  const item = REG.isolated[0].items.find((x) => x.status === registry.STATUS_PENDING);
+  assert.ok(item, "linux0922 应还有待测条目");
   const denied = registry.admissionOf(item, REG);
   assert.equal(denied.admit, false);
   assert.ok(/待 Lei 实线测/.test(denied.reason));
