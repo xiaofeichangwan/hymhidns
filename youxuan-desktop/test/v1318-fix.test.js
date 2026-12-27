@@ -7,7 +7,9 @@
  *   ③ 定版批次 = 114 条 v4（11 + 22 + 81）+ 22 条 v6 = 136 条，三组来源分开记、永不混池；
  *      2026-12-14 两批入池（第 1 批 53 条 = 47 v4 + 6 v6；第 2 批 56 条 v4 联通补测）后 measured-pass 109 条，
  *      双线均挂 3 条标 measured-fail，待测余量 24 条（10 v4 + 14 v6）；同一天另接入 ducky《+768 对账清单》
- *      净新增 766 条（697 v4 + 69 v6）单列一组，待测总余量 707 v4 + 83 v6 = 790 条。
+ *      净新增 766 条（697 v4 + 69 v6）单列一组，待测总余量 707 v4 + 83 v6 = 790 条；
+ *      2026-12-27 周并再并入 passerby7890/cfips 净新增 114 v4 + 30 v6 = 144 条（单列一组），
+ *      待测总余量 821 v4 + 113 v6 = 934 条。
  */
 "use strict";
 
@@ -47,18 +49,20 @@ const DUCKY_NEW = [
   "104.17.230.186", "104.16.236.237",
 ];
 
-test("待测批次：136 定版批次余 24 条 + +768 净新增 766 条，四组分开记", () => {
+test("待测批次：136 定版批次余 24 条 + +768 净新增 766 条 + passerby7890 净新增 144 条，五组分开记", () => {
   const b = registry.batchOf(REG);
-  assert.deepEqual(b.groups.map((g) => g.id), ["linux0922", "luckyops", "mystvbox-vipmc838", "plus768-2026-12-14"]);
+  assert.deepEqual(b.groups.map((g) => g.id), ["linux0922", "luckyops", "mystvbox-vipmc838", "plus768-2026-12-14", "passerby7890-cfips"]);
   assert.equal(b.groups[0].pending, 0, "linux0922：15 条 = 4 条封禁 + 11 条实测通过，待测 0");
   assert.equal(b.groups[1].pending, 3, "luckyops：59 条 = 37 已在池 + 18 实测通过 + 1 双线均挂，剩 3 条待测");
   assert.equal(b.groups[2].pending, 7, "mystvbox+vipmc838：81 条 v4 里 74 条实测通过，剩 7 条待测");
   assert.equal(b.groups[2].pendingV6, 14, "22 条 v6 里 6 条实测通过 + 2 条 measured-fail，剩 14 条待测");
   assert.equal(b.groups[3].pending, 697, "+768 净新增 v4 全部待测");
   assert.equal(b.groups[3].pendingV6, 69, "+768 净新增 v6 全部待测");
-  assert.equal(b.v4, 707);
-  assert.equal(b.v6, 83);
-  assert.equal(b.total, 790);
+  assert.equal(b.groups[4].pending, 114, "passerby7890/cfips 净新增 v4 全部待测");
+  assert.equal(b.groups[4].pendingV6, 30, "passerby7890/cfips 净新增 v6 全部待测");
+  assert.equal(b.v4, 821);
+  assert.equal(b.v6, 113);
+  assert.equal(b.total, 934);
   /* 2026-12-14 两批入池：53 + 56 = 109 条 measured-pass（103 v4 + 6 v6） */
   assert.equal(b.measuredPassV4, 103);
   assert.equal(b.measuredPassV6, 6);
@@ -70,7 +74,42 @@ test("待测批次：136 定版批次余 24 条 + +768 净新增 766 条，四�
   assert.equal(all136.filter((x) => x.status === registry.STATUS_PENDING).length, 24);
   assert.equal(all136.filter((x) => x.status === registry.STATUS_MEASURED_PASS).length, 109);
   assert.equal(all136.filter((x) => x.status === registry.STATUS_MEASURED_FAIL).length, 3);
-  assert.equal(b.total - b.groups[3].pending - b.groups[3].pendingV6, 24, "+768 之外的待测余量就是 136 批次那 24 条");
+  assert.equal(b.total - b.groups[3].pending - b.groups[3].pendingV6 - b.groups[4].pending - b.groups[4].pendingV6, 24, "+768 与 passerby7890 之外的待测余量就是 136 批次那 24 条");
+});
+
+/* ================= 2026-12-27 周并：passerby7890/cfips（三网 v4 + v6）=================
+ * 来源复核：151/151 条 100% 真 CF；与仓库现有池（注册表隔离池 + 内置 479 + 17 个可拉实时源并集）
+ * 精确去重后净新增 114 v4（ct 38 / cu 36 / cm 40）+ 30 v6（ct 21 / cm 9）= 144 条，
+ * 单列隔离池 passerby7890-cfips 组全标 pending-line-test；7 条已在仓库现有池的 v4 不重复登记。
+ */
+const PASSERBY_OVERLAP_V4 = [
+  "172.64.229.10", "162.159.153.2", "172.64.145.202", "172.64.145.93",
+  "172.64.152.241", "172.64.229.161", "172.66.130.100",
+];
+
+test("2026-12-27 周并：passerby7890/cfips 净新增 114 v4 + 30 v6 全待测，验纯 100% 通过", () => {
+  const g = REG.isolated.find((x) => x.id === "passerby7890-cfips");
+  assert.ok(g, "注册表里应有 passerby7890-cfips 隔离组");
+  assert.equal(g.items.length, 114, "净新增 v4 114 条");
+  assert.equal(g.itemsV6.length, 30, "净新增 v6 30 条");
+  g.items.concat(g.itemsV6).forEach((x) => {
+    assert.equal(x.status, registry.STATUS_PENDING, x.ip + " 应全部 pending-line-test");
+    assert.equal(registry.classifyIp(x.ip, REG).category, "official", x.ip + " 必须落在官方段内");
+    assert.equal(registry.admissionOf(x, REG).admit, false, x.ip + " 未实线测不得进正式池");
+  });
+  /* 7 条与仓库现有池重合的 v4 不重复登记、也不混进本组 */
+  const ips = new Set(g.items.concat(g.itemsV6).map((x) => x.ip));
+  PASSERBY_OVERLAP_V4.forEach((ip) => assert.ok(!ips.has(ip), ip + " 已在仓库现有池，不应重复登记"));
+  /* 与既有隔离池各条目零重复（全隔离池 IP 唯一） */
+  const allIps = REG.isolated.reduce((a, x) => a.concat(x.items, x.itemsV6), []).map((x) => x.ip);
+  assert.equal(new Set(allIps).size, allIps.length, "隔离池全量 IP 不得重复");
+  /* 待验源列表同步登记，count 记源文件总行数 151 */
+  const p = REG.pending.find((x) => x.id === "passerby7890-cfips");
+  assert.ok(p, "pending 里应有 passerby7890-cfips");
+  assert.equal(p.count, 151);
+  assert.ok(/100% 真 CF/.test(p.note) && /114 v4/.test(p.note), p.note);
+  /* 未进 QUALITY_SOURCES / known（本次只做数据并入，不改抓取代码） */
+  assert.equal(REG.known.some((x) => x.id === "passerby7890-cfips"), false);
 });
 
 /* ================= 2026-12-14 分档入池批复（电信 ≤400ms 35 条 ∪ 联通 Top 20 中不在上表的 18 条 = 53 条） =================
@@ -218,8 +257,8 @@ test("验纯失败：4 条 104.29.* 标 blocked / purity-failed，且与验纯 F
   const fails = r.rows.filter((x) => !x.pass);
   assert.deepEqual(fails.map((x) => x.ip).sort(), PUIRTY_FAILS.slice().sort());
   fails.forEach((x) => assert.equal(x.status, registry.STATUS_BLOCKED, x.ip + " 验纯失败却没封禁"));
-  assert.equal(r.summary.total, 852, "隔离池 v4 条目 852 条（155 + +768 净新增 697）");
-  assert.equal(r.summary.passed, 848);
+  assert.equal(r.summary.total, 966, "隔离池 v4 条目 966 条（155 + +768 净新增 697 + passerby7890 净新增 114）");
+  assert.equal(r.summary.passed, 962);
 });
 
 test("准入门：blocked 与 in-formal-pool 都不得进正式池，理由写清", () => {
@@ -317,8 +356,8 @@ function tmpCopy() {
   /* 仓库里的注册表已带结论（37 条 in-formal-pool、109 条 measured-pass、3 条 measured-fail）；去重测的是
      「还没去重、还没实测的副本」会发生什么，所以这几类先回到 pending；
      blocked（验纯失败）是数据本身的结论，保持不动。
-     +768 组是另一次对账接入的批次（与 136 定版批次永不混池），这份副本只验 136 批次，先把它摘掉。 */
-  raw.isolated = raw.isolated.filter((g) => g.id !== "plus768-2026-12-14");
+     +768 组与 passerby7890-cfips 组是另两次并入的批次（与 136 定版批次永不混池），这份副本只验 136 批次，先把它们摘掉。 */
+  raw.isolated = raw.isolated.filter((g) => g.id !== "plus768-2026-12-14" && g.id !== "passerby7890-cfips");
   for (const g of raw.isolated) {
     for (const it of g.items) {
       if (it.status === registry.STATUS_BLOCKED) continue;
@@ -368,8 +407,8 @@ test("去重 CLI：+768 组同受去重管——命中的标 in-formal-pool，�
   assert.equal(after.batch.v4, b.v4);
   assert.equal(after.batch.total, b.total);
   /* 这份测试池只有 5 条：37 条 in-formal-pool 因不在本池被还原成 pending（--write 既有语义），
-     +768 的 3 条探针进了池 → 707 + 37 - 3 = 741 */
-  assert.equal(b.v4, 707 + 37 - probe.length);
+     +768 的 3 条探针进了池 → 821 + 37 - 3 = 855（passerby7890 组 114 条待测不动） */
+  assert.equal(b.v4, 821 + 37 - probe.length);
 });
 
 function run(args) {

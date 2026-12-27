@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-14T23:20:00+08:00",
-  "note": "在线优选 1.3.18 来源注册表。五分类：官方段 / AS209242 / 已知上游 / 待验 / 隔离。每条带来源时间戳；上游准入门（admissionOf）挂在这张表上。隔离池条目状态：pending-line-test（待实线测）/ in-formal-pool（已在正式池，不进待测清单）/ blocked（验纯失败等，永不回待测）/ measured-pass / measured-fail。2026-12-14 第 2 批：家里联通补测 56 条 v4 标 measured-pass；电信 + 联通双线均挂的 3 条标 measured-fail；ducky《+768 对账清单》净新增 766 条单列一组待测（与 136 定版批次永不混池）。",
+  "generatedAt": "2026-12-27T21:45:00+08:00",
+  "note": "在线优选 1.3.18 来源注册表。五分类：官方段 / AS209242 / 已知上游 / 待验 / 隔离。每条带来源时间戳；上游准入门（admissionOf）挂在这张表上。隔离池条目状态：pending-line-test（待实线测）/ in-formal-pool（已在正式池，不进待测清单）/ blocked（验纯失败等，永不回待测）/ measured-pass / measured-fail。2026-12-14 第 2 批：家里联通补测 56 条 v4 标 measured-pass；电信 + 联通双线均挂的 3 条标 measured-fail；ducky《+768 对账清单》净新增 766 条单列一组待测（与 136 定版批次永不混池）。 2026-12-27 周并：复核并入 passerby7890/cfips（三网 v4+v6，151/151 真 CF，对现有池去重后净新增 114 v4 + 30 v6 = 144 条），单列隔离池待测组 passerby7890-cfips，全部 pending-line-test。",
   "official": {
     "source": "https://www.cloudflare.com/ips-v4 + /ips-v6",
     "at": "2026-12-13T10:45:00+08:00",
@@ -169,6 +169,14 @@
       "at": "2026-12-13T10:45:00+08:00",
       "count": 59,
       "note": "2026-12-09 评估时对 ducky 当时 14,033 条 v4 池新增 12 条；2026-12-13 实拉 60 行，对本地参考集新增 59 条。本机没有 ducky 的池快照，条数以本次实拉为准，方法如实记录。"
+    },
+    {
+      "id": "passerby7890-cfips",
+      "label": "passerby7890/cfips · 三网 v4+v6（ct/cu/cm + v6）",
+      "url": "https://raw.githubusercontent.com/passerby7890/cfips/main/output/ct.txt",
+      "at": "2026-12-27T21:45:00+08:00",
+      "count": 151,
+      "note": "2026-12-27 周并复核：CF-Global-QuadNet-Feed v5.0.1，三网 v4 + v6 双栈。v4 ct.txt 42 / cu.txt 37 / cm.txt 42 = 121 行，v6 ct_v6.txt 21 / cm_v6.txt 9 = 30 行（cu_v6.txt 404 联通 v6 为空）；151/151 = 100% 真 CF（对照 2026-12-27 官方 ips-v4 / ips-v6）。对仓库现有池去重后净新增 114 v4（ct 38 / cu 36 / cm 40）+ 30 v6 = 144 条，单列入隔离池 passerby7890-cfips 组待实线测；7 条 v4 已在仓库现有池（172.64.229.10、162.159.153.2、172.64.145.202、172.64.145.93、172.64.152.241、172.64.229.161、172.66.130.100）不重复登记。源每约 6h 自动更新（best_ips.json updated_at 2026-12-27T09:09:15Z）。仅作候选数据源记录并进隔离池，未改抓取代码、未进 QUALITY_SOURCES。"
     }
   ],
   "isolated": [
@@ -6977,15 +6985,1036 @@
           "status": "pending-line-test"
         }
       ]
+    },
+    {
+      "id": "passerby7890-cfips",
+      "label": "passerby7890/cfips 三网 v4+v6（隔离观察池）",
+      "source": "https://raw.githubusercontent.com/passerby7890/cfips/main/output/（ct.txt / cu.txt / cm.txt / ct_v6.txt / cm_v6.txt；cu_v6.txt 404；总表 best_ips.json）",
+      "at": "2026-12-27T21:45:00+08:00",
+      "batch": "2026-12-27 周并批次（隔离观察池，与既有各批次分开记，永不混池）",
+      "status": "pending-line-test",
+      "note": "2026-12-27 每周并入任务复核并入。passerby7890/cfips（CF-Global-QuadNet-Feed v5.0.1，三网 v4 + v6 双栈；0 star、2026-10-20 创建的自跑源，best_ips.json updated_at 2026-12-27T09:09:15Z（17:09 CST），最近提交 2026-12-27T09:12:43Z，近三日约每 6h 自动更新一轮）。源文件：v4 ct.txt 42 / cu.txt 37 / cm.txt 42 = 121 行；v6 ct_v6.txt 21 / cm_v6.txt 9 = 30 行；cu_v6.txt 仍 404（联通 v6 池为空）；另有总表 best_ips.json。纯度 151/151 = 100% 真 CF（2026-12-27 实拉 Cloudflare 官方 ips-v4 15 段 / ips-v6 7 段逐条复核）。对仓库现有池（注册表隔离池 v4 852 + v6 91、内置 479 v4、可拉的 17 个实时源并集 v4 1068 + v6 216）精确去重：v4 命中 7 条（172.64.229.10 已在注册表隔离池；162.159.153.2 在内置 479；172.64.145.202 / 172.64.145.93 / 172.64.152.241 在 cfhub；172.64.229.161 在 yilovezy；172.66.130.100 在 cleanip / liaowan / uouin），不重复登记；净新增 114 v4（ct 38 / cu 36 / cm 40）+ 30 v6（ct 21 / cm 9）= 144 条，全部 pending-line-test 待 Lei 实线测。cfyes API 本次拉取超时、cml090227 三端点仍 404（昨日巡检已记），未纳入并集；与 ducky 14,033 条正式池快照未复核（仓库不存池快照）。口径：best_ips.json 的 colo 列是境外验活点（如 IAD / PDX），不能当机房依据，机房以 country / real_cn_country 为准。本次只做数据并入（来源注册表 + 隔离池），未改抓取代码、未进 QUALITY_SOURCES。",
+      "items": [
+        {
+          "ip": "104.18.16.128",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.16.150",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.16.193",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.34.50",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.34.126",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.34.202",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.35.3",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.35.15",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.35.46",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.37.18",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.37.23",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.37.66",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.38.165",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.38.190",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.38.236",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.39.1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.39.116",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.39.232",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.40.1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.40.45",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.40.207",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.41.162",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.41.186",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.41.190",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.42.1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.42.50",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.18.42.123",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.81.2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.81.10",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.81.32",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.82.100",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.82.150",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.82.250",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.83.10",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.83.150",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.83.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.85.20",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.85.50",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.85.250",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.87.10",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.87.48",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.87.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.88.1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.88.20",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "104.21.88.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.128.1",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.128.10",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.128.233",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.129.20",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.129.53",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.129.233",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.130.50",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.130.80",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.130.150",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.133.1",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.133.233",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.133.234",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.134.10",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.134.42",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.134.233",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.135.10",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.135.232",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.135.233",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.137.1",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.137.10",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.140.20",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.140.32",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.140.150",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.141.20",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.141.66",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.141.215",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.142.1",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.142.10",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.152.20",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.152.32",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.152.50",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.153.4",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "162.159.153.20",
+          "port": 443,
+          "note": "cu · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.145.133",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.146.48",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.146.66",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.146.234",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.148.50",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.148.52",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.148.140",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.152.1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.152.210",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.153.11",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.153.54",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.153.176",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.229.50",
+          "port": 443,
+          "note": "ct · JP",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.229.80",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.229.150",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.64.229.236",
+          "port": 443,
+          "note": "ct · JP",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.130.1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.130.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.131.32",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.131.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.131.250",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.132.2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.132.80",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.132.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.133.1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.133.2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.133.207",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.140.10",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.140.50",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.140.200",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.142.32",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.142.100",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.142.250",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.143.2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.143.32",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "172.66.143.150",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        }
+      ],
+      "itemsV6": [
+        {
+          "ip": "2606:4700:4400::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4400::2",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4400::59f0:2846",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4406::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4406::2",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4406::ac40:92ea",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4408::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4408::2",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:4408::37af:3dc",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:440e::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:440e::2",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:440e::3404:2c76",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b2::1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b2::2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b2::734:a49e",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b5::1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b5::2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b5::3127:516d",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b9::1",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b9::2",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2606:4700:83b9::8521:81af",
+          "port": 443,
+          "note": "cm · HK",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:3105::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:3105::6812:26ec",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:3105::ac40:9542",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310a::1",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310a::6812:27e8",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310a::ac40:9514",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310d::6812:2916",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310d::7468:b433",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        },
+        {
+          "ip": "2a06:98c1:310d::ac40:9418",
+          "port": 443,
+          "note": "ct · SG",
+          "at": "2026-12-27T21:45:00+08:00",
+          "status": "pending-line-test"
+        }
+      ]
     }
   ],
   "batch": {
     "id": "2026-12-13-136",
     "at": "2026-12-13T10:45:00+08:00",
-    "note": "定版批次 2026-12-13-136（114 条 v4：linux0922 11 + luckyops 22 + mystvbox-vipmc838 81；22 条 v6）已分两批入池：2026-12-14 第 1 批 53 条（47 v4 + 6 v6，电信 ≤400ms ∪ 联通 Top 20）；第 2 批 56 条 v4（家里联通补测 0% 丢包）measured-pass，另 3 条双线均挂标 measured-fail（172.64.79.208、2606:4700:8ca1::c9ae:bf8f、2606:4700:8ca5::dc34:c624）→ 136 条待测余量 10 v4 + 14 v6 = 24。2026-12-14 另并入 ducky《+768 对账清单》净新增 766 条（697 v4 + 69 v6），全待测。此处 v4 / v6 / total 是尚待实线测的实算余量 707 + 83 = 790 条（136 余量 24 + +768 净新增 766），余量与各来源分组分开记，永不混池；入正式池仍统一 Lei 实线测通过。",
-    "v4": 707,
-    "v6": 83,
-    "total": 790
+    "note": "定版批次 2026-12-13-136（114 条 v4：linux0922 11 + luckyops 22 + mystvbox-vipmc838 81；22 条 v6）已分两批入池：2026-12-14 第 1 批 53 条（47 v4 + 6 v6，电信 ≤400ms ∪ 联通 Top 20）；第 2 批 56 条 v4（家里联通补测 0% 丢包）measured-pass，另 3 条双线均挂标 measured-fail（172.64.79.208、2606:4700:8ca1::c9ae:bf8f、2606:4700:8ca5::dc34:c624）→ 136 条待测余量 10 v4 + 14 v6 = 24。2026-12-14 另并入 ducky《+768 对账清单》净新增 766 条（697 v4 + 69 v6），全待测。此处 v4 / v6 / total 是尚待实线测的实算余量 707 + 83 = 790 条（136 余量 24 + +768 净新增 766），余量与各来源分组分开记，永不混池；入正式池仍统一 Lei 实线测通过。 2026-12-27 周并：passerby7890/cfips 经复核并入隔离池 passerby7890-cfips 组，净新增 114 v4 + 30 v6 = 144 条全标 pending-line-test，待测余量 821 v4 + 113 v6 = 934 条；与既有各批次分开记、永不混池。",
+    "v4": 821,
+    "v6": 113,
+    "total": 934
   },
   "formalPool": {
     "source": "ducky 本地正式池快照 quality-ip-pool-2026-12-04-v4.txt（14,033 条 v4，2026-12-04）",
